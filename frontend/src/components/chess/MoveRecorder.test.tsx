@@ -51,6 +51,19 @@ describe('MoveRecorder', () => {
     } as DOMRect)
   })
 
+  it('outlines the piece you tapped until you move it or tap it again', () => {
+    const r = setup()
+    const outlined = (sq: string) => r.square(sq).querySelector<HTMLElement>('[data-selected]')
+    r.tap('g1')
+    expect(outlined('g1')).not.toBeNull()
+    expect(outlined('g1')!.style.boxShadow).toContain('inset')
+    r.tap('g1')
+    expect(outlined('g1')).toBeNull()
+    r.tap('g1', 'f3')
+    expect(outlined('g1')).toBeNull()
+    expect(outlined('f3')).toBeNull()
+  })
+
   it('records moves by tapping a piece and then its square', () => {
     const r = setup()
     expect(screen.getByText(m.none)).toBeInTheDocument()

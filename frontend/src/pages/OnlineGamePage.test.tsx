@@ -11,6 +11,7 @@ import { ToastProvider } from '../components/ui/Toast'
 import { en } from '../i18n/en'
 import { I18nProvider } from '../i18n/I18nProvider'
 import { kari, ola } from '../test/fixtures'
+import { playLowTime, playMove, setSoundOn, soundOn } from '../lib/sounds'
 import { OnlineGamePage } from './OnlineGamePage'
 
 vi.mock('../api/endpoints', () => ({
@@ -26,10 +27,18 @@ vi.mock('../api/endpoints', () => ({
   },
 }))
 vi.mock('../api/queryClient', async (orig) => ({ ...(await orig<object>()), invalidateResults: vi.fn() }))
+vi.mock('../lib/sounds', () => ({
+  playMove: vi.fn(),
+  playLowTime: vi.fn(),
+  unlockSound: vi.fn(),
+  soundOn: vi.fn(() => true),
+  setSoundOn: vi.fn(),
+}))
 
 const p = en.play
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1'
+const AFTER_E5 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2'
 
 const game = (over: Partial<OnlineGame> = {}): OnlineGame => ({
   id: 9,
@@ -219,3 +228,139 @@ describe('OnlineGamePage', () => {
   })
 })
 
+
+describe('OnlineGamePage while playing a clock game', () => {
+  const running = { firstMoveBy: null }
+  // Kari (white) has played 1. e4 and waits for Ola
+  const waiting = () =>
+    game({ fen: AFTER_E4, plies: 1, turn: 'BLACK', lastMove: 'e2e4', moves: '1. e4', canAbort: true, clock: { ...game().clock, toMove: 'BLACK' } })
+  // Ola answered 1... e5: Kari's move
+  const answered = (over: Partial<OnlineGame> = {}) =>
+    game({
+      fen: AFTER_E5,
+      plies: 2,
+      turn: 'WHITE',
+      lastMove: 'e7e5',
+      moves: '1. e4 e5',
+      canAbort: false,
+      version: 2,
+      clock: { ...game().clock, ...running, toMove: 'WHITE' },
+      ...over,
+    })
+  const opponentMoves = async (next: OnlineGame) => {
+    vi.mocked(onlineApi.get).mockResolvedValue(next)
+    await act(() => queryClient.refetchQueries({ queryKey: ['online', 9] }))
+  }
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(soundOn).mockReturnValue(true)
+    document.title = 'Trafonsjakk'
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, top: 0, left: 0, bottom: 40, right: 40, width: 40, height: 40, toJSON: () => ({}),
+    } as DOMRect)
+  })
+
+  it('plays a sound and says so in the tab when the opponent moves', async () => {
+    vi.mocked(onlineApi.get).mockResolvedValue(waiting())
+    renderPage()
+    expect(await screen.findByText(p.waitingForMove(ola.realName))).toBeInTheDocument()
+    expect(document.title).toBe('Trafonsjakk')
+    expect(playMove).not.toHaveBeenCalled()
+    await opponentMoves(answered())
+    expect(await screen.findByText(p.yourMove)).toBeInTheDocument()
+    expect(playMove).toHaveBeenCalledTimes(1)
+    expect(document.title).toBe(`${p.yourMove} · Trafonsjakk`)
+  })
+
+  it('stays quiet once the sound is switched off, and the tab title goes back after the game', async () => {
+    vi.mocked(onlineApi.get).mockResolvedValue(waiting())
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: p.soundOff }))
+    expect(setSoundOn).toHaveBeenCalledWith(false)
+    expect(screen.getByRole('button', { name: p.soundOn })).toBeInTheDocument()
+    await opponentMoves(answered())
+    await screen.findByText(p.yourMove)
+    expect(playMove).not.toHaveBeenCalled()
+    await opponentMoves(answered({ status: 'FINISHED', result: 'DRAW', endReason: 'AGREEMENT', version: 3, clock: { ...game().clock, running: false } }))
+    await screen.findByText(p.endReasons.AGREEMENT)
+    expect(document.title).toBe('Trafonsjakk')
+  })
+
+  it('warns once when your clock drops under ten seconds', async () => {
+    vi.mocked(onlineApi.get).mockResolvedValue(answered({ clock: { ...game().clock, ...running, toMove: 'WHITE', whiteMs: 10_300 } }))
+    renderPage()
+    await screen.findByText(p.yourMove)
+    expect(playLowTime).not.toHaveBeenCalled()
+    await waitFor(() => expect(playLowTime).toHaveBeenCalledTimes(1), { timeout: 2_000 })
+    await new Promise((r) => setTimeout(r, 400))
+    expect(playLowTime).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not warn about the opponent's clock", async () => {
+    vi.mocked(onlineApi.get).mockResolvedValue(
+      game({
+        ...waiting(),
+        clock: { ...game().clock, ...running, toMove: 'BLACK', blackMs: 9_000 },
+      }),
+    )
+    renderPage()
+    await screen.findByText(p.waitingForMove(ola.realName))
+    await new Promise((r) => setTimeout(r, 400))
+    expect(playLowTime).not.toHaveBeenCalled()
+  })
+
+  it('plays a premove the moment the opponent has moved', async () => {
+    vi.mocked(onlineApi.get).mockResolvedValue(waiting())
+    vi.mocked(onlineApi.move).mockResolvedValue(answered({ plies: 3, turn: 'BLACK', version: 4 }))
+    const r = renderPage()
+    await screen.findByText(p.waitingForMove(ola.realName))
+    r.tap('g1', 'f3')
+    expect(r.square('g1').querySelector('[data-premove]')).not.toBeNull()
+    expect(r.square('f3').querySelector('[data-premove]')).not.toBeNull()
+    expect(screen.getByText(p.premoveSet)).toBeInTheDocument()
+    expect(onlineApi.move).not.toHaveBeenCalled()
+    await opponentMoves(answered())
+    await waitFor(() => expect(onlineApi.move).toHaveBeenCalledWith(9, 'g1f3', 2, expect.any(Number)))
+    expect(onlineApi.move).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a premove that is no longer legal', async () => {
+    vi.mocked(onlineApi.get).mockResolvedValue(waiting())
+    const r = renderPage()
+    await screen.findByText(p.waitingForMove(ola.realName))
+    // Push the e-pawn again: Ola's 1... e5 blocks it
+    r.tap('e4', 'e5')
+    expect(r.square('e5').querySelector('[data-premove]')).not.toBeNull()
+    await opponentMoves(answered())
+    await screen.findByText(p.yourMove)
+    await new Promise((r2) => setTimeout(r2, 50))
+    expect(onlineApi.move).not.toHaveBeenCalled()
+    expect(r.square('e5').querySelector('[data-premove]')).toBeNull()
+  })
+
+  it('cancels a premove when you tap an empty square', async () => {
+    vi.mocked(onlineApi.get).mockResolvedValue(waiting())
+    const r = renderPage()
+    await screen.findByText(p.waitingForMove(ola.realName))
+    r.tap('g1', 'f3')
+    expect(screen.getByText(p.premoveSet)).toBeInTheDocument()
+    r.tap('a5')
+    expect(screen.queryByText(p.premoveSet)).not.toBeInTheDocument()
+    expect(r.square('f3').querySelector('[data-premove]')).toBeNull()
+  })
+
+  it('offers no premoves in daily games', async () => {
+    vi.mocked(onlineApi.get).mockResolvedValue(
+      game({
+        ...waiting(),
+        timeControl: { kind: 'DAILY', initialSeconds: 0, incrementSeconds: 0, daysPerMove: 3, label: '3d' },
+        clock: { ...game().clock, whiteMs: 0, blackMs: 0, toMove: 'BLACK', deadline: new Date(Date.now() + 86_400_000).toISOString() },
+      }),
+    )
+    const r = renderPage()
+    await screen.findByText(p.waitingForMove(ola.realName))
+    r.tap('g1', 'f3')
+    expect(r.square('f3').querySelector('[data-premove]')).toBeNull()
+  })
+})

@@ -1,7 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Flag, Handshake, Loader2, RotateCcw, X } from 'lucide-react'
+import { Flag, Handshake, Loader2, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
 import { ApiError, isNotFound } from '../api/client'
 import { onlineApi } from '../api/endpoints'
 import { invalidateResults } from '../api/queryClient'
@@ -20,7 +20,9 @@ import { useWakeLock } from '../hooks/useWakeLock'
 import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
 import { cn } from '../lib/cn'
+import { legalPremove } from '../chess/premove'
 import { formatClock, isLow, remainingMs } from '../lib/onlineClock'
+import { playLowTime, playMove, setSoundOn, soundOn, unlockSound } from '../lib/sounds'
 import { NotFoundPage } from './NotFoundPage'
 
 const PlayBoard = lazy(() => import('../components/chess/PlayBoard'))
@@ -99,6 +101,8 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
   const player = (c: Colour): PlayerRef => (c === 'WHITE' ? g.white : g.black)
   const myTurn = active && mine !== null && g.turn === mine && pending === null
   const now = useNow(active && live && g.clock.running, 100)
+  const [sound, setSound] = useState(soundOn)
+  const [premove, setPremove] = useState<{ from: string; to: string; afterPly: number } | null>(null)
 
   // An answer that includes our move clears the move we showed early
   const shownPending = pending && g.plies <= pending.ply && active ? pending : null
@@ -164,6 +168,66 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
   }
 
   const clockMs = (c: Colour) => remainingMs(g.clock, c, g.receivedAt, now)
+
+  // ---- while playing a clock game: sounds, the tab title, premoves ----
+
+  // Browsers only allow sound after a tap, so every tap (re)enables it
+  useEffect(() => {
+    const unlock = () => unlockSound()
+    window.addEventListener('pointerdown', unlock)
+    window.addEventListener('keydown', unlock)
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('keydown', unlock)
+    }
+  }, [])
+
+  // The opponent moved: a sound, so you can look away from the board
+  const lastPlies = useRef<number | null>(null)
+  useEffect(() => {
+    const before = lastPlies.current
+    lastPlies.current = g.plies
+    if (before === null || g.plies <= before || !live || mine === null || !sound) return
+    const mover: Colour = g.plies % 2 === 1 ? 'WHITE' : 'BLACK'
+    if (mover !== mine) playMove()
+  }, [g.plies, live, mine, sound])
+
+  // Under ten seconds: warn once (again only if the increment lifts you back over ten)
+  const myMs = mine !== null ? clockMs(mine) : Infinity
+  const warned = useRef(false)
+  useEffect(() => {
+    if (!live || !active || mine === null || g.turn !== mine || g.clock.firstMoveBy !== null) return
+    if (myMs >= 10_000) {
+      warned.current = false
+    } else if (!warned.current) {
+      warned.current = true
+      if (sound) playLowTime()
+    }
+  }, [myMs, live, active, mine, g.turn, g.clock.firstMoveBy, sound])
+
+  // Your move: say so in the tab, for when the page is in the background
+  useEffect(() => {
+    if (!active || mine === null || g.turn !== mine) return
+    const before = document.title
+    document.title = `${p.yourMove} · ${before}`
+    return () => {
+      document.title = before
+    }
+  }, [active, mine, g.turn, p.yourMove])
+
+  // A premove belongs to the position it was made in; once the opponent has moved it's played or dropped
+  const premovable = active && live && mine !== null && g.turn !== mine ? mine : null
+  const shownPremove = premove && premove.afterPly === g.plies && premovable ? premove : null
+  const playPremove = useEffectEvent(() => {
+    if (!premove || premove.afterPly + 1 !== g.plies || !myTurn) return
+    const move = legalPremove(g.fen, premove.from, premove.to)
+    if (move) void onMove(move.uci, move.fenAfter)
+  })
+  useEffect(() => {
+    // Right after this render (a callback, so the board's own update doesn't cascade from the effect)
+    const timer = window.setTimeout(playPremove, 0)
+    return () => window.clearTimeout(timer)
+  }, [g.plies])
   const drawFromOpponent = mine !== null && g.drawOfferBy === player(opponentColour).id
   const drawFromMe = mine !== null && g.drawOfferBy === player(mine).id
 
@@ -188,6 +252,10 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
               movable={myTurn ? mine : null}
               lastMove={shownPending?.uci ?? g.lastMove}
               onMove={(uci, fen) => void onMove(uci, fen)}
+              premovable={premovable}
+              premove={shownPremove}
+              onPremove={(from, to) => setPremove({ from, to, afterPly: g.plies })}
+              onCancelPremove={() => setPremove(null)}
             />
           </Suspense>
           <PlayerBar player={player(bottom)} colour={bottom} ms={clockMs(bottom)} game={g} />
@@ -202,7 +270,10 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
           <Panel>
             <div className="flex flex-col gap-4 p-5">
               {active ? (
-                <Status game={g} now={now} myTurn={myTurn} waiting={shownPending !== null} />
+                <>
+                  <Status game={g} now={now} myTurn={myTurn} waiting={shownPending !== null} />
+                  {shownPremove && <p className="text-[0.9375rem] text-muted">{p.premoveSet}</p>}
+                </>
               ) : (
                 <Result game={g} />
               )}
@@ -224,6 +295,20 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
 
               {active && mine !== null && (
                 <div className="flex flex-wrap gap-2">
+                  {live && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={sound ? p.soundOff : p.soundOn}
+                      title={sound ? p.soundOff : p.soundOn}
+                      onClick={() => {
+                        setSoundOn(!sound)
+                        setSound(!sound)
+                      }}
+                    >
+                      {sound ? <Volume2 aria-hidden className="size-4" /> : <VolumeX aria-hidden className="size-4" />}
+                    </Button>
+                  )}
                   {g.canAbort ? (
                     <Button variant="secondary" size="sm" onClick={() => void act(() => onlineApi.abort(g.id))} disabled={busy}>
                       <X aria-hidden className="size-4" />

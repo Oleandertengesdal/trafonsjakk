@@ -12,6 +12,8 @@ jobs:
   backend:
     name: Backend (unit + API tests)
     runs-on: ubuntu-latest
+    # The suite takes about 8 minutes. A stuck runner fails after 20 instead of hanging for most of an hour.
+    timeout-minutes: 20
     # The API tests run the real app against PostgreSQL. CI=true makes them fail
     # instead of skip if the database is unreachable.
     services:

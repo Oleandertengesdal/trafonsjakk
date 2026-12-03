@@ -145,13 +145,18 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
                   animationDurationInMs: 120,
                   lightSquareStyle: { backgroundColor: '#f3e6d0' },
                   darkSquareStyle: { backgroundColor: '#b86a58' },
-                  squareStyles: selected ? { [selected]: { boxShadow: 'inset 0 0 0 3px rgb(31 41 51 / 0.55)' } } : {},
                   canDragPiece: ({ piece }) => piece.pieceType[0] === chess.turn(),
                   onSquareClick: ({ square }) => onSquareClick(square as Square),
                   onPieceDrop: ({ sourceSquare, targetSquare }) =>
                     targetSquare ? tryMove(sourceSquare as Square, targetSquare as Square) : false,
+                  // With a squareRenderer the board ignores squareStyles, so the outline goes on here
                   squareRenderer: ({ square, children }) => (
-                    <div className="relative size-full" data-legal-target={targets.has(square) || undefined}>
+                    <div
+                      className="relative size-full"
+                      style={square === selected ? { boxShadow: 'inset 0 0 0 3px rgb(31 41 51 / 0.55)' } : undefined}
+                      data-selected={square === selected || undefined}
+                      data-legal-target={targets.has(square) || undefined}
+                    >
                       {children}
                       {targets.has(square) && (
                         <span aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 size-[28%] -translate-1/2 rounded-full bg-[rgb(31_41_51/0.35)]" />

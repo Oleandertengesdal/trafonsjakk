@@ -92,6 +92,8 @@ To add one, extend `support/IntegrationTest`. It gives you `registerAdmin()`, `r
 
 Vitest with jsdom and Testing Library, next to the code they test (`*.test.ts(x)`). `src/test/setup.ts` clears cookies and storage between tests. Test files get their own `tsconfig.test.json` (with Node types); the app's config excludes them, so browser code can't accidentally use Node APIs.
 
+**Two TypeScripts.** `tsc` (typecheck and build) is TypeScript 7, the fast native compiler, installed as `@typescript/native`. TypeScript 7.0 has no compiler API, so the `typescript` package is Microsoft's `@typescript/typescript6` (the 6.0 API, with a `tsc6` command) for typescript-eslint, which doesn't support 7.0. This is the side-by-side setup from the TypeScript 7.0 announcement. Once typescript-eslint supports TypeScript 7.1 or later, go back to a single `"typescript": "~7.x"`.
+
 One gotcha: write `beforeEach(() => { mock.mockReset() })` with braces. Vitest treats a function *returned* from `beforeEach` as a teardown hook and calls it after the test.
 
 ### The chess engine

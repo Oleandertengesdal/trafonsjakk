@@ -27,6 +27,7 @@ export class Engine {
   private search: Promise<string> | null = null
   private queue: Promise<void> = Promise.resolve()
   private multiPv = 1
+  private terminated = false
 
   private constructor(private readonly worker: EngineWorker) {
     worker.onmessage = (e: MessageEvent) => {
@@ -118,14 +119,22 @@ export class Engine {
     await running.catch(() => {})
   }
 
+  /** Stops the engine for good: a search still waiting, and any asked for later, fail instead of hanging. */
   terminate() {
+    this.terminated = true
     this.lines = []
     this.worker.terminate()
+    this.failure?.(new Error('Engine stopped'))
+    this.failure = null
   }
 
   /** Sends a command and resolves with the first line that `done` accepts. */
   private until(command: string, done: (line: string) => boolean): Promise<string> {
     return new Promise((resolve, reject) => {
+      if (this.terminated) {
+        reject(new Error('Engine stopped'))
+        return
+      }
       const listener = (line: string) => {
         if (done(line.trim())) {
           this.lines = this.lines.filter((l) => l !== listener)

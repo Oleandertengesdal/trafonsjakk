@@ -41,6 +41,17 @@ describe('Engine', () => {
     expect(w.terminated).toBe(true)
   })
 
+  it('stopping it ends a search that is waiting, and anything asked afterwards', async () => {
+    // Otherwise a loop awaiting the engine (analysing games one by one) would hang after leaving the page
+    const w = new FakeWorker([]) // never answers a "go"
+    const engine = await Engine.load(() => w)
+    const waiting = engine.evaluate(BLACK_TO_MOVE)
+    await new Promise((r) => setTimeout(r, 0))
+    engine.terminate()
+    await expect(waiting).rejects.toThrow()
+    await expect(engine.evaluate(BLACK_TO_MOVE)).rejects.toThrow()
+  })
+
   it('reports mates for the right side and no move in a finished position', async () => {
     const engine = await Engine.load(() => new FakeWorker(['info depth 5 score mate -1 pv d8h4', 'bestmove (none)']))
     const result = await engine.evaluate(BLACK_TO_MOVE)

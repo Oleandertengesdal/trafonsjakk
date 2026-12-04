@@ -5,32 +5,44 @@ import type {
   Award,
   AwardRace,
   Calibration,
-  CommentLikes,
-  CreatedInvite,
-  Game,
-  GameComment,
   Challenge,
   ChallengeRequest,
+  CommentLikes,
+  CreatedInvite,
+  DailyPuzzle,
+  Game,
+  GameComment,
   GameContext,
   GameMode,
   GameResult,
   GameStatus,
   GroupYear,
+  ImproveOverview,
   Invite,
   Kudos,
   LeaderboardRow,
   LiveGame,
   Lobby,
   Me,
-  OnlineGame,
+  Mistake,
   MyMatch,
+  OnlineGame,
   Page,
   PlayerAccuracy,
   PlayerRef,
   PlayerYear,
   Profile,
+  Puzzle,
+  PuzzleAttemptResult,
+  PuzzleLeaderboard,
+  PuzzleStats,
+  PuzzleTheme,
   Rivalry,
   Role,
+  RushAnswer,
+  RushMode,
+  RushResult,
+  RushRun,
   SavedAnalysis,
   SavedEval,
   Stats,
@@ -236,4 +248,26 @@ export const onlineApi = {
   declineDraw: (id: number) => api<OnlineGame>(`/api/online/games/${id}/decline-draw`, { method: 'POST' }),
   rematch: (id: number) => api<Challenge>(`/api/online/games/${id}/rematch`, { method: 'POST' }),
   chat: (id: number, text: string) => api<OnlineGame>(`/api/online/games/${id}/chat`, { method: 'POST', body: json({ text }) }),
+}
+
+export const puzzlesApi = {
+  /** A puzzle near your rating that you haven't seen; optionally of one theme. */
+  next: (theme?: string) => api<Puzzle>(theme ? `/api/puzzles/next?theme=${encodeURIComponent(theme)}` : '/api/puzzles/next'),
+  /** Your try at a puzzle; only the first try at each puzzle is rated. */
+  attempt: (id: string, solved: boolean, seconds: number) =>
+    api<PuzzleAttemptResult>(`/api/puzzles/${encodeURIComponent(id)}/attempt`, { method: 'POST', body: json({ solved, seconds }) }),
+  me: () => api<PuzzleStats>('/api/puzzles/me'),
+  themes: () => api<PuzzleTheme[]>('/api/puzzles/themes'),
+  daily: () => api<DailyPuzzle>('/api/puzzles/daily'),
+  leaderboard: () => api<PuzzleLeaderboard>('/api/puzzles/leaderboard'),
+  startRush: (mode: RushMode) => api<RushRun>('/api/puzzles/rush', { method: 'POST', body: json({ mode }) }),
+  /** Every puzzle played, in order; the server checks it against the run. */
+  finishRush: (id: number, results: RushAnswer[]) =>
+    api<RushResult>(`/api/puzzles/rush/${id}/finish`, { method: 'POST', body: json({ results }) }),
+}
+
+export const improveApi = {
+  overview: () => api<ImproveOverview>('/api/improve'),
+  attempt: (gameId: number, ply: number, solved: boolean) =>
+    api<Mistake>(`/api/improve/${gameId}/${ply}/attempt`, { method: 'POST', body: json({ solved }) }),
 }

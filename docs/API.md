@@ -189,6 +189,29 @@ Calibration     { samples, minSamples: 30, intercept: number | null, slope: numb
 
 Accuracy is lichess's *game accuracy* (0–100), the same formula as the website. Changing a game's moves deletes its analysis. `Calibration` is a least-squares fit of each player's rating before the game on their accuracy in it, over analysed confirmed games with at least 10 of their moves; `low` and `high` are the lowest and highest rating among the samples; the website keeps an estimate between them, so a near-perfect game never reads as stronger than anyone in the group. All four stay null until there are `minSamples` samples and higher accuracy actually goes with a higher rating.
 
+## Improve your game
+
+The caller's own mistakes and blunders in their confirmed games that have an analysis (for the moves as they are now), as positions to find the engine's move in. Judged exactly as the website's game review: the mover's winning chance drops by 30+ points (blunder) or 20+ (mistake); allowing a forced mate is a blunder; losing a forced mate is at least a mistake unless still 90 %+ winning; the engine's own move never counts. Inaccuracies and positions without an engine move are left out.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/improve` | → `ImproveOverview`. |
+| POST | `/improve/{gameId}/{ply}/attempt` | `{ solved: boolean }` → the updated `Mistake`. 404 `improve.not_found` unless that is one of the caller's own mistakes; 400 `improve.invalid` without `solved`. |
+
+```ts
+Mistake         { gameId, ply,                       // 1 = White's first move
+                  fen, lastMove: "e2e4" | null,      // the position before the move (caller to move), the move before it
+                  colour: "WHITE"|"BLACK", judgement: "MISTAKE"|"BLUNDER",
+                  played: { uci, san }, best: { uci, san },
+                  winBefore, winAfter,               // the caller's winning chance (0–100) with the engine's move and after theirs
+                  opponent: PlayerRef, playedAt, attempts, solved }   // solved: found the move at least once
+ImproveOverview { mistakes: Mistake[],               // unsolved first, then most recent game, then ply; at most 200
+                  analysedGames,                     // confirmed games with a current analysis
+                  unanalysed: { gameId, playedAt, opponent: PlayerRef, colour }[] }  // with moves, no analysis: most recent 20
+```
+
+Tries are kept per move text: after a game's moves change, earlier tries no longer count.
+
 ## Rivalries
 
 | Method | Path | Notes |
@@ -317,6 +340,23 @@ Games played on the website, with the server as arbiter: it checks every move ag
 Every command is for the players only (`online.not_a_player`, 403) and answers `online.game_over` (409) once the game has ended.
 
 `OnlineGameDto`: `{ id, white, black, rated, timeControl: { kind, initialSeconds, incrementSeconds, daysPerMove, label }, status: ACTIVE|FINISHED|ABORTED, result, endReason, moves, plies, lastMove, fen, turn, clock: { whiteMs, blackMs, running, toMove, serverTime, firstMoveBy, deadline }, drawOfferBy, myColour, canAbort, gameId, ratingChange, startedAt, endedAt, version }`. Times are as of `serverTime`; the page counts down from when the answer arrived. `myColour` is null for a spectator. Players carry their online rating.
+
+## Puzzles
+
+19 398 puzzles from the Lichess puzzle database (CC0), loaded into the database on first start. Shapes as in `frontend/src/api/types.ts` ("Puzzles"). A `Puzzle` is in Lichess format: `fen` is before the opponent's move, which is `moves[0]`; then the solver's, the reply, and so on (UCI).
+
+**Puzzle rating.** Glicko-2 from 1500 ± 350, provisional above RD 110, the uncertainty growing while you're away, like the other ratings. Each rated attempt is a game against the puzzle at its own (fixed) Lichess rating and RD. Only your **first** try at a puzzle is rated, from the trainer or as the daily puzzle; later tries are stored unrated and don't touch the streak (rated solves in a row). In puzzle lists, a `PlayerRef` carries the puzzle rating.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/puzzles/next?theme=` | `Puzzle`: a random one you've never tried (never today's daily), within ±100 of your rating if possible, else ever wider. The last one handed out comes back until you play it, if it fits the theme asked for; asking for another theme after looking at it for 15 s or more counts it as a miss. Unknown theme: `puzzle.unknown_theme` (400). Nothing left: `puzzle.none_left` (404). |
+| POST | `/puzzles/{id}/attempt` | `{ solved, seconds }` (≥ 0, rounded, stored as at most 3600; else `validation`) → `PuzzleAttemptResult`. `puzzle.not_found` (404). |
+| GET | `/puzzles/me` | `PuzzleStats`: the last 100 rated attempts (oldest first), the 20 themes you've met most in rated attempts, your Rush bests. |
+| GET | `/puzzles/themes` | `{ theme, count }[]`, most common first |
+| GET | `/puzzles/daily` | `DailyPuzzle`: one per day (Europe/Oslo), the same for everyone, picked from popular (≥ 90) puzzles rated 1300–2000. `solvedBy`: who solved it that day on their first try at it ever (rated), first first; `mine`: your first try that day; `rated`: whether your next try counts for your rating. |
+| GET | `/puzzles/leaderboard` | `ratings`: active players with a rated attempt, highest first. `rush`: per mode, each player's best, top 10. |
+| POST | `/puzzles/rush` | `{ mode: THREE_MINUTES\|FIVE_MINUTES\|SURVIVAL }` → `RushRun`: 100 distinct puzzles, mostly short (≤ 3 moves to find), rated about 600 + 20·n; 3 lives; `seconds` 180, 300 or null. |
+| POST | `/puzzles/rush/{id}/finish` | `{ results: [{ id, solved }] }`, every puzzle played in order → `RushResult` (score = puzzles solved; `rank` among the players' bests in that mode). `puzzle.rush_not_found` (404), `puzzle.rush_not_yours` (403), `puzzle.rush_finished` (409, already handed in), `puzzle.rush_expired` (409, a timed run more than 30 s past its time), `puzzle.rush_invalid` (400: the results aren't the run's puzzles in the order served, from the first, or go on after the last life was lost). |
 
 ## Tournaments
 

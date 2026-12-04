@@ -26,7 +26,17 @@ export interface PlayBoardProps {
   /** Another premove; return whether it was taken (there's a limit). */
   onPremove?: (from: string, to: string) => boolean
   onCancelPremove?: () => void
+  /** Squares to colour: a hint, a right move, a wrong one (puzzles). */
+  marks?: Readonly<Record<string, Mark>>
 }
+
+export type Mark = 'hint' | 'right' | 'wrong'
+const markStyle: Record<Mark, React.CSSProperties> = {
+  hint: { backgroundColor: 'rgb(64 110 170 / 0.45)' },
+  right: { backgroundColor: 'rgb(84 150 84 / 0.55)' },
+  wrong: { backgroundColor: 'rgb(200 60 50 / 0.55)' },
+}
+const NO_MARKS: Readonly<Record<string, Mark>> = {}
 
 const NO_PREMOVES: readonly Premove[] = []
 
@@ -34,7 +44,7 @@ const highlight = { backgroundColor: 'rgb(226 177 74 / 0.5)' }
 const selectedStyle = { boxShadow: 'inset 0 0 0 3px rgb(31 41 51 / 0.55)' }
 const premoveStyle = { backgroundColor: 'rgb(64 110 170 / 0.5)' }
 
-function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = null, premoves = NO_PREMOVES, onPremove, onCancelPremove }: PlayBoardProps) {
+function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = null, premoves = NO_PREMOVES, onPremove, onCancelPremove, marks = NO_MARKS }: PlayBoardProps) {
   const chess = useMemo(() => new Chess(fen), [fen])
   const turn: Colour = chess.turn() === 'w' ? 'WHITE' : 'BLACK'
   const canMove = movable !== null && movable === turn && !chess.isGameOver()
@@ -112,6 +122,7 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
     squareStyles[lastMove.slice(2, 4)] = highlight
   }
   for (const sq of premoveSquares) squareStyles[sq] = premoveStyle
+  for (const [sq, mark] of Object.entries(marks)) squareStyles[sq] = markStyle[mark]
   if (sel) squareStyles[sel] = { ...squareStyles[sel], ...selectedStyle }
 
   return (
@@ -138,6 +149,7 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
                 style={squareStyles[square]}
                 data-last-move={lastMove?.includes(square) || undefined}
                 data-premove={premoveSquares.has(square) || undefined}
+                data-mark={marks[square]}
                 data-legal-target={targets.has(square) || undefined}
               >
                 {children}

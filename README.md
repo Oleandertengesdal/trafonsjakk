@@ -99,6 +99,7 @@ docs/        Architecture, API, security, development and deployment guides
 
 - Move legality: [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause). Board: [react-chessboard](https://github.com/Clariity/react-chessboard) (MIT).
 - Opening names: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0, public domain), built into `frontend/src/chess/openings.json` by `frontend/scripts/build-openings.mjs`.
+- Puzzles: the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0, public domain). A checked selection is bundled as `backend/src/main/resources/puzzles/lichess-puzzles.csv.gz`, built by `scripts/build_puzzles.py`, and loaded into the database on first start.
 - Engine: [Stockfish](https://github.com/official-stockfish/Stockfish) 18 via [Stockfish.js](https://github.com/nmrugg/stockfish.js) 18.0.8 (GPLv3), served unmodified from `frontend/public/engine` with its licence; see the README there.
 - Images of the year-in-review cards: [html-to-image](https://github.com/bubkoo/html-to-image) (MIT).
 - Chess piece graphics by Colin M.L. Burnett, used under the BSD license (via react-chessboard).

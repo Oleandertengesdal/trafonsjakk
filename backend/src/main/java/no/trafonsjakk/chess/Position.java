@@ -274,6 +274,36 @@ public final class Position {
         return Optional.empty();
     }
 
+    private static final Pattern LOOSE_SAN =
+            Pattern.compile("^([KQRBNP])?([a-h])?([1-8])?x?-?([a-h][1-8])(?:=?([QRBNqrbn]))?$");
+
+    /**
+     * A move written less strictly, read the way chess.js reads it without strict mode (as the website does):
+     * extra disambiguation ("Ngf3", "Ng1f3", "e2-e4"), a missing "x" or "=" ("ed5", "b8Q"). Like chess.js, a
+     * promotion must name its piece. Exact standard notation first; empty if it's ambiguous or illegal.
+     */
+    public Optional<Move> parseSanLoosely(String san) {
+        Optional<Move> exact = parseSan(san);
+        if (exact.isPresent() || san == null) {
+            return exact;
+        }
+        var m = LOOSE_SAN.matcher(stripSuffix(san.trim()));
+        if (!m.matches()) {
+            return Optional.empty();
+        }
+        char piece = m.group(1) == null ? 'p' : Character.toLowerCase(m.group(1).charAt(0));
+        int to = square(m.group(4));
+        int file = m.group(2) == null ? -1 : m.group(2).charAt(0) - 'a';
+        int rank = m.group(3) == null ? -1 : m.group(3).charAt(0) - '1';
+        char promotion = m.group(5) == null ? 0 : Character.toLowerCase(m.group(5).charAt(0));
+        List<Move> fits = legalMoves().stream()
+                .filter(mv -> mv.to() == to && Character.toLowerCase(board[mv.from()]) == piece)
+                .filter(mv -> (file < 0 || (mv.from() & 7) == file) && (rank < 0 || (mv.from() >> 3) == rank))
+                .filter(mv -> mv.promotion() == promotion)
+                .toList();
+        return fits.size() == 1 ? Optional.of(fits.getFirst()) : Optional.empty();
+    }
+
     private static String stripSuffix(String s) {
         return s.replaceAll("[+#!?]+$", "");
     }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, House, ListOrdered, LogOut, MessageSquareWarning, Plus, Radio, Settings, Shield, Swords, Ticket, TrendingUp, Trophy, UserRound, WifiOff } from 'lucide-react'
+import { BookOpen, GraduationCap, House, ListOrdered, LogOut, MessageSquareWarning, Plus, Puzzle, Radio, Settings, Shield, Swords, Ticket, TrendingUp, Trophy, UserRound, WifiOff } from 'lucide-react'
 import { gamesApi, onlineApi } from '../../api/endpoints'
 import { useAuth } from '../../auth/AuthProvider'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -38,6 +38,8 @@ export function AppShell() {
     { to: '/leaderboard', label: t.nav.ratings, icon: TrendingUp },
     { to: '/tournaments', label: t.nav.tournaments, icon: Trophy },
     { to: '/live', label: t.nav.live, icon: Radio },
+    { to: '/puzzles', label: t.nav.puzzles, icon: Puzzle },
+    { to: '/improve', label: t.nav.improve, icon: GraduationCap },
     { to: '/openings', label: t.nav.openings, icon: BookOpen },
   ]
   const secondaryNav: NavItem[] = [

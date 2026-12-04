@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import no.trafonsjakk.chess.ChessGame;
@@ -21,6 +22,7 @@ import no.trafonsjakk.game.GameMode;
 import no.trafonsjakk.game.GameService;
 import no.trafonsjakk.online.OnlineDtos.ChallengeDto;
 import no.trafonsjakk.online.OnlineDtos.ChallengeRequest;
+import no.trafonsjakk.online.OnlineDtos.ChatMessageDto;
 import no.trafonsjakk.online.OnlineDtos.ClockDto;
 import no.trafonsjakk.online.OnlineDtos.Lobby;
 import no.trafonsjakk.online.OnlineDtos.MoveRequest;
@@ -31,6 +33,7 @@ import no.trafonsjakk.push.PushEvents.YourMove;
 import no.trafonsjakk.rating.RatingHistory;
 import no.trafonsjakk.rating.RatingHistoryRepository;
 import no.trafonsjakk.rating.RatingService;
+import no.trafonsjakk.rating.RatingService.Stakes;
 import no.trafonsjakk.user.PlayerRef;
 import no.trafonsjakk.user.User;
 import no.trafonsjakk.user.UserRepository;
@@ -71,13 +74,16 @@ public class OnlineGameService {
     private final RatingService ratings;
     private final RatingHistoryRepository history;
     private final ApplicationEventPublisher events;
+    private final OnlineChat chat;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final TransactionTemplate readOnly;
 
     public OnlineGameService(OnlineGameRepository onlineGames, OnlineChallengeRepository challenges, UserRepository users,
                              GameService games, RatingService ratings, RatingHistoryRepository history,
-                             ApplicationEventPublisher events, JdbcTemplate jdbc, PlatformTransactionManager txManager) {
+                             ApplicationEventPublisher events, OnlineChat chat, JdbcTemplate jdbc,
+                             PlatformTransactionManager txManager) {
+        this.chat = chat;
         this.onlineGames = onlineGames;
         this.challenges = challenges;
         this.users = users;
@@ -112,23 +118,33 @@ public class OnlineGameService {
                 }
             }
             List<OnlineGame> active = onlineGames.findActive();
-            List<OnlineGameDto> playing = dtos(active, actor, now);
+            List<OnlineGameDto> playing = dtos(active, actor, now, false);
             List<OnlineGameDto> myGames = playing.stream().filter(g -> g.myColour() != null).toList();
             List<OnlineGameDto> myTurn = myGames.stream().filter(g -> g.myColour() == g.turn())
                     .sorted(Comparator.comparingInt((OnlineGameDto g) -> g.timeControl().kind() == TimeControl.Kind.LIVE ? 0 : 1))
                     .toList();
-            List<OnlineGameDto> recent = dtos(onlineGames.findEndedFor(actor.id(), PageRequest.of(0, RECENT_GAMES)), actor, now);
+            List<OnlineGameDto> recent = dtos(onlineGames.findEndedFor(actor.id(), PageRequest.of(0, RECENT_GAMES)), actor, now, false);
             return new Lobby(toMe, mine, anyone, myGames, myTurn, playing, recent);
         });
     }
 
     public OnlineGameDto get(long id, CurrentUser actor) {
+        return get(id, actor, null).orElseThrow();
+    }
+
+    /**
+     * The game, or empty if the page already has {@code since}, the latest version, and the clock hasn't
+     * run out since: a page polling every second then costs one small query and no reply body.
+     */
+    public Optional<OnlineGameDto> get(long id, CurrentUser actor, Long since) {
         Instant now = Instant.now();
-        OnlineGame peek = readOnly.execute(s -> onlineGames.findWithPlayers(id).orElseThrow(OnlineGameService::notFound));
+        OnlineGame peek = readOnly.execute(s -> onlineGames.findById(id).orElseThrow(OnlineGameService::notFound));
         if (peek.active() && due(peek.clock(), now)) {
             tx.executeWithoutResult(s -> settle(lockGame(id), Instant.now()));
+        } else if (since != null && since == peek.getVersion()) {
+            return Optional.empty();
         }
-        return readOnly.execute(s -> dto(loadGame(id), actor, Instant.now()));
+        return Optional.of(readOnly.execute(s -> dto(loadGame(id), actor, Instant.now())));
     }
 
     /** Ends games whose time is up. Also run by the lobby, so it's right even if the scheduler never ran. */
@@ -367,6 +383,19 @@ public class OnlineGameService {
         });
     }
 
+    /** A message from one player to the other. Also after the game. */
+    public OnlineGameDto say(long id, String text, CurrentUser actor) {
+        tx.executeWithoutResult(s -> {
+            OnlineGame g = lockGame(id);
+            if (g.colourOf(actor.id()) == null) {
+                throw ApiException.forbidden("online.not_a_player", "Only the players can chat");
+            }
+            chat.say(id, actor.id(), text, Instant.now());
+            g.chatted();
+        });
+        return readOnly.execute(s -> dto(loadGame(id), actor, Instant.now()));
+    }
+
     private enum Result { OK, GAME_OVER }
 
     @FunctionalInterface
@@ -437,11 +466,12 @@ public class OnlineGameService {
                 TimeControlDto.of(c.timeControl()), c.getCreatedAt(), c.getExpiresAt());
     }
 
+    /** One game, with what only its own page needs: the chat and what's at stake. */
     private OnlineGameDto dto(OnlineGame g, CurrentUser actor, Instant now) {
-        return dtos(List.of(g), actor, now).getFirst();
+        return dtos(List.of(g), actor, now, true).getFirst();
     }
 
-    private List<OnlineGameDto> dtos(Collection<OnlineGame> list, CurrentUser actor, Instant now) {
+    private List<OnlineGameDto> dtos(Collection<OnlineGame> list, CurrentUser actor, Instant now, boolean detail) {
         List<Long> gameIds = list.stream().map(OnlineGame::getGameId).filter(Objects::nonNull).toList();
         Map<Long, List<RatingHistory>> byGame = gameIds.isEmpty() ? new HashMap<>()
                 : history.findByGameIdIn(gameIds).stream().collect(Collectors.groupingBy(RatingHistory::getGameId));
@@ -453,12 +483,16 @@ public class OnlineGameService {
             ClockDto clock = new ClockDto(c.remainingMs(Color.WHITE, now), c.remainingMs(Color.BLACK, now), c.running(),
                     c.toMove(), now, firstMoveBy, c.running() ? c.deadline() : null);
             Color mine = g.colourOf(actor.id());
+            boolean player = detail && mine != null;
+            Stakes stakes = player && g.isRated() && g.active()
+                    ? ratings.onlineStakes(actor.id(), g.player(mine.other()).getId(), now) : null;
+            List<ChatMessageDto> messages = player ? chat.messages(g.getId()) : List.of();
             return new OnlineGameDto(g.getId(), PlayerRef.of(g.getWhite(), GameMode.ONLINE),
                     PlayerRef.of(g.getBlack(), GameMode.ONLINE), g.isRated(), TimeControlDto.of(g.timeControl()),
                     g.getStatus(), g.getResult(), g.getEndReason(), g.getMoves(), g.getPlies(), g.getLastMove(),
                     board.position().fen(), board.position().turn(), clock, g.getDrawOfferBy(), mine,
                     mine != null && c.abortable(), g.getGameId(), ratingChange(g, byGame.get(g.getGameId())),
-                    g.getStartedAt(), g.getEndedAt(), g.getVersion());
+                    stakes, messages, g.getStartedAt(), g.getEndedAt(), g.getVersion());
         }).toList();
     }
 

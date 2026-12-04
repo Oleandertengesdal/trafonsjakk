@@ -1,12 +1,15 @@
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Flag, Handshake, Loader2, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
 import { ApiError, isNotFound } from '../api/client'
-import { onlineApi } from '../api/endpoints'
+import { gamesApi, onlineApi } from '../api/endpoints'
 import { invalidateResults } from '../api/queryClient'
-import type { Colour, OnlineGame, PlayerRef } from '../api/types'
+import type { ChatMessage, Colour, OnlineGame, PlayerRef } from '../api/types'
 import { Avatar } from '../components/chess/Avatar'
+import { GameComments } from '../components/chess/GameComments'
+import { KudosButton } from '../components/chess/KudosButton'
+import { GameChat } from '../components/play/GameChat'
 import { Rating } from '../components/chess/PlayerLink'
 import { RatingDelta } from '../components/chess/ResultMark'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -20,23 +23,37 @@ import { useWakeLock } from '../hooks/useWakeLock'
 import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
 import { cn } from '../lib/cn'
-import { legalPremove } from '../chess/premove'
+import { legalPremove, MAX_PREMOVES, premovePosition, type Premove } from '../chess/premove'
 import { formatClock, isLow, remainingMs } from '../lib/onlineClock'
 import { playLowTime, playMove, setSoundOn, soundOn, unlockSound } from '../lib/sounds'
 import { NotFoundPage } from './NotFoundPage'
 
 const PlayBoard = lazy(() => import('../components/chess/PlayBoard'))
+const GameViewer = lazy(() => import('../components/chess/GameViewer'))
 
 /** A game as fetched, with when the answer arrived: the page counts the clock down from there. */
 type Received = OnlineGame & { receivedAt: number }
 
 const stamp = (g: OnlineGame): Received => ({ ...g, receivedAt: Date.now() })
 
-/** How often to ask the server: often while a clock game is on (moves show up quickly), rarely for daily games. */
+const NO_PREMOVES: Premove[] = []
+
+/** After the game the players keep talking for a while ("gg"): the page keeps listening this long. */
+const CHAT_AFTER_GAME_MS = 30 * 60_000
+
+/**
+ * How often to ask the server. An unchanged game costs one tiny request (the server answers 204), so a
+ * player waiting for a clock game move asks twice a second: the move shows up at once.
+ */
 function pollEvery(g: OnlineGame | undefined): number | false {
-  if (!g || g.status !== 'ACTIVE') return false
+  if (!g) return false
+  if (g.status !== 'ACTIVE') {
+    const recent = g.endedAt !== null && Date.now() - Date.parse(g.endedAt) < CHAT_AFTER_GAME_MS
+    return g.myColour && recent ? 5_000 : false
+  }
   if (g.timeControl.kind === 'DAILY') return 15_000
-  return g.myColour ? 1_000 : 2_000
+  if (!g.myColour) return 1_500
+  return g.turn === g.myColour ? 1_500 : 500
 }
 
 /** The time, updated every {@code ms} while {@code on} (for the clocks). */
@@ -60,12 +77,17 @@ export function OnlineGamePage() {
   const q = useQuery({
     queryKey: ['online', id],
     queryFn: async () => {
-      const fresh = stamp(await onlineApi.get(id))
+      const had = qc.getQueryData<Received>(['online', id])
+      const res = await onlineApi.get(id, had?.version)
       // A slow poll mustn't undo a newer answer we already have (our own move, say)
-      const cached = qc.getQueryData<Received>(['online', id])
+      const cached = qc.getQueryData<Received>(['online', id]) ?? had
+      if (!res) return cached! // nothing changed since what we have
+      const fresh = stamp(res)
       return cached && cached.version > fresh.version ? cached : fresh
     },
     refetchInterval: (query) => pollEvery(query.state.data),
+    // A clock game goes on while you look at another tab: the sound and the tab title tell you it's your move
+    refetchIntervalInBackground: true,
   })
   const g = q.data
   useWakeLock(!!g && g.status === 'ACTIVE' && g.myColour !== null && g.timeControl.kind === 'LIVE')
@@ -99,13 +121,13 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
   const bottom: Colour = mine ?? 'WHITE'
   const top: Colour = bottom === 'WHITE' ? 'BLACK' : 'WHITE'
   const player = (c: Colour): PlayerRef => (c === 'WHITE' ? g.white : g.black)
-  const myTurn = active && mine !== null && g.turn === mine && pending === null
+  // The move we sent, shown until the game we have includes it. Not cleared when the answer comes: that
+  // would, for a moment, show the old position as ours to move again (the answer lands a tick later).
+  const shownPending = pending && g.plies <= pending.ply && active ? pending : null
+  const myTurn = active && mine !== null && g.turn === mine && shownPending === null
   const now = useNow(active && live && g.clock.running, 100)
   const [sound, setSound] = useState(soundOn)
-  const [premove, setPremove] = useState<{ from: string; to: string; afterPly: number } | null>(null)
-
-  // An answer that includes our move clears the move we showed early
-  const shownPending = pending && g.plies <= pending.ply && active ? pending : null
+  const [premoves, setPremoves] = useState<Premove[]>([])
 
   // When the position last changed, by this phone's clock: the server is told how long we really thought
   const turnShownAt = useRef(0)
@@ -130,11 +152,21 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
       publish(res)
       onEnded(res)
     } catch (e) {
-      // Out of date, too late, or the connection dropped: show what the server has
+      // Out of date, too late, or the connection dropped: show what the server has. Premoves lined
+      // up after this move no longer fit.
+      setPremoves([])
+      setPending(null)
       if (!(e instanceof ApiError && e.code === 'online.game_over')) toast(errorText(e), 'error')
       void qc.invalidateQueries({ queryKey: ['online', g.id] })
-    } finally {
-      setPending(null)
+    }
+  }
+
+  async function say(text: string) {
+    try {
+      publish(await onlineApi.chat(g.id, text))
+    } catch (e) {
+      toast(errorText(e), 'error')
+      throw e
     }
   }
 
@@ -166,6 +198,19 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
       setBusy(false)
     }
   }
+
+  // A message from the opponent: on a phone the chat is below the board, so it pops up as well
+  const lastMessage = g.chat.at(-1)
+  const seenMessage = useRef(lastMessage?.id ?? 0)
+  const popUp = useEffectEvent((m: ChatMessage) => {
+    const wide = window.matchMedia?.('(min-width: 1024px)').matches ?? true
+    if (!wide && mine !== null && m.authorId !== player(mine).id) toast(`${player(opponentColour).realName}: ${m.text}`)
+  })
+  useEffect(() => {
+    if (!lastMessage || lastMessage.id <= seenMessage.current) return
+    seenMessage.current = lastMessage.id
+    popUp(lastMessage)
+  }, [lastMessage])
 
   const clockMs = (c: Colour) => remainingMs(g.clock, c, g.receivedAt, now)
 
@@ -215,51 +260,129 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
     }
   }, [active, mine, g.turn, p.yourMove])
 
-  // A premove belongs to the position it was made in; once the opponent has moved it's played or dropped
-  const premovable = active && live && mine !== null && g.turn !== mine ? mine : null
-  const shownPremove = premove && premove.afterPly === g.plies && premovable ? premove : null
+  // Premoves: lined up while the opponent thinks (also while our own move is on its way), shown on the
+  // board as if played, and played one per turn. One that's no longer legal drops the rest too.
+  const premovable = active && live && mine !== null && (g.turn !== mine || shownPending !== null) ? mine : null
+  const shownPremoves = premovable ? premoves : NO_PREMOVES
+  const boardBase = shownPending?.fen ?? g.fen
+  const boardFen = useMemo(() => premovePosition(boardBase, shownPremoves), [boardBase, shownPremoves])
+  const addPremove = (from: string, to: string) => {
+    if (premoves.length >= MAX_PREMOVES) return false
+    setPremoves([...premoves, { from, to }])
+    return true
+  }
+  const cancelPremoves = useCallback(() => setPremoves([]), [])
   const playPremove = useEffectEvent(() => {
-    if (!premove || premove.afterPly + 1 !== g.plies || !myTurn) return
-    const move = legalPremove(g.fen, premove.from, premove.to)
+    if (!myTurn || premoves.length === 0) return
+    const [next, ...rest] = premoves
+    const move = legalPremove(g.fen, next.from, next.to)
+    setPremoves(move ? rest : [])
     if (move) void onMove(move.uci, move.fenAfter)
   })
   useEffect(() => {
     // Right after this render (a callback, so the board's own update doesn't cascade from the effect)
     const timer = window.setTimeout(playPremove, 0)
     return () => window.clearTimeout(timer)
-  }, [g.plies])
+  }, [g.plies, myTurn])
   const drawFromOpponent = mine !== null && g.drawOfferBy === player(opponentColour).id
   const drawFromMe = mine !== null && g.drawOfferBy === player(mine).id
+  const chat = mine !== null && <GameChatPanel game={g} mine={mine} onSend={say} />
 
+  const header = (
+    <PageHeader
+      title={
+        <>
+          {g.white.realName} <span className="font-normal text-muted">{p.vs}</span> {g.black.realName}
+        </>
+      }
+      description={`${g.timeControl.kind === 'DAILY' ? p.dailySummary(g.timeControl.daysPerMove, g.rated) : p.challengeSummary(g.timeControl.label, g.rated)}`}
+    />
+  )
+
+  // ---- the game is over: the page becomes its review ----
+  if (!active) {
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        <Panel>
+          <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
+            <Result game={g} />
+            <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+              {mine !== null && (
+                <Button onClick={() => void rematch()} loading={busy}>
+                  <RotateCcw aria-hidden className="size-4" />
+                  {p.rematch}
+                </Button>
+              )}
+              <ButtonLink to="/play" variant="secondary">
+                {p.back}
+              </ButtonLink>
+              {g.gameId && (
+                <ButtonLink to={`/games/${g.gameId}`} variant="ghost">
+                  {p.openGame}
+                </ButtonLink>
+              )}
+            </div>
+          </div>
+        </Panel>
+
+        {g.moves && (
+          <Panel title={p.review} action={<span className="text-[0.8125rem] text-muted">{p.reviewHint}</span>}>
+            <div className="px-5 pt-2 pb-5">
+              <Suspense fallback={<Skeleton className="aspect-square w-full max-w-[26rem]" />}>
+                <GameViewer
+                  key={g.moves}
+                  gameId={g.gameId ?? undefined}
+                  moves={g.moves}
+                  orientation={mine === 'BLACK' ? 'black' : 'white'}
+                  whiteName={g.white.realName}
+                  blackName={g.black.realName}
+                />
+              </Suspense>
+            </div>
+          </Panel>
+        )}
+
+        {(chat || g.gameId) && (
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+            {chat}
+            {g.gameId && <AfterGameSocial gameId={g.gameId} />}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // ---- being played ----
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title={
-          <>
-            {g.white.realName} <span className="font-normal text-muted">{p.vs}</span> {g.black.realName}
-          </>
-        }
-        description={`${g.timeControl.kind === 'DAILY' ? p.dailySummary(g.timeControl.daysPerMove, g.rated) : p.challengeSummary(g.timeControl.label, g.rated)}`}
-      />
+      {/* On a phone the board comes first: just a line above it */}
+      <div className="hidden lg:block">{header}</div>
+      <div className="-mb-3 flex items-baseline justify-between gap-3 lg:hidden">
+        <h1 className="min-w-0 truncate font-display text-[1.0625rem] font-semibold">
+          {g.white.realName} <span className="font-normal text-muted">{p.vs}</span> {g.black.realName}
+        </h1>
+        <span className="shrink-0 text-sm text-muted">{g.timeControl.kind === 'DAILY' ? p.days(g.timeControl.daysPerMove) : g.timeControl.label}</span>
+      </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,36rem)_1fr]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-2">
           <PlayerBar player={player(top)} colour={top} ms={clockMs(top)} game={g} />
           <Suspense fallback={<Skeleton className="aspect-square w-full" />}>
             <PlayBoard
-              fen={shownPending?.fen ?? g.fen}
+              fen={boardFen}
               orientation={bottom}
               movable={myTurn ? mine : null}
               lastMove={shownPending?.uci ?? g.lastMove}
               onMove={(uci, fen) => void onMove(uci, fen)}
               premovable={premovable}
-              premove={shownPremove}
-              onPremove={(from, to) => setPremove({ from, to, afterPly: g.plies })}
-              onCancelPremove={() => setPremove(null)}
+              premoves={shownPremoves}
+              onPremove={addPremove}
+              onCancelPremove={cancelPremoves}
             />
           </Suspense>
           <PlayerBar player={player(bottom)} colour={bottom} ms={clockMs(bottom)} game={g} />
-          {offline && active && (
+          {offline && (
             <p role="status" className="flex items-center gap-2 text-sm text-muted">
               <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" /> {p.connection}
             </p>
@@ -269,16 +392,11 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
         <div className="flex flex-col gap-6">
           <Panel>
             <div className="flex flex-col gap-4 p-5">
-              {active ? (
-                <>
-                  <Status game={g} now={now} myTurn={myTurn} waiting={shownPending !== null} />
-                  {shownPremove && <p className="text-[0.9375rem] text-muted">{p.premoveSet}</p>}
-                </>
-              ) : (
-                <Result game={g} />
-              )}
+              <Status game={g} now={now} myTurn={myTurn} waiting={shownPending !== null} />
+              {shownPremoves.length > 0 && <p className="text-[0.9375rem] text-muted">{p.premovesSet(shownPremoves.length)}</p>}
+              {g.stakes && <Stakes stakes={g.stakes} />}
 
-              {active && drawFromOpponent && (
+              {drawFromOpponent && (
                 <div className="flex flex-wrap items-center gap-3 rounded-control bg-accent-soft px-3 py-2.5">
                   <span className="text-[0.9375rem]">{p.drawOfferedToYou(player(opponentColour).realName)}</span>
                   <span className="ml-auto flex gap-2">
@@ -291,24 +409,10 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
                   </span>
                 </div>
               )}
-              {active && drawFromMe && <p className="text-sm text-muted">{p.drawOffered}</p>}
+              {drawFromMe && <p className="text-sm text-muted">{p.drawOffered}</p>}
 
-              {active && mine !== null && (
+              {mine !== null && (
                 <div className="flex flex-wrap gap-2">
-                  {live && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={sound ? p.soundOff : p.soundOn}
-                      title={sound ? p.soundOff : p.soundOn}
-                      onClick={() => {
-                        setSoundOn(!sound)
-                        setSound(!sound)
-                      }}
-                    >
-                      {sound ? <Volume2 aria-hidden className="size-4" /> : <VolumeX aria-hidden className="size-4" />}
-                    </Button>
-                  )}
                   {g.canAbort ? (
                     <Button variant="secondary" size="sm" onClick={() => void act(() => onlineApi.abort(g.id))} disabled={busy}>
                       <X aria-hidden className="size-4" />
@@ -326,36 +430,34 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
                       </Button>
                     </>
                   )}
-                </div>
-              )}
-              {active && g.canAbort && <p className="text-sm text-faint">{p.abortHint}</p>}
-
-              {!active && (
-                <div className="flex flex-wrap gap-2">
-                  {mine !== null && (
-                    <Button onClick={() => void rematch()} loading={busy}>
-                      <RotateCcw aria-hidden className="size-4" />
-                      {p.rematch}
+                  {live && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="ml-auto"
+                      aria-label={sound ? p.soundOff : p.soundOn}
+                      title={sound ? p.soundOff : p.soundOn}
+                      onClick={() => {
+                        setSoundOn(!sound)
+                        setSound(!sound)
+                      }}
+                    >
+                      {sound ? <Volume2 aria-hidden className="size-4" /> : <VolumeX aria-hidden className="size-4" />}
                     </Button>
                   )}
-                  {g.gameId && (
-                    <ButtonLink to={`/games/${g.gameId}`} variant="secondary">
-                      {p.openGame}
-                    </ButtonLink>
-                  )}
-                  <ButtonLink to="/play" variant="ghost">
-                    {p.back}
-                  </ButtonLink>
                 </div>
               )}
+              {g.canAbort && <p className="text-sm text-faint">{p.abortHint}</p>}
             </div>
           </Panel>
+
+          {chat}
 
           <Panel title={t.moves.list}>
             <MoveList moves={g.moves} />
           </Panel>
 
-          <p className="text-sm text-faint">{mine === null ? p.spectating : active ? p.fairPlay : ''}</p>
+          <p className="text-sm text-faint">{mine === null ? p.spectating : p.fairPlay}</p>
         </div>
       </div>
 
@@ -371,6 +473,61 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
         </div>
       </Dialog>
     </div>
+  )
+}
+
+function GameChatPanel({ game: g, mine, onSend }: { game: Received; mine: Colour; onSend: (text: string) => Promise<void> }) {
+  const p = useI18n().t.play
+  return (
+    <Panel title={p.chat}>
+      <GameChat
+        messages={g.chat}
+        me={mine === 'WHITE' ? g.white : g.black}
+        opponent={mine === 'WHITE' ? g.black : g.white}
+        onSend={onSend}
+      />
+    </Panel>
+  )
+}
+
+/** After a rated game: the comments and kudos of the game it became, right here. */
+function AfterGameSocial({ gameId }: { gameId: number }) {
+  const { t } = useI18n()
+  const q = useQuery({ queryKey: ['games', 'detail', gameId], queryFn: () => gamesApi.get(gameId) })
+  if (!q.data) return q.isPending ? <Skeleton className="h-40 w-full rounded-panel" /> : null
+  const game = q.data
+  return (
+    <Panel
+      id="comments"
+      title={game.commentCount > 0 ? `${t.social.comments} (${game.commentCount})` : t.social.comments}
+      action={<KudosButton game={game} />}
+    >
+      <GameComments game={game} />
+    </Panel>
+  )
+}
+
+function signed(n: number) {
+  return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0'
+}
+
+/** What a rated game is worth: the change to your online rating with each result. */
+function Stakes({ stakes }: { stakes: NonNullable<OnlineGame['stakes']> }) {
+  const p = useI18n().t.play
+  const items = [
+    [p.stakesWin, stakes.win, 'text-win'],
+    [p.stakesDraw, stakes.draw, 'text-muted'],
+    [p.stakesLoss, stakes.loss, 'text-loss'],
+  ] as const
+  return (
+    <ul aria-label={p.stakes} title={p.stakesHint} className="grid grid-cols-3 overflow-hidden rounded-control border border-line text-center">
+      {items.map(([label, n, tone]) => (
+        <li key={label} className="flex flex-col border-line px-2 py-1.5 not-first:border-l">
+          <span className="text-[0.75rem] text-muted">{label}</span>
+          <span className={cn('font-display text-lg font-semibold tabular-nums', tone)}>{signed(n)}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 

@@ -1,7 +1,7 @@
 // Records the moves of a game: tap (or drag) on a board, or type/paste them. Every move is checked
 // for legality. Loaded lazily: it pulls in chess.js and the board, which most pages don't need.
 import { Chess, type Square } from 'chess.js'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { FlipVertical2, RotateCcw, Trash2 } from 'lucide-react'
 import type { GameResult } from '../../api/types'
@@ -9,8 +9,8 @@ import { finalState, formatMoves, parseMoves } from '../../chess/moves'
 import { useI18n } from '../../i18n/I18nProvider'
 import { Button } from '../ui/Button'
 import { Segmented } from '../ui/Segmented'
+import { PromotionPicker, type Promotion } from './PromotionPicker'
 
-type Promotion = 'q' | 'r' | 'b' | 'n'
 
 export interface MoveRecorderProps {
   /** Moves as stored ("1. e4 e5 …"), or null. Free text that isn't moves opens in the text box. */
@@ -38,6 +38,7 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
   const [unreadable] = useState(!initial.ok)
   const [selected, setSelected] = useState<Square | null>(null)
   const [pendingPromotion, setPendingPromotion] = useState<{ from: Square; to: Square } | null>(null)
+  const cancelPromotion = useCallback(() => setPendingPromotion(null), [])
   const [flipped, setFlipped] = useState(false)
   const listRef = useRef<HTMLOListElement>(null)
 
@@ -167,27 +168,13 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
               />
             </div>
             {pendingPromotion && (
-              <div
-                role="group"
-                aria-label={m.promoteTo}
-                className="absolute inset-x-3 top-1/2 flex -translate-y-1/2 flex-col gap-2 rounded-control border border-line bg-surface p-3 shadow-lg"
-              >
-                <p className="text-sm font-medium">{m.promoteTo}</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      ['q', m.queen],
-                      ['r', m.rook],
-                      ['b', m.bishop],
-                      ['n', m.knight],
-                    ] as const
-                  ).map(([p, label]) => (
-                    <Button key={p} variant="secondary" size="sm" onClick={() => tryMove(pendingPromotion.from, pendingPromotion.to, p)}>
-                      {label}
-                    </Button>
-                  ))}
-                </div>
-              </div>
+              <PromotionPicker
+                square={pendingPromotion.to}
+                colour={chess.turn()}
+                orientation={whiteBottom ? 'white' : 'black'}
+                onPick={(p) => tryMove(pendingPromotion.from, pendingPromotion.to, p)}
+                onCancel={cancelPromotion}
+              />
             )}
           </div>
 

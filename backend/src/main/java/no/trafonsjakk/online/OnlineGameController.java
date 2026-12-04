@@ -4,10 +4,12 @@ import jakarta.validation.Valid;
 import no.trafonsjakk.common.CurrentUser;
 import no.trafonsjakk.online.OnlineDtos.ChallengeDto;
 import no.trafonsjakk.online.OnlineDtos.ChallengeRequest;
+import no.trafonsjakk.online.OnlineDtos.ChatRequest;
 import no.trafonsjakk.online.OnlineDtos.Lobby;
 import no.trafonsjakk.online.OnlineDtos.MoveRequest;
 import no.trafonsjakk.online.OnlineDtos.OnlineGameDto;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -61,9 +64,12 @@ public class OnlineGameController {
 
     // ---- games --------------------------------------------------------------------------------------------
 
+    /** {@code since}: the version the page has; 204 if that's still the latest (see the service). */
     @GetMapping("/games/{id}")
-    OnlineGameDto get(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
-        return online.get(id, CurrentUser.of(jwt));
+    ResponseEntity<OnlineGameDto> get(@PathVariable long id, @RequestParam(required = false) Long since,
+                                      @AuthenticationPrincipal Jwt jwt) {
+        return online.get(id, CurrentUser.of(jwt), since).map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @PostMapping("/games/{id}/moves")
@@ -94,6 +100,11 @@ public class OnlineGameController {
     @PostMapping("/games/{id}/decline-draw")
     OnlineGameDto declineDraw(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
         return online.declineDraw(id, CurrentUser.of(jwt));
+    }
+
+    @PostMapping("/games/{id}/chat")
+    OnlineGameDto chat(@PathVariable long id, @Valid @RequestBody ChatRequest req, @AuthenticationPrincipal Jwt jwt) {
+        return online.say(id, req.text(), CurrentUser.of(jwt));
     }
 
     @PostMapping("/games/{id}/rematch")

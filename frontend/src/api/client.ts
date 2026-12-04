@@ -51,8 +51,9 @@ function readCookie(name: string): string | null {
 }
 
 let csrfPromise: Promise<void> | null = null
-async function ensureCsrf(): Promise<void> {
-  if (readCookie(CSRF_COOKIE)) return
+/** Makes sure there is a CSRF cookie; `force` asks the server for a new one even if there is. */
+async function ensureCsrf(force = false): Promise<void> {
+  if (!force && readCookie(CSRF_COOKIE)) return
   // Cleared on failure too: a failed attempt (offline, server waking up) must not be reused forever.
   csrfPromise ??= fetch('/api/auth/csrf', { credentials: 'same-origin' })
     .then(() => undefined)
@@ -109,16 +110,23 @@ export function setSessionExpiredHandler(fn: () => void) {
   onSessionExpired = fn
 }
 
+/** The CSRF token each response's request carried, to tell a stale token from a bad one. */
+const sentTokens = new WeakMap<Response, string>()
+
 async function send(path: string, init: RequestInit): Promise<Response> {
   const method = (init.method ?? 'GET').toUpperCase()
   const headers = new Headers(init.headers)
   headers.set('Accept', 'application/json')
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  let token: string | null = null
   if (UNSAFE.has(method)) {
     await ensureCsrf()
-    headers.set('X-XSRF-TOKEN', readCookie(CSRF_COOKIE) ?? '')
+    token = readCookie(CSRF_COOKIE) ?? ''
+    headers.set('X-XSRF-TOKEN', token)
   }
-  return fetch(path, { ...init, method, headers, credentials: 'same-origin' })
+  const res = await fetch(path, { ...init, method, headers, credentials: 'same-origin' })
+  if (token !== null) sentTokens.set(res, token)
+  return res
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -163,10 +171,20 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       onSessionExpired()
     }
   }
-  if (res.status === 403 && UNSAFE.has((init.method ?? 'GET').toUpperCase()) && !readCookie(CSRF_COOKIE)) {
-    // CSRF cookie was missing or rotated: fetch a fresh one and retry once.
-    await ensureCsrf()
-    res = await send(path, init)
+  if (res.status === 403 && UNSAFE.has((init.method ?? 'GET').toUpperCase())) {
+    // Refused for the CSRF token (the cookie went missing, or the token sent was replaced on the way,
+    // e.g. by a login in another tab): retry once with the current cookie, or a new one if it's the
+    // same token that was just refused. Without this the user sees an error and has to do it again.
+    const sent = sentTokens.get(res) ?? null
+    const cookie = readCookie(CSRF_COOKIE)
+    if (!cookie || (await errorCode(res.clone())) === 'csrf') {
+      try {
+        await ensureCsrf(!cookie || cookie === sent)
+        res = await send(path, init)
+      } catch {
+        throw new ApiError(0, 'Network error')
+      }
+    }
   }
   if (!res.ok) throw await toError(res)
   if (res.status === 204) return undefined as T

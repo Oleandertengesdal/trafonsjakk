@@ -4,11 +4,13 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import no.trafonsjakk.chess.Color;
 import no.trafonsjakk.game.GameDtos.RatingChange;
 import no.trafonsjakk.game.GameResult;
+import no.trafonsjakk.rating.RatingService.Stakes;
 import no.trafonsjakk.user.PlayerRef;
 
 public final class OnlineDtos {
@@ -45,6 +47,10 @@ public final class OnlineDtos {
                               @NotNull @Min(0) Integer ply, @Min(0) @Max(86_400_000L * 14) Long thinkMs) {
     }
 
+    /** A chat message; trimmed, 1–{@value OnlineChat#MAX_LENGTH} characters (checked by the service). */
+    public record ChatRequest(@NotNull @Size(max = 2000) String text) {
+    }
+
     // ---- responses ------------------------------------------------------------------------------------------
 
     public record TimeControlDto(TimeControl.Kind kind, int initialSeconds, int incrementSeconds, int daysPerMove,
@@ -68,16 +74,23 @@ public final class OnlineDtos {
                            Instant firstMoveBy, Instant deadline) {
     }
 
+    public record ChatMessageDto(long id, long authorId, String text, Instant sentAt) {
+    }
+
     /**
      * An online game. {@code myColour}: the colour of whoever is asking, or null for a spectator.
      * {@code gameId}: the confirmed game it became (rated games with a result). {@code version} changes
-     * whenever anything does, so a page that polls can skip redrawing.
+     * whenever anything does (chat included), so a page that polls can skip redrawing.
+     * <p>
+     * Only on a single game, for its players: {@code stakes}, how their online rating would move with each
+     * result (rated games being played), and {@code chat}, the conversation (empty in lists).
      */
     public record OnlineGameDto(long id, PlayerRef white, PlayerRef black, boolean rated, TimeControlDto timeControl,
                                 OnlineGame.Status status, GameResult result, EndReason endReason, String moves,
                                 int plies, String lastMove, String fen, Color turn, ClockDto clock, Long drawOfferBy,
                                 Color myColour, boolean canAbort, Long gameId, RatingChange ratingChange,
-                                Instant startedAt, Instant endedAt, long version) {
+                                Stakes stakes, List<ChatMessageDto> chat, Instant startedAt, Instant endedAt,
+                                long version) {
     }
 
     /**

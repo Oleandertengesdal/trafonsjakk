@@ -615,9 +615,21 @@ export interface OnlineGame {
   /** The confirmed game it became (rated games with a result). */
   gameId: number | null
   ratingChange: { white: RatingDelta; black: RatingDelta } | null
+  /** For the players of a rated game being played: how their online rating would move with each result. */
+  stakes: { win: number; draw: number; loss: number } | null
+  /** The players' conversation, oldest first (empty for anyone else, and in lists). */
+  chat: ChatMessage[]
   startedAt: string
   endedAt: string | null
+  /** Changes whenever anything does, chat included. */
   version: number
+}
+
+export interface ChatMessage {
+  id: number
+  authorId: number
+  text: string
+  sentAt: string
 }
 
 export interface Lobby {

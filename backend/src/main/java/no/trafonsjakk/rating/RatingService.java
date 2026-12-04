@@ -179,6 +179,43 @@ public class RatingService {
         return recomputeAll();
     }
 
+    /** How a player's online rating would move (rounded, as shown) if they won, drew or lost. */
+    public record Stakes(int win, int draw, int loss) {
+    }
+
+    /**
+     * What a rated online game between {@code playerId} and {@code opponentId} is worth to the player if it
+     * ended now: the same calculation the replay does when the game is recorded (online rating, or the
+     * seed from the over-the-board one before a first online game, with inactivity), so it is what happens.
+     */
+    public Stakes onlineStakes(long playerId, long opponentId, Instant now) {
+        Rating me = onlineRatingAt(playerId, now);
+        Rating them = onlineRatingAt(opponentId, now);
+        long before = Math.round(me.rating());
+        return new Stakes((int) (Math.round(glicko.update(me, them, 1.0).rating()) - before),
+                (int) (Math.round(glicko.update(me, them, 0.5).rating()) - before),
+                (int) (Math.round(glicko.update(me, them, 0.0).rating()) - before));
+    }
+
+    private Rating onlineRatingAt(long userId, Instant now) {
+        return jdbc.queryForObject("""
+                SELECT rating, rating_deviation, volatility, last_game_at, online_rating, online_rating_deviation,
+                       online_volatility, online_rated_games, online_last_game_at FROM users WHERE id = ?""",
+                (rs, i) -> {
+                    if (rs.getInt("online_rated_games") == 0) {
+                        Rating board = withInactivity(new Rating(rs.getDouble("rating"), rs.getDouble("rating_deviation"),
+                                rs.getDouble("volatility")), instant(rs.getTimestamp("last_game_at")), now);
+                        return new Rating(board.rating(), Math.max(board.rd(), ONLINE_SEED_RD), Glicko2.DEFAULT_VOLATILITY);
+                    }
+                    return withInactivity(new Rating(rs.getDouble("online_rating"), rs.getDouble("online_rating_deviation"),
+                            rs.getDouble("online_volatility")), instant(rs.getTimestamp("online_last_game_at")), now);
+                }, userId);
+    }
+
+    private static Instant instant(Timestamp t) {
+        return t == null ? null : t.toInstant();
+    }
+
     /** The rating a player would have right now, including inactivity RD growth (for display/seeding). */
     public Rating currentWithInactivity(double rating, double rd, double volatility, Instant lastGameAt) {
         return withInactivity(new Rating(rating, rd, volatility), lastGameAt, Instant.now());

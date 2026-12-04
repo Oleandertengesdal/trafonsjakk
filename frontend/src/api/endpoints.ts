@@ -223,7 +223,9 @@ export const onlineApi = {
   accept: (id: number) => api<OnlineGame>(`/api/online/challenges/${id}/accept`, { method: 'POST' }),
   decline: (id: number) => api<void>(`/api/online/challenges/${id}/decline`, { method: 'POST' }),
   cancel: (id: number) => api<void>(`/api/online/challenges/${id}/cancel`, { method: 'POST' }),
-  get: (id: number) => api<OnlineGame>(`/api/online/games/${id}`),
+  /** With {@code since} (the version the page has): undefined if nothing has changed since. */
+  get: (id: number, since?: number) =>
+    api<OnlineGame | undefined>(since === undefined ? `/api/online/games/${id}` : `/api/online/games/${id}?since=${since}`),
   /** {@code ply}: the number of half-moves on the board when the move was made; {@code thinkMs}: by this device's clock. */
   move: (id: number, uci: string, ply: number, thinkMs?: number) =>
     api<OnlineGame>(`/api/online/games/${id}/moves`, { method: 'POST', body: json({ uci, ply, thinkMs }) }),
@@ -233,4 +235,5 @@ export const onlineApi = {
   acceptDraw: (id: number) => api<OnlineGame>(`/api/online/games/${id}/accept-draw`, { method: 'POST' }),
   declineDraw: (id: number) => api<OnlineGame>(`/api/online/games/${id}/decline-draw`, { method: 'POST' }),
   rematch: (id: number) => api<Challenge>(`/api/online/games/${id}/rematch`, { method: 'POST' }),
+  chat: (id: number, text: string) => api<OnlineGame>(`/api/online/games/${id}/chat`, { method: 'POST', body: json({ text }) }),
 }

@@ -234,7 +234,8 @@ class SecurityApiTest extends IntegrationTest {
                 new Call("GET", "/api/online/games/1"), new Call("POST", "/api/online/games/1/moves"),
                 new Call("POST", "/api/online/games/1/resign"), new Call("POST", "/api/online/games/1/abort"),
                 new Call("POST", "/api/online/games/1/offer-draw"), new Call("POST", "/api/online/games/1/accept-draw"),
-                new Call("POST", "/api/online/games/1/decline-draw"), new Call("POST", "/api/online/games/1/rematch"));
+                new Call("POST", "/api/online/games/1/decline-draw"), new Call("POST", "/api/online/games/1/rematch"),
+                new Call("POST", "/api/online/games/1/chat"));
     }
 
     private static List<Call> adminEndpoints() {

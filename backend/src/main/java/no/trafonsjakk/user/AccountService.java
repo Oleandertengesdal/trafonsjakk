@@ -90,6 +90,9 @@ public class AccountService {
                        o.days_per_move, o.status, o.result, o.end_reason, o.moves, o.game_id, o.started_at, o.ended_at
                 from online_games o join users w on w.id = o.white_id join users b on b.id = o.black_id
                 where o.white_id = ? or o.black_id = ? order by o.started_at, o.id""", id, id));
+        out.put("onlineChat", rows("""
+                select online_game_id, body as text, sent_at
+                from online_chat_messages where author_id = ? order by sent_at, id""", id));
         out.put("onlineChallenges", rows("""
                 select c.id, c.created_by = ? as created_by_me, o.username as opponent, c.colour, c.rated, c.kind,
                        c.initial_seconds, c.increment_seconds, c.days_per_move, c.status, c.created_at, c.expires_at
@@ -128,6 +131,7 @@ public class AccountService {
                 delete from game_comments c where c.parent_id is null and c.deleted_at is not null
                   and not exists (select 1 from game_comments r where r.parent_id = c.id)""");
         jdbc.update("delete from game_kudos where user_id = ?", id);
+        jdbc.update("delete from online_chat_messages where author_id = ?", id);
         jdbc.update("delete from password_reset_tokens where user_id = ?", id);
         jdbc.update("delete from push_subscriptions where user_id = ?", id);
         jdbc.update("update invite_codes set revoked_at = ? where created_by = ? and revoked_at is null", Timestamp.from(now), id);

@@ -540,4 +540,170 @@ class OnlineGameApiTest extends IntegrationTest {
         assertThat(stats.path("ratingHistory").isEmpty()).as("the OTB graph has no online games").isTrue();
         assertThat(stats.path("onlineRatingHistory")).hasSize(1);
     }
+
+    // ---- what's at stake ----------------------------------------------------------------------------------
+
+    @Test
+    void aRatedGameShowsEachPlayerWhatWinningDrawingOrLosingWouldDo() {
+        long id = startGame(live(600, 5));
+        JsonNode stakes = game(alice, id).path("stakes");
+        assertThat(stakes.path("win").asInt()).isPositive();
+        assertThat(stakes.path("draw").asInt()).as("equal ratings: a draw changes nothing").isZero();
+        assertThat(stakes.path("loss").asInt()).isNegative();
+        assertThat(game(bob, id).path("stakes").path("win").asInt()).isEqualTo(stakes.path("win").asInt());
+        // Only the players are told, and only while it's being played
+        assertThat(game(carol, id).path("stakes").isNull()).isTrue();
+        JsonNode end = moves(id, "f2f3", "e7e5", "g2g4", "d8h4");
+        assertThat(end.path("stakes").isNull()).isTrue();
+    }
+
+    @Test
+    void aCasualGameHasNothingAtStake() {
+        long id = startGame(with(live(600, 5), "rated", false));
+        assertThat(game(alice, id).path("stakes").isNull()).isTrue();
+    }
+
+    @Test
+    void whatIsAtStakeIsWhatHappens() {
+        // Alice is stronger over the board, so her online rating starts higher: losing costs her more
+        playConfirmed(alice, carol, game(alice, carol, "WHITE_WIN"));
+        playConfirmed(alice, carol, game(carol, alice, "BLACK_WIN"));
+        long id = startGame(live(600, 5));
+        JsonNode aliceStakes = game(alice, id).path("stakes");
+        JsonNode bobStakes = game(bob, id).path("stakes");
+        assertThat(aliceStakes.path("draw").asInt()).isNegative();
+        assertThat(bobStakes.path("draw").asInt()).isPositive();
+        assertThat(-aliceStakes.path("loss").asInt()).isGreaterThan(aliceStakes.path("win").asInt());
+
+        JsonNode end = moves(id, "f2f3", "e7e5", "g2g4", "d8h4");
+        JsonNode change = end.path("ratingChange");
+        int aliceDelta = change.path("white").path("after").asInt() - change.path("white").path("before").asInt();
+        int bobDelta = change.path("black").path("after").asInt() - change.path("black").path("before").asInt();
+        assertThat(aliceDelta).isBetween(aliceStakes.path("loss").asInt() - 1, aliceStakes.path("loss").asInt() + 1);
+        assertThat(bobDelta).isBetween(bobStakes.path("win").asInt() - 1, bobStakes.path("win").asInt() + 1);
+    }
+
+    @Test
+    void aDrawIsPredictedToo() {
+        playConfirmed(alice, carol, game(alice, carol, "WHITE_WIN"));
+        long id = startGame(live(600, 5));
+        int predicted = game(bob, id).path("stakes").path("draw").asInt();
+        moves(id, "e2e4", "e7e5");
+        alice.api().post("/api/online/games/" + id + "/offer-draw");
+        JsonNode drawn = bob.api().post("/api/online/games/" + id + "/accept-draw").json();
+        JsonNode black = drawn.path("ratingChange").path("black");
+        assertThat(black.path("after").asInt() - black.path("before").asInt()).isBetween(predicted - 1, predicted + 1);
+    }
+
+    // ---- chat -----------------------------------------------------------------------------------------------
+
+    Response say(Player who, long id, String text) {
+        return who.api().post("/api/online/games/" + id + "/chat", Map.of("text", text));
+    }
+
+    @Test
+    void thePlayersCanTalk() {
+        long id = startGame(live(600, 5));
+        long version = game(bob, id).path("version").asLong();
+        Response sent = say(alice, id, "  Lykke til!  ");
+        assertThat(sent.status()).as("%s", sent).isEqualTo(200);
+        assertThat(sent.json().path("chat").size()).isEqualTo(1);
+
+        JsonNode g = game(bob, id);
+        assertThat(g.path("version").asLong()).as("the other side's poll notices").isGreaterThan(version);
+        JsonNode msg = g.path("chat").get(0);
+        assertThat(msg.path("authorId").asLong()).isEqualTo(alice.id());
+        assertThat(msg.path("text").asString()).isEqualTo("Lykke til!");
+        assertThat(msg.path("sentAt").asString()).isNotBlank();
+        assertThat(say(bob, id, "takk").status()).isEqualTo(200);
+        assertThat(game(alice, id).path("chat").valueStream().map(m -> m.path("text").asString()).toList())
+                .containsExactly("Lykke til!", "takk");
+
+        // Chatting doesn't disturb the game
+        assertThat(move(alice, id, "e2e4").path("plies").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void theChatIsBetweenThePlayers() {
+        long id = startGame(live(600, 5));
+        say(alice, id, "hemmelig");
+        assertThat(game(carol, id).path("chat").isEmpty()).isTrue();
+        assertThat(say(carol, id, "hei").status()).isEqualTo(403);
+    }
+
+    @Test
+    void refusesEmptyOrLongMessages() {
+        long id = startGame(live(600, 5));
+        assertThat(say(alice, id, "   ").status()).isEqualTo(400);
+        assertThat(say(alice, id, "x".repeat(301)).status()).isEqualTo(400);
+        assertThat(say(alice, id, "x".repeat(300)).status()).isEqualTo(200);
+    }
+
+    @Test
+    void theChatStaysOpenAfterTheGame() {
+        long id = startGame(live(600, 5));
+        moves(id, "f2f3", "e7e5", "g2g4", "d8h4");
+        assertThat(say(alice, id, "gg").status()).isEqualTo(200);
+        assertThat(game(bob, id).path("chat").get(0).path("text").asString()).isEqualTo("gg");
+    }
+
+    @Test
+    void yourChatMessagesAreInYourDataAndGoWithYourAccount() {
+        long id = startGame(live(600, 5));
+        say(alice, id, "hei bob");
+        say(bob, id, "hei alice");
+        JsonNode export = alice.api().get("/api/users/me/export").json();
+        assertThat(export.path("onlineChat").valueStream().map(m -> m.path("text").asString()).toList())
+                .containsExactly("hei bob");
+        assertThat(alice.api().post("/api/users/me/delete", Map.of("password", PASSWORD)).status()).isEqualTo(204);
+        assertThat(game(bob, id).path("chat").valueStream().map(m -> m.path("text").asString()).toList())
+                .containsExactly("hei alice");
+    }
+
+    @Test
+    void floodingTheChatIsSlowedDown() {
+        long id = startGame(live(600, 5));
+        for (int i = 0; i < 5; i++) {
+            assertThat(say(alice, id, "spam " + i).status()).isEqualTo(200);
+        }
+        Response sixth = say(alice, id, "spam 5");
+        assertThat(sixth.status()).isEqualTo(429);
+        assertThat(sixth.code()).isEqualTo("online.chat_too_fast");
+        // Bob isn't affected
+        assertThat(say(bob, id, "ro ned").status()).isEqualTo(200);
+    }
+
+    // ---- polling ------------------------------------------------------------------------------------------
+
+    @Test
+    void pollingWithTheLatestVersionAnswersNoContentUntilSomethingChanges() {
+        long id = startGame(live(600, 5));
+        long v = game(bob, id).path("version").asLong();
+        Response same = bob.api().get("/api/online/games/" + id + "?since=" + v);
+        assertThat(same.status()).isEqualTo(204);
+        assertThat(same.body()).isNullOrEmpty();
+        // An older version gets the game
+        assertThat(bob.api().get("/api/online/games/" + id + "?since=" + (v - 1)).status()).isEqualTo(200);
+
+        move(alice, id, "e2e4");
+        Response changed = bob.api().get("/api/online/games/" + id + "?since=" + v);
+        assertThat(changed.status()).isEqualTo(200);
+        assertThat(changed.json().path("plies").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void pollingNoticesTheClockRunningOutEvenWithoutAChange() {
+        long id = startGame(live(180, 2));
+        moves(id, "e2e4", "e7e5");
+        long v = game(bob, id).path("version").asLong();
+        think(id, 200);
+        Response r = bob.api().get("/api/online/games/" + id + "?since=" + v);
+        assertThat(r.status()).isEqualTo(200);
+        assertThat(r.json().path("endReason").asString()).isEqualTo("TIMEOUT");
+    }
+
+    @Test
+    void pollingAnUnknownGameIsStillNotFound() {
+        assertThat(alice.api().get("/api/online/games/999999?since=3").status()).isEqualTo(404);
+    }
 }

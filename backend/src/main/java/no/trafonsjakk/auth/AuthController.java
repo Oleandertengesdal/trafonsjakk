@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -30,8 +31,11 @@ public class AuthController {
     private final UserRepository users;
     private final PasswordResetService resets;
 
+    private final CsrfTokenRepository csrf;
+
     public AuthController(AuthService auth, TokenService tokens, AuthCookies cookies, UserRepository users,
-                          PasswordResetService resets) {
+                          PasswordResetService resets, CsrfTokenRepository csrf) {
+        this.csrf = csrf;
         this.resets = resets;
         this.auth = auth;
         this.tokens = tokens;
@@ -50,6 +54,7 @@ public class AuthController {
              HttpServletResponse response) {
         TokenService.IssuedTokens issued = auth.login(req.username(), req.password(), ClientAddress.of(request));
         cookies.write(response, issued);
+        newCsrfToken(request, response);
         return Me.of(issued.user());
     }
 
@@ -59,6 +64,7 @@ public class AuthController {
                 HttpServletResponse response) {
         TokenService.IssuedTokens issued = auth.register(req, ClientAddress.of(request));
         cookies.write(response, issued);
+        newCsrfToken(request, response);
         return Me.of(issued.user());
     }
 
@@ -68,9 +74,11 @@ public class AuthController {
     }
 
     @PostMapping("/password-reset")
-    Me resetPassword(@Valid @RequestBody AuthDtos.ResetPasswordRequest req, HttpServletResponse response) {
+    Me resetPassword(@Valid @RequestBody AuthDtos.ResetPasswordRequest req, HttpServletRequest request,
+                     HttpServletResponse response) {
         TokenService.IssuedTokens issued = resets.reset(req.token(), req.newPassword());
         cookies.write(response, issued);
+        newCsrfToken(request, response);
         return Me.of(issued.user());
     }
 
@@ -90,10 +98,19 @@ public class AuthController {
 
     @PostMapping("/logout")
     ResponseEntity<Void> logout(@CookieValue(name = AuthCookies.REFRESH_COOKIE, required = false) String refresh,
-                                HttpServletResponse response) {
+                                HttpServletRequest request, HttpServletResponse response) {
         tokens.revoke(refresh);
         cookies.clear(response);
+        csrf.saveToken(null, request, response); // the next page load gets a fresh one
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * A new CSRF token for a new login, so a token planted before it (or left by someone else on a shared
+     * computer) is worthless afterwards. Ordinary requests keep the token (see SecurityConfig).
+     */
+    private void newCsrfToken(HttpServletRequest request, HttpServletResponse response) {
+        csrf.saveToken(csrf.generateToken(request), request, response);
     }
 
     @GetMapping("/me")

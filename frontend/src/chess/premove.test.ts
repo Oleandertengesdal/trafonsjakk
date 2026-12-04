@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { legalPremove, premoveTargets } from './premove'
+import { legalPremove, premovePosition, premoveTargets } from './premove'
 
 const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1'
 
@@ -44,5 +44,48 @@ describe('legalPremove', () => {
 
   it('promotes to a queen', () => {
     expect(legalPremove('7k/1P6/8/8/8/8/8/4K3 w - - 0 1', 'b7', 'b8')?.uci).toBe('b7b8q')
+  })
+})
+
+describe('premovePosition', () => {
+  it('is the position itself with nothing lined up', () => {
+    expect(premovePosition(AFTER_E4, [])).toBe(AFTER_E4)
+  })
+
+  it('shows the lined-up moves played, with the opponent still to move', () => {
+    expect(
+      premovePosition(AFTER_E4, [
+        { from: 'g1', to: 'f3' },
+        { from: 'f1', to: 'c4' },
+      ]),
+    ).toBe('rnbqkbnr/pppppppp/8/8/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 0 1')
+  })
+
+  it('lets the next premove start from there: castling once the squares are cleared', () => {
+    const ghost = premovePosition(AFTER_E4, [
+      { from: 'g1', to: 'f3' },
+      { from: 'f1', to: 'c4' },
+    ])
+    expect(premoveTargets(ghost, 'e1').has('g1')).toBe(true)
+    expect(premoveTargets(AFTER_E4, 'e1').has('g1')).toBe(false)
+    expect(premovePosition(ghost, [{ from: 'e1', to: 'g1' }])).toBe('rnbqkbnr/pppppppp/8/8/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 0 1')
+  })
+
+  it('moves a piece again that an earlier premove moved', () => {
+    expect(
+      premovePosition(AFTER_E4, [
+        { from: 'g1', to: 'f3' },
+        { from: 'f3', to: 'g5' },
+      ]),
+    ).toBe('rnbqkbnr/pppppppp/8/6N1/4P3/8/PPPP1PPP/RNBQKB1R b KQkq - 0 1')
+  })
+
+  it('makes a pawn on the last rank a queen, and takes what is on the square', () => {
+    expect(premovePosition('1r5k/P7/8/8/8/8/8/4K3 b - - 0 1', [{ from: 'a7', to: 'b8' }])).toBe('1Q5k/8/8/8/8/8/8/4K3 b - - 0 1')
+    expect(premovePosition('4k3/8/8/8/8/8/p7/4K3 w - - 0 1', [{ from: 'a2', to: 'a1' }])).toBe('4k3/8/8/8/8/8/8/q3K3 w - - 0 1')
+  })
+
+  it('ignores a premove from an empty square', () => {
+    expect(premovePosition(AFTER_E4, [{ from: 'e3', to: 'e4' }])).toBe(AFTER_E4.replace('e3', '-'))
   })
 })

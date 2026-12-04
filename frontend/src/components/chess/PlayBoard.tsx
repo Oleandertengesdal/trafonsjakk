@@ -1,15 +1,14 @@
-// The board for playing an online game: tap or drag your pieces, with the legal squares marked and a
-// choice of piece on promotion. The server checks the move again; this only stops obvious mistakes.
+// The board for playing an online game: tap or drag your pieces, with the legal squares marked and the
+// pieces to choose from on promotion. While the opponent thinks (clock games) you can line up premoves:
+// the page passes the position with them played, so they show where they will go. The server checks
+// every move again; this only stops obvious mistakes.
 // Loaded lazily: it pulls in chess.js and the board, which most pages don't need.
 import { Chess, type Square } from 'chess.js'
-import { memo, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
 import type { Colour } from '../../api/types'
-import { useI18n } from '../../i18n/I18nProvider'
-import { premoveTargets } from '../../chess/premove'
-import { Button } from '../ui/Button'
-
-type Promotion = 'q' | 'r' | 'b' | 'n'
+import { premoveTargets, type Premove } from '../../chess/premove'
+import { PromotionPicker, type Promotion } from './PromotionPicker'
 
 export interface PlayBoardProps {
   fen: string
@@ -20,20 +19,22 @@ export interface PlayBoardProps {
   lastMove: string | null
   /** A legal move was made on the board: "e2e4" / "e7e8q", and the position after it. */
   onMove: (uci: string, fenAfter: string) => void
-  /** Your colour while the opponent is thinking in a clock game: you may line up a premove. */
+  /** Your colour while the opponent is thinking in a clock game: you may line up premoves. */
   premovable?: Colour | null
-  /** The premove lined up, shown in blue. */
-  premove?: { from: string; to: string } | null
-  onPremove?: (from: string, to: string) => void
+  /** The premoves lined up (already played in {@code fen}), marked in blue. */
+  premoves?: readonly Premove[]
+  /** Another premove; return whether it was taken (there's a limit). */
+  onPremove?: (from: string, to: string) => boolean
   onCancelPremove?: () => void
 }
+
+const NO_PREMOVES: readonly Premove[] = []
 
 const highlight = { backgroundColor: 'rgb(226 177 74 / 0.5)' }
 const selectedStyle = { boxShadow: 'inset 0 0 0 3px rgb(31 41 51 / 0.55)' }
 const premoveStyle = { backgroundColor: 'rgb(64 110 170 / 0.5)' }
 
-function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = null, premove = null, onPremove, onCancelPremove }: PlayBoardProps) {
-  const m = useI18n().t.moves
+function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = null, premoves = NO_PREMOVES, onPremove, onCancelPremove }: PlayBoardProps) {
   const chess = useMemo(() => new Chess(fen), [fen])
   const turn: Colour = chess.turn() === 'w' ? 'WHITE' : 'BLACK'
   const canMove = movable !== null && movable === turn && !chess.isGameOver()
@@ -45,6 +46,8 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
   // A selection belongs to the position it was made in
   const sel = selected?.fen === fen ? selected.square : null
   const pendingPromotion = promotion?.fen === fen ? promotion : null
+  const cancelPromotion = useCallback(() => setPromotion(null), [])
+  const premoveSquares = useMemo(() => new Set(premoves.flatMap((p) => [p.from, p.to])), [premoves])
 
   const targets = useMemo(() => {
     if (!sel) return new Set<string>()
@@ -53,10 +56,10 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
   }, [chess, fen, sel, premoving])
 
   function setPremove(from: Square, to: Square): boolean {
-    if (!premoveTargets(fen, from).has(to)) return false
+    if (from === to || !premoveTargets(fen, from).has(to)) return false
     setSelected(null)
-    onPremove?.(from, to)
-    return false // the piece stays where it is until the premove is played
+    // Taken: the page shows the piece on its new square
+    return onPremove?.(from, to) ?? false
   }
 
   function tryMove(from: Square, to: Square, piece?: Promotion): boolean {
@@ -89,7 +92,7 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
         setSelected({ fen, square })
       } else {
         setSelected(null)
-        if (premove) onCancelPremove?.()
+        if (premoves.length > 0) onCancelPremove?.()
       }
       return
     }
@@ -108,10 +111,7 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
     squareStyles[lastMove.slice(0, 2)] = highlight
     squareStyles[lastMove.slice(2, 4)] = highlight
   }
-  if (premove) {
-    squareStyles[premove.from] = premoveStyle
-    squareStyles[premove.to] = premoveStyle
-  }
+  for (const sq of premoveSquares) squareStyles[sq] = premoveStyle
   if (sel) squareStyles[sel] = { ...squareStyles[sel], ...selectedStyle }
 
   return (
@@ -137,7 +137,7 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
                 className="relative size-full"
                 style={squareStyles[square]}
                 data-last-move={lastMove?.includes(square) || undefined}
-                data-premove={(premove && (premove.from === square || premove.to === square)) || undefined}
+                data-premove={premoveSquares.has(square) || undefined}
                 data-legal-target={targets.has(square) || undefined}
               >
                 {children}
@@ -150,27 +150,13 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
         />
       </div>
       {pendingPromotion && (
-        <div
-          role="group"
-          aria-label={m.promoteTo}
-          className="absolute inset-x-3 top-1/2 flex -translate-y-1/2 flex-col gap-2 rounded-control border border-line bg-surface p-3 shadow-lg"
-        >
-          <p className="text-sm font-medium">{m.promoteTo}</p>
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                ['q', m.queen],
-                ['r', m.rook],
-                ['b', m.bishop],
-                ['n', m.knight],
-              ] as const
-            ).map(([p, label]) => (
-              <Button key={p} variant="secondary" size="sm" onClick={() => tryMove(pendingPromotion.from, pendingPromotion.to, p)}>
-                {label}
-              </Button>
-            ))}
-          </div>
-        </div>
+        <PromotionPicker
+          square={pendingPromotion.to}
+          colour={chess.turn()}
+          orientation={orientation === 'WHITE' ? 'white' : 'black'}
+          onPick={(piece) => tryMove(pendingPromotion.from, pendingPromotion.to, piece)}
+          onCancel={cancelPromotion}
+        />
       )}
     </div>
   )

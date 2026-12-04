@@ -1,5 +1,5 @@
-// Premoves: a move lined up during the opponent's turn and played the moment they have moved, if it's
-// still legal then. Used in clock games, where a second matters.
+// Premoves: moves lined up during the opponent's turn and played one by one, each the moment they have
+// moved, as long as it's still legal then. Used in clock games, where a second matters.
 import { Chess, type Square } from 'chess.js'
 
 /** The position with the other side to move (and no en passant), so we can ask where our pieces could go. */
@@ -50,4 +50,76 @@ export function legalPremove(fen: string, from: string, to: string): { uci: stri
   } catch {
     return null
   }
+}
+
+export type Premove = { from: string; to: string }
+
+/** How many premoves can be lined up at once. */
+export const MAX_PREMOVES = 10
+
+const FILES = 'abcdefgh'
+
+/**
+ * The position as it would look with the premoves played, with the opponent still to move: what the
+ * board shows while they are lined up, and where the next one is planned from. Only our own pieces
+ * move (a pawn reaching the last rank becomes a queen, castling brings the rook along); the opponent's
+ * replies are unknown.
+ */
+export function premovePosition(fen: string, queue: readonly Premove[]): string {
+  if (queue.length === 0) return fen
+  const [placement, turn, castling = '-', , half = '0', full = '1'] = fen.split(' ')
+  const board: (string | null)[][] = placement.split('/').map((row) =>
+    [...row].flatMap((c) => (/\d/.test(c) ? Array<null>(Number(c)).fill(null) : [c])),
+  )
+  const at = (sq: string): [number, number] => [8 - Number(sq[1]), FILES.indexOf(sq[0])]
+  const get = (sq: string) => {
+    const [r, f] = at(sq)
+    return board[r]?.[f] ?? null
+  }
+  const set = (sq: string, piece: string | null) => {
+    const [r, f] = at(sq)
+    if (board[r] && f >= 0) board[r][f] = piece
+  }
+  let rights = castling
+  const drop = (letters: string) => {
+    for (const l of letters) rights = rights.replace(l, '')
+  }
+
+  for (const { from, to } of queue) {
+    const piece = get(from)
+    if (!piece) continue
+    set(from, null)
+    const white = piece === piece.toUpperCase()
+    const lastRank = white ? '8' : '1'
+    set(to, piece.toLowerCase() === 'p' && to[1] === lastRank ? (white ? 'Q' : 'q') : piece)
+    if (piece.toLowerCase() === 'k') {
+      const step = FILES.indexOf(to[0]) - FILES.indexOf(from[0])
+      if (Math.abs(step) === 2) {
+        const rank = from[1]
+        const [rookFrom, rookTo] = step > 0 ? [`h${rank}`, `f${rank}`] : [`a${rank}`, `d${rank}`]
+        set(rookTo, get(rookFrom))
+        set(rookFrom, null)
+      }
+      drop(white ? 'KQ' : 'kq')
+    }
+    for (const [corner, right] of [['h1', 'K'], ['a1', 'Q'], ['h8', 'k'], ['a8', 'q']] as const) {
+      if (from === corner || to === corner) drop(right)
+    }
+  }
+
+  const rows = board.map((row) => {
+    let out = ''
+    let empty = 0
+    for (const c of row) {
+      if (c === null) {
+        empty++
+      } else {
+        if (empty) out += String(empty)
+        empty = 0
+        out += c
+      }
+    }
+    return empty ? out + String(empty) : out
+  })
+  return [rows.join('/'), turn, rights || '-', '-', half, full].join(' ')
 }

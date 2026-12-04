@@ -206,6 +206,11 @@ public class OnlineGame {
         this.version++;
     }
 
+    /** Someone said something in the chat: pages that poll should fetch it. */
+    public void chatted() {
+        this.version++;
+    }
+
     public void becameGame(long gameId) {
         this.gameId = gameId;
     }

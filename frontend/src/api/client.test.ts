@@ -208,6 +208,48 @@ describe('api client', () => {
     expect(callsTo('/api/games/1/confirm').map((c) => c.headers.get('X-XSRF-TOKEN'))).toEqual(['csrf-1', 'rotated'])
   })
 
+  it('retries a write once with the current cookie when the server refused the token it was sent', async () => {
+    // A move sent while another answer was replacing the cookie: the cookie is there, just newer
+    let posts = 0
+    const { api } = await load(() => {
+      posts++
+      if (posts === 1) {
+        setCsrf('newer')
+        return json(403, { code: 'csrf' })
+      }
+      return json(200, { ok: true })
+    })
+    await expect(api('/api/online/1/move', { method: 'POST' })).resolves.toEqual({ ok: true })
+    expect(callsTo('/api/online/1/move').map((c) => c.headers.get('X-XSRF-TOKEN'))).toEqual(['csrf-1', 'newer'])
+  })
+
+  it('fetches a new CSRF cookie before the retry when the refused token is still the cookie', async () => {
+    let posts = 0
+    const { api } = await load((url) => {
+      if (url === '/api/auth/csrf') {
+        setCsrf('fresh')
+        return empty(204)
+      }
+      posts++
+      return posts === 1 ? json(403, { code: 'csrf' }) : json(200, { ok: true })
+    })
+    await expect(api('/api/online/1/move', { method: 'POST' })).resolves.toEqual({ ok: true })
+    expect(callsTo('/api/auth/csrf')).toHaveLength(1)
+    expect(callsTo('/api/online/1/move').map((c) => c.headers.get('X-XSRF-TOKEN'))).toEqual(['csrf-1', 'fresh'])
+  })
+
+  it('gives up after one CSRF retry', async () => {
+    const { api } = await load((url) => (url === '/api/auth/csrf' ? empty(204) : json(403, { code: 'csrf' })))
+    await expect(api('/api/online/1/move', { method: 'POST' })).rejects.toMatchObject({ status: 403, code: 'csrf' })
+    expect(callsTo('/api/online/1/move')).toHaveLength(2)
+  })
+
+  it('does not retry a write refused for another reason', async () => {
+    const { api } = await load(() => json(403, { code: 'forbidden' }))
+    await expect(api('/api/online/1/move', { method: 'POST' })).rejects.toMatchObject({ code: 'forbidden' })
+    expect(callsTo('/api/online/1/move')).toHaveLength(1)
+  })
+
   it('keeps the error code of an unexpected server error, and only a well-formed one', async () => {
     const { api } = await load((url) =>
       url === '/api/a'

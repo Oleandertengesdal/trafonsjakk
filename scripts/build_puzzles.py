@@ -2,13 +2,22 @@
 the Lichess puzzle database format (https://database.lichess.org/#puzzles, public domain, CC0).
 
 Keeps well-established puzzles (rating deviation <= 90, popularity >= 70, at least 100 plays) whose every
-move is legal, and writes them sorted by id. Run with python-chess installed:
+move is legal, and writes them sorted by id. `--sample N` keeps a random but repeatable N of those (the full
+database has millions; the bundle should stay small).
 
-    python3 scripts/build_puzzles.py lichess_db_puzzle.csv backend/src/main/resources/puzzles/lichess-puzzles.csv.gz
+The bundled set (19,398 puzzles) was built from a random sample of 30,000 puzzles of the Lichess database
+(https://github.com/redsteadz/PuzzledChess, assets/lichess_db_puzzle.csv), without --sample. Run with
+python-chess installed:
+
+    python3 scripts/build_puzzles.py lichess_db_puzzle.csv backend/src/main/resources/puzzles/lichess-puzzles.csv.gz [--sample 20000]
+
+A bundle with more puzzles than the database has is added at the next startup (PuzzleImporter); update the
+expected count in PuzzleApiTest along with it.
 """
+import argparse
 import csv
 import gzip
-import sys
+import random
 
 import chess
 
@@ -28,10 +37,13 @@ def keep(row):
     return len(row[2].split()) >= 2
 
 
-def main(src, dst):
+def main(src, dst, sample=None):
     with open(src, newline="") as f:
         rows = [r[:10] for r in csv.reader(f) if r and r[0] != "PuzzleId"]
-    kept = sorted((r + [""] * (10 - len(r)) for r in rows if keep(r)), key=lambda r: r[0])
+    kept = [r + [""] * (10 - len(r)) for r in rows if keep(r)]
+    if sample is not None and sample < len(kept):
+        kept = random.Random(2026).sample(kept, sample)
+    kept.sort(key=lambda r: r[0])
     with gzip.open(dst, "wt", newline="", compresslevel=9) as out:
         w = csv.writer(out, lineterminator="\n")
         w.writerow(FIELDS)
@@ -40,4 +52,9 @@ def main(src, dst):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    parser = argparse.ArgumentParser(description="Build the bundled puzzle set")
+    parser.add_argument("source", help="CSV in the Lichess puzzle database format")
+    parser.add_argument("target", help="the .csv.gz to write")
+    parser.add_argument("--sample", type=int, help="keep a repeatable random sample of this many")
+    args = parser.parse_args()
+    main(args.source, args.target, args.sample)

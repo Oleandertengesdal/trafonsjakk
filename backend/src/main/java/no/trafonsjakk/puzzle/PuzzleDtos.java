@@ -24,7 +24,6 @@ public final class PuzzleDtos {
     public record RushRequest(@NotNull RushMode mode) {
     }
 
-    /** The ids of the puzzles solved and missed, in the order they were played. */
     /** The answers in the order the puzzles were played: a prefix of the run, ending at the last miss at most. */
     public record RushFinishRequest(@NotNull @Size(max = RushLadder.LENGTH) List<@NotNull @Valid RushAnswer> results) {
     }

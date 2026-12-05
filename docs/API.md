@@ -2,7 +2,9 @@
 
 Base path: `/api`. JSON in and out. Authentication is via the `tf_at` HttpOnly cookie set by login/register/refresh.
 
-**Every state-changing request** (`POST`, `PUT`, `PATCH`, `DELETE`) must send the header `X-XSRF-TOKEN` with the value of the `XSRF-TOKEN` cookie. Call `GET /api/auth/csrf` once on page load to obtain it. The frontend client in `frontend/src/api/client.ts` does this automatically.
+**Who may call what.** Every endpoint needs a logged-in member (otherwise 401 `auth.not_logged_in`), except `GET /auth/csrf`, `POST /auth/login`, `/auth/register`, `/auth/refresh`, `/auth/logout`, `/auth/password-reset`, `/auth/password-reset/check` and `GET /actuator/health`. Everything under `/admin/**` needs the `ADMIN` role (403 `forbidden`). Finer rules (only the players, only the author, …) are given per endpoint.
+
+**Every state-changing request** (`POST`, `PUT`, `PATCH`, `DELETE`) must send the header `X-XSRF-TOKEN` with the value of the `XSRF-TOKEN` cookie. Call `GET /api/auth/csrf` once on page load to obtain it. The token stays the same from request to request; it is replaced on login, registration and password reset, and deleted on logout (the next `GET /auth/csrf` makes a new one). The frontend client in `frontend/src/api/client.ts` does all this automatically, and retries a write once with the current token if it was refused with `csrf` (another tab logged in, say).
 
 Errors use `application/problem+json` (RFC 7807) and always include a stable **`code`** that the frontend translates (Norwegian/English). Some codes carry **`params`** for the message:
 
@@ -16,13 +18,14 @@ The full list of codes and their Norwegian/English texts lives in `frontend/src/
 
 | Status | Meaning |
 |---|---|
+| 204 | Success without a body; also `GET /online/games/{id}?since=` when nothing has changed |
 | 400 | Validation failed / malformed body |
 | 401 | Not logged in, access token expired, or the account changed since the token was issued (disabled, or role changed). The client should call `/auth/refresh` once and retry. |
 | 403 | Logged in but not allowed (`forbidden`), or missing/invalid CSRF header (`csrf`) |
 | 404 | Not found |
 | 409 | State conflict (e.g. game already confirmed, bracket already advanced) |
 | 413 | Request body over 128 KB (`request.too_large`) |
-| 429 | Too many attempts (login lockout, rate limit). `Retry-After` header is set. |
+| 429 | Too many attempts (login lockout, rate limit, chat messages sent too fast). `Retry-After` header is set. |
 | 500 | A bug (`server_error`). The body has a **`ref`**, a six-character error code like `K7Q2MX` that is also in the server log next to the stack trace, so a report that quotes it finds the right line. Nothing else about the failure is sent. |
 | 502 | Only `POST /admin/chat/test`: Google Chat didn't accept the message (`chat.failed`). |
 | 503 | The database isn't answering, usually Neon waking up (`server.unavailable`). `Retry-After: 10`; try again shortly. |
@@ -52,13 +55,13 @@ Page<T>     { content: T[], page, size, totalElements, totalPages }
 | Method | Path | Body | Returns |
 |---|---|---|---|
 | GET | `/auth/csrf` | – | 204, sets `XSRF-TOKEN` cookie |
-| POST | `/auth/register` | `{ username, realName, password, inviteCode }` | 201 `Me`, sets cookies |
-| POST | `/auth/login` | `{ username, password }` | 200 `Me`, sets cookies |
-| POST | `/auth/refresh` | – (uses `tf_rt` cookie) | 204, rotates cookies |
-| POST | `/auth/logout` | – | 204, clears cookies, revokes refresh token |
+| POST | `/auth/register` | `{ username, realName, password, inviteCode }` | 201 `Me`, sets cookies and a new CSRF token. 400 `invite.invalid` (checked before the username), 409 `auth.username_taken`, 429 `auth.too_many_signups`. |
+| POST | `/auth/login` | `{ username, password }` | 200 `Me`, sets cookies and a new CSRF token. 401 `auth.bad_credentials`, 403 `auth.account_disabled` (right password only), 429 `auth.locked`. |
+| POST | `/auth/refresh` | – (uses `tf_rt` cookie) | 204, rotates cookies (the CSRF token stays). 401 `auth.session_expired` (cookies cleared), or `auth.refresh_raced` when another tab rotated the same token within 20 s (cookies kept; just retry). |
+| POST | `/auth/logout` | – | 204, clears cookies and the CSRF cookie, revokes refresh token |
 | GET | `/auth/me` | – | `Me` = `PlayerRef + { role, ratedGames }` |
 | POST | `/auth/password-reset/check` | `{ token }` | `{ username, realName, expiresAt }`, or 400 `reset.invalid` |
-| POST | `/auth/password-reset` | `{ token, newPassword }` | 200 `Me`, sets cookies. Uses up the link, ends all other sessions of that person, clears a login lockout. |
+| POST | `/auth/password-reset` | `{ token, newPassword }` | 200 `Me`, sets cookies and a new CSRF token (400 `reset.invalid`). Uses up the link, ends all other sessions of that person, clears a login lockout. |
 
 Rules: `username` `^[A-Za-z0-9_]{3,20}$` (unique, case-insensitive) · `realName` 1–60 chars · `password` 10–72 bytes.
 
@@ -71,8 +74,8 @@ Rules: `username` `^[A-Za-z0-9_]{3,20}$` (unique, case-insensitive) · `realName
 | GET | `/users/{username}/stats` | Statistics dashboard payload (see below) |
 | PATCH | `/users/me` | `{ realName }` |
 | POST | `/users/me/password` | `{ currentPassword, newPassword }`, signs out other sessions. Wrong guesses count toward the login lockout. |
-| GET | `/users/me/export` | Everything stored about you as JSON (`Content-Disposition: attachment`): `account`, `games`, `ratingHistory`, `comments`, `commentLikes`, `kudosGiven`, `monthlyAwards`, `tournaments`, `liveGames`, `onlineGames`, `onlineChallenges`, `invitesCreated`. No password hash, and nothing others wrote. |
-| POST | `/users/me/delete` | `{ password }` → 204 and logged out. Removes the person and keeps their games: the name becomes "Slettet spiller", the username `deleted_<id>`, the password can never match; comments, likes, kudos, open password links and unused invite codes go (a comment others replied to keeps its place without text); their live games stop, their online games are cancelled without a result and their challenges withdrawn. Wrong passwords count toward the login lockout (`auth.wrong_current_password`, then `auth.locked`). The only admin can't (`account.last_admin`). |
+| GET | `/users/me/export` | Everything stored about you as JSON (`Content-Disposition: attachment`): `exportedAt`, `account`, `games`, `ratingHistory`, `comments`, `commentLikes`, `kudosGiven`, `monthlyAwards`, `tournaments`, `liveGames`, `onlineGames`, `onlineChat` (your messages), `puzzleRating`, `puzzleAttempts`, `puzzleRushRuns`, `improveAttempts`, `pushSubscriptions` (the push service addresses, not the keys), `onlineChallenges`, `invitesCreated`. No password hash, and nothing others wrote. |
+| POST | `/users/me/delete` | `{ password }` → 204 and logged out. Removes the person and keeps their games: the name becomes "Slettet spiller", the username `deleted_<id>`, the password can never match; comments, likes, kudos, online chat messages, the puzzle rating, puzzle tries and Rush runs (so they leave the puzzle leaderboards), "Improve your game" tries, push subscriptions, open password links and unused invite codes go (a comment others replied to keeps its place without text); their live games stop, their online games are cancelled without a result, their challenges withdrawn and all sessions ended. Wrong passwords count toward the login lockout (`auth.wrong_current_password`, then `auth.locked`). The only admin can't (`account.last_admin`). |
 
 `Stats`:
 
@@ -115,7 +118,6 @@ A code is `ACTIVE` until it's used `maxUses` times (`USED`), expires or is revok
 | POST | `/games/{id}/withdraw` | Reporter, while `PENDING` |
 | PATCH | `/games/{id}/moves` | `{ moves }` (PGN/SAN, up to 20 000 chars; blank clears). Either player or an admin, any status except `VOIDED`. Doesn't touch ratings. Not for online games (`game.online_moves`, 409): their moves are what was played. |
 | GET | `/games/{id}/context` | `{ expected: { white, black }, upset, meeting, headToHead: { games, whiteWins, draws, blackWins, firstPlayedAt }, recent: { id, playedAt, whiteId, result }[] }`. See below. |
-
 | GET | `/games/{id}/comments` | Threads, oldest first: `{ id, parentId, author, replyTo, body, createdAt, editedAt, deleted, likeCount, likedByMe, likedBy, canEdit, canDelete, canLike, replies }[]`. `replies` holds the thread's answers, oldest first (one level, like Facebook). |
 | POST | `/games/{id}/comments` | `{ body, parentId? }` (1–1000 chars) → 201. Not on voided games. With `parentId` it's a reply: answering a reply files it under the same thread, and `replyTo` is the person you answered. |
 | PATCH | `/games/{id}/comments/{commentId}` | `{ body }`. Author only. |
@@ -130,7 +132,7 @@ Every game also carries `canEditMoves`, `commentCount`, `kudosCount`, `kudosGive
 
 **Game context.** `expected` is each side's Glicko-2 expected score, from the ratings just before the game (the rating history) once it's confirmed, otherwise from current ratings; `black = 1 − white`. `upset` is true for a confirmed decisive game whose winner had an expected score below 0.35. `headToHead` counts the confirmed games between the two, with wins seen from this game's sides; `meeting` is this game's number among them (null if it isn't confirmed). `recent` is up to five of their other confirmed games, newest first.
 
-Moves are checked for legality in the app (chess.js) before they're sent; the server stores them as text. Engine analysis (Stockfish) runs entirely in the browser and has no endpoint: nothing about it is sent to the server.
+Moves of over-the-board games are checked for legality in the app (chess.js) before they're sent; the server stores them as text. (Online games are different: the server checks every move, see Online play.) Engine analysis (Stockfish) runs in the browser; only the finished review of a game is saved on the server (see Engine analysis below).
 
 ## Leaderboard
 
@@ -316,6 +318,8 @@ A game being played right now. A player (or an admin) records it on a phone: eve
 
 Games played on the website, with the server as arbiter: it checks every move against the rules and keeps the clock. Pages poll (the free API has no WebSockets); nothing ticks on the server: a game whose time is up ends the next time anyone reads it, moves, opens the lobby, or within a minute.
 
+**Polling.** Every change to a game (a move, a draw offer, a chat message, the end) raises its `version`. A page that already has a game asks `GET /online/games/{id}?since=<version>` and gets **204 with no body** while nothing has changed (unless the clock has run out meanwhile: then the game is ended and returned). The game page asks every 0.5 s while a player waits for the opponent's move in a clock game, every 1.5 s on their own move and for spectators, every 15 s in daily games, and every 5 s for 30 minutes after the game for the players (the chat stays open); the lobby every 4 s.
+
 **Time controls.** `LIVE`: `initialSeconds` 60–10 800 plus `incrementSeconds` 0–60 added after each move. `DAILY`: `daysPerMove` 1–14, a deadline per move that doesn't accumulate. Otherwise `online.bad_time_control`. The label is `"10+5"` or `"3d"`.
 
 **The clock.** The first move of each side is free but must come within 60 s (daily: within the deadline), or the game is cancelled without a result (`ABORTED`). After that, thinking time is taken off the bank. A move sends `thinkMs`, the phone's own count; the server charges that, but never less than what it measured minus 1.5 s (`Clock.LAG_ALLOWANCE`), so network delay isn't charged and claiming too little saves at most 1.5 s. A flag only counts once those 1.5 s have also passed. Out of time against a lone king, or a king with one knight or bishop, is a draw (`TIMEOUT_VS_INSUFFICIENT`).
@@ -325,38 +329,45 @@ Games played on the website, with the server as arbiter: it checks every move ag
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/online` | The lobby: `{ challengesToMe, myChallenges, openChallenges, myGames, myTurn, playing, recent }`. Also ends games whose time is up. |
-| POST | `/online/challenges` | `{ opponentId?, colour: WHITE\|BLACK\|RANDOM, rated, kind: LIVE\|DAILY, initialSeconds?, incrementSeconds?, daysPerMove? }` → 201 `ChallengeDto`. No `opponentId`: open to anyone. `colour` is the creator's. Live challenges expire after an hour, daily after a week; at most 20 open (`online.too_many_challenges`). Not yourself (`game.same_player`). The opponent gets a push notification. |
-| POST | `/online/challenges/{id}/accept` | → 201 `OnlineGameDto`. Not your own (`online.own_challenge`), not someone else's (`online.not_for_you`, 403), only while open (`online.challenge_closed`). Nobody plays two clock games at once (`online.already_playing`); daily games, as many as you like. |
-| POST | `/online/challenges/{id}/decline` | The person challenged → 204 |
-| POST | `/online/challenges/{id}/cancel` | The creator (or an admin) → 204 (`online.not_yours`) |
-| GET | `/online/games/{id}` | `OnlineGameDto` (`online.not_found`). Anyone may watch. |
-| POST | `/online/games/{id}/moves` | `{ uci: "e2e4"\|"e7e8q", ply, thinkMs? }` → the game. `ply` is the number of half-moves the board had: a stale or repeated move is `online.out_of_date`. Then `online.not_your_turn`, `online.illegal_move` (400). A move that arrives after the flag fell ends the game on time and answers `online.game_over`. |
-| POST | `/online/games/{id}/resign` | Before both have moved this just cancels the game. |
-| POST | `/online/games/{id}/abort` | Before both have moved (`online.cannot_abort`) |
-| POST | `/online/games/{id}/offer-draw` | An offer lapses when the opponent moves; offering when the opponent already has agrees the draw. |
-| POST | `/online/games/{id}/accept-draw` / `decline-draw` | `online.no_draw_offer` if there's none from the opponent |
-| POST | `/online/games/{id}/rematch` | After the game: the same settings, colours swapped, as a challenge to the opponent → 201 `ChallengeDto` (`online.still_playing`) |
+| POST | `/online/challenges` | `{ opponentId?, colour: WHITE\|BLACK\|RANDOM, rated, kind: LIVE\|DAILY, initialSeconds?, incrementSeconds?, daysPerMove? }` → 201 `ChallengeDto`. No `opponentId`: open to anyone. `colour` is the creator's. Live challenges expire after an hour, daily after a week; at most 20 open (`online.too_many_challenges`, 409). Not yourself (`game.same_player`, 400); an unknown or disabled opponent is `player.unknown_or_disabled` (400). The opponent gets a push notification. |
+| POST | `/online/challenges/{id}/accept` | → 201 `OnlineGameDto`. Not your own (`online.own_challenge`, 400), not someone else's (`online.not_for_you`, 403), only while open (`online.challenge_closed`, 409). Nobody plays two clock games at once (`online.already_playing`, 409); daily games, as many as you like. |
+| POST | `/online/challenges/{id}/decline` | The person challenged → 204 (`online.not_for_you`, 403) |
+| POST | `/online/challenges/{id}/cancel` | The creator (or an admin) → 204 (`online.not_yours`, 403) |
+| GET | `/online/games/{id}?since=` | `OnlineGameDto` (`online.not_found`, 404). Anyone may watch. With `since` (the `version` the page has): 204 if it's still current (see Polling). |
+| POST | `/online/games/{id}/moves` | `{ uci: "e2e4"\|"e7e8q", ply, thinkMs? }` → the game. `ply` is the number of half-moves the board had: a stale or repeated move is `online.out_of_date` (409). Then `online.not_your_turn` (409), `online.illegal_move` (400). A move that arrives after the flag fell ends the game on time and answers `online.game_over`. |
+| POST | `/online/games/{id}/resign` | → the game. Before both have moved this just cancels it. |
+| POST | `/online/games/{id}/abort` | → the game. Only before both have moved (`online.cannot_abort`, 409). |
+| POST | `/online/games/{id}/offer-draw` | → the game. An offer lapses when the opponent moves; offering when the opponent already has agrees the draw. |
+| POST | `/online/games/{id}/accept-draw` / `decline-draw` | → the game. `online.no_draw_offer` (409) if there's none from the opponent. |
+| POST | `/online/games/{id}/chat` | `{ text }` → the game. The players only (`online.not_a_player`, 403), during and after the game. One line, 1–300 characters after trimming (control characters become spaces; else `online.chat_invalid`, 400); at most 5 messages per 10 s (`online.chat_too_fast`, 429) and 300 per player per game (`online.chat_full`, 409). |
+| POST | `/online/games/{id}/rematch` | After the game, the players only: the same settings, colours swapped, as a challenge to the opponent → 201 `ChallengeDto` (`online.still_playing`, 409) |
 
-Every command is for the players only (`online.not_a_player`, 403) and answers `online.game_over` (409) once the game has ended.
+The moves, resign, abort and draw commands are for the players only (`online.not_a_player`, 403) and answer `online.game_over` (409) once the game has ended. An unknown challenge is `online.challenge_not_found` (404).
 
-`OnlineGameDto`: `{ id, white, black, rated, timeControl: { kind, initialSeconds, incrementSeconds, daysPerMove, label }, status: ACTIVE|FINISHED|ABORTED, result, endReason, moves, plies, lastMove, fen, turn, clock: { whiteMs, blackMs, running, toMove, serverTime, firstMoveBy, deadline }, drawOfferBy, myColour, canAbort, gameId, ratingChange, startedAt, endedAt, version }`. Times are as of `serverTime`; the page counts down from when the answer arrived. `myColour` is null for a spectator. Players carry their online rating.
+`OnlineGameDto`: `{ id, white, black, rated, timeControl: { kind, initialSeconds, incrementSeconds, daysPerMove, label }, status: ACTIVE|FINISHED|ABORTED, result, endReason, moves, plies, lastMove, fen, turn, clock: { whiteMs, blackMs, running, toMove, serverTime, firstMoveBy, deadline }, drawOfferBy, myColour, canAbort, gameId, ratingChange, stakes, chat, startedAt, endedAt, version }`. Times are as of `serverTime`; the page counts down from when the answer arrived. `myColour` is null for a spectator. Players carry their online rating. Two fields are only filled on a single game, for its players: `stakes: { win, draw, loss }`, how the caller's online rating would change with each result if the game ended now (rated games being played; otherwise null), and `chat: { id, authorId, text, sentAt }[]`, the players' latest 100 messages, oldest first (empty for spectators and in lists). `version` changes whenever anything does, chat included.
+
+`ChallengeDto`: `{ id, createdBy, opponent /* null: open */, colour /* the creator's */, rated, timeControl, createdAt, expiresAt }`.
+
+`Lobby` (`GET /online`): `myTurn` are your games where it's your move, clock games first; `playing` every game being played (to watch); `recent` your last 10 finished games.
+
+Premoves, the promotion choice, sounds and the explore board of daily games are features of the page only, with no endpoint (a premove is sent as an ordinary move once it's played; nothing tried on the explore board is ever sent).
 
 ## Puzzles
 
-19 398 puzzles from the Lichess puzzle database (CC0), loaded into the database on first start. Shapes as in `frontend/src/api/types.ts` ("Puzzles"). A `Puzzle` is in Lichess format: `fen` is before the opponent's move, which is `moves[0]`; then the solver's, the reply, and so on (UCI).
+19 398 puzzles from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0), bundled with the API (`backend/src/main/resources/puzzles/lichess-puzzles.csv.gz`, built by `scripts/build_puzzles.py`) and loaded into the `puzzles` table at startup, before the server takes requests (only those not there yet). Shapes as in `frontend/src/api/types.ts` ("Puzzles"). A `Puzzle` is `{ id, fen, moves, rating, themes, gameUrl, openingTags }` in Lichess format: `fen` is before the opponent's move, which is `moves[0]`; then the solver's, the reply, and so on (UCI).
 
 **Puzzle rating.** Glicko-2 from 1500 ± 350, provisional above RD 110, the uncertainty growing while you're away, like the other ratings. Each rated attempt is a game against the puzzle at its own (fixed) Lichess rating and RD. Only your **first** try at a puzzle is rated, from the trainer or as the daily puzzle; later tries are stored unrated and don't touch the streak (rated solves in a row). In puzzle lists, a `PlayerRef` carries the puzzle rating.
 
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/puzzles/next?theme=` | `Puzzle`: a random one you've never tried (never today's daily), within ±100 of your rating if possible, else ever wider. The last one handed out comes back until you play it, if it fits the theme asked for; asking for another theme after looking at it for 15 s or more counts it as a miss. Unknown theme: `puzzle.unknown_theme` (400). Nothing left: `puzzle.none_left` (404). |
-| POST | `/puzzles/{id}/attempt` | `{ solved, seconds }` (≥ 0, rounded, stored as at most 3600; else `validation`) → `PuzzleAttemptResult`. `puzzle.not_found` (404). |
-| GET | `/puzzles/me` | `PuzzleStats`: the last 100 rated attempts (oldest first), the 20 themes you've met most in rated attempts, your Rush bests. |
+| POST | `/puzzles/{id}/attempt` | `{ solved, seconds }` (≥ 0, rounded, stored as at most 3600; else `validation`) → `PuzzleAttemptResult` `{ rated, solved, before, after, rating: PuzzleRating }` (`before` = `after` when not rated). `puzzle.not_found` (404). The website reports a try where you asked for a hint or the solution as not solved. |
+| GET | `/puzzles/me` | `PuzzleStats` `{ rating: PuzzleRating, history, themes, rushBests }`: the last 100 rated attempts (oldest first), the 20 themes you've met most in rated attempts, your Rush bests. `PuzzleRating` is `{ rating, rd, provisional, attempts, solved, streak, bestStreak }`. |
 | GET | `/puzzles/themes` | `{ theme, count }[]`, most common first |
-| GET | `/puzzles/daily` | `DailyPuzzle`: one per day (Europe/Oslo), the same for everyone, picked from popular (≥ 90) puzzles rated 1300–2000. `solvedBy`: who solved it that day on their first try at it ever (rated), first first; `mine`: your first try that day; `rated`: whether your next try counts for your rating. |
-| GET | `/puzzles/leaderboard` | `ratings`: active players with a rated attempt, highest first. `rush`: per mode, each player's best, top 10. |
-| POST | `/puzzles/rush` | `{ mode: THREE_MINUTES\|FIVE_MINUTES\|SURVIVAL }` → `RushRun`: 100 distinct puzzles, mostly short (≤ 3 moves to find), rated about 600 + 20·n; 3 lives; `seconds` 180, 300 or null. |
-| POST | `/puzzles/rush/{id}/finish` | `{ results: [{ id, solved }] }`, every puzzle played in order → `RushResult` (score = puzzles solved; `rank` among the players' bests in that mode). `puzzle.rush_not_found` (404), `puzzle.rush_not_yours` (403), `puzzle.rush_finished` (409, already handed in), `puzzle.rush_expired` (409, a timed run more than 30 s past its time), `puzzle.rush_invalid` (400: the results aren't the run's puzzles in the order served, from the first, or go on after the last life was lost). |
+| GET | `/puzzles/daily` | `DailyPuzzle` `{ date, puzzle, solvedBy, mine, rated }`: one per day (Europe/Oslo), the same for everyone, picked from popular (≥ 90) puzzles rated 1300–2000. `solvedBy`: who solved it that day on their first try at it ever (rated), first first; `mine`: your first try that day; `rated`: whether your next try counts for your rating. A try at today's puzzle is sent to `/puzzles/{id}/attempt` like any other. |
+| GET | `/puzzles/leaderboard` | `ratings`: active players with a rated attempt, highest first. `rush`: per mode, each active player's best (the earliest, if matched later), top 10. |
+| POST | `/puzzles/rush` | `{ mode: THREE_MINUTES\|FIVE_MINUTES\|SURVIVAL }` → `RushRun` `{ id, mode, seconds, lives, puzzles, startedAt }`: 100 distinct puzzles, mostly short (≤ 3 moves to find), rated about 600 + 20·n; 3 lives; `seconds` 180, 300 or null. The page plays the whole run by itself (no request per puzzle). |
+| POST | `/puzzles/rush/{id}/finish` | `{ results: [{ id, solved }] }`, every puzzle played in order → `RushResult` `{ score, best, newBest, rank }` (score = puzzles solved; `rank` among the active players' bests in that mode, ties share a place). `puzzle.rush_not_found` (404), `puzzle.rush_not_yours` (403), `puzzle.rush_finished` (409, already handed in), `puzzle.rush_expired` (409, a timed run more than 30 s past its time), `puzzle.rush_invalid` (400: the results aren't the run's puzzles in the order served, from the first, or go on after the last life was lost). Rush doesn't change the puzzle rating. |
 
 ## Tournaments
 

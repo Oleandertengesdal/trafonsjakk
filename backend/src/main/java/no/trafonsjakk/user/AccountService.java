@@ -102,6 +102,9 @@ public class AccountService {
         out.put("puzzleRushRuns", rows("""
                 select mode, score, started_at, finished_at
                 from puzzle_rush_runs where user_id = ? order by started_at, id""", id));
+        // Which browsers get notifications, not their keys
+        out.put("pushSubscriptions", rows("""
+                select endpoint, created_at from push_subscriptions where user_id = ? order by created_at, id""", id));
         out.put("improveAttempts", rows("""
                 select game_id, ply, solved, attempted_at
                 from improve_attempts where user_id = ? order by attempted_at, id""", id));

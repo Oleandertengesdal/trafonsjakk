@@ -1,6 +1,6 @@
 # Trafonsjakk
 
-Ratings, results and tournaments for a friend group's **over-the-board** chess, and online games against each other when you're apart. In Norwegian and English.
+Ratings, results and tournaments for a friend group's **over-the-board** chess, online games against each other when you're apart, and puzzles to train on. In Norwegian and English.
 
 Play on a real board, log the result in a few taps, and your opponent confirms it. Glicko-2 ratings, statistics and tournament tables update by themselves.
 
@@ -10,9 +10,11 @@ Play on a real board, log the result in a few taps, and your opponent confirms i
 
 - **Log a physical game** in seconds: opponent, colour, result, when. Opening and notes are optional.
 - **Record the moves** on a board (tap or drag, every move checked for legality, pawn promotion, undo) or type/paste them as `e4 e5 Nf3` or a whole PGN. Moves can also be added later from the game page.
-- **Play online:** challenge a friend (or post an open challenge) with a clock (3+2 up to 30+0) or as a daily game (1–7 days per move), rated or casual. The server checks every move and keeps the clock: increment, free first moves, network delay forgiven, out of time against a lone king is a draw. Resign, offer a draw, rematch; others can watch. Online games have **their own rating**, started from your over-the-board rating, with its own leaderboard tab and graph; rated games then count like any other game. Push notifications when you're challenged, and when it's your move in a daily game.
+- **Play online:** challenge a friend (or post an open challenge) with a clock (3+2 up to 30+0) or as a daily game (1–7 days per move), rated or casual. The server checks every move and keeps the clock: increment, free first moves, network delay forgiven, out of time against a lone king is a draw. Resign, offer a draw, rematch, chat with your opponent; others can watch. In clock games you can line up premoves, hear your opponent's move and get a low-time warning. A pawn reaching the last rank lets you pick its piece, and a rated game shows what a win, draw or loss would do to your rating. In daily games anyone can open an explore board and try out moves for both sides (no engine, nothing is sent). When the game is over the page becomes its review, with Stockfish. Online games have **their own rating**, started from your over-the-board rating, with its own leaderboard tab and graph; rated games then count like any other game.
+- **Puzzles:** almost 20 000 puzzles from the Lichess puzzle database with your own **puzzle rating** (only your first try at a puzzle counts), optionally by theme; a **daily puzzle**, the same for everyone; **Puzzle Rush** (3 minutes, 5 minutes or survival, three lives); and a puzzle leaderboard.
+- **Improve your game:** the mistakes and blunders from your own analysed games become exercises: find a better move from the position where you went wrong. Games without an analysis can be analysed right there.
 - **Live games:** start a game when you sit down, record each move on a phone as you play (saved straight away), and tap the result at the end. Everyone else follows the board as it happens, can step back through the moves, and can switch on live Stockfish analysis (players don't get it during their own game). Moves stay optional.
-- **Push notifications (optional):** turn them on per device and get a notification when someone logs a game against you, so you can confirm it.
+- **Push notifications (optional):** turn them on per device and get a notification when someone logs a game against you, so you can confirm it, when you're challenged online, and when it's your move in a daily game.
 - **Rivalry pages:** two players against each other: the score, streaks, the biggest upset, both ratings on one chart, their best-played games and every game between them. Open one from a profile's head-to-head table or a game page.
 - **Opening explorer:** which openings the group plays and how they score, for everyone or one player (as White or Black). Follow the moves on a board, see the games behind each line, and the most played openings by name.
 - **Google Chat (optional):** a message in your group's Chat space when a live game starts and when a game is logged.
@@ -54,9 +56,9 @@ Play on a real board, log the result in a few taps, and your opponent confirms i
 | | |
 |---|---|
 | **Backend** | Java 21, Spring Boot 4 (Web MVC, Data JPA, Security with Nimbus JOSE for JWT), Flyway, PostgreSQL |
-| **Frontend** | React 19, TypeScript, Vite, Tailwind CSS 4, TanStack Query, React Router, Recharts, Lucide; typed nb/en i18n |
+| **Frontend** | React 19, TypeScript 7, Vite, Tailwind CSS 4, TanStack Query, React Router, Recharts, Lucide; typed nb/en i18n |
 | **Auth** | Stateless JWT in HttpOnly cookies, rotating refresh tokens with reuse detection, BCrypt, CSRF double-submit, login lockout |
-| **Chess rules (server)** | Own move generator in plain Java (`chess` package), checked against the published perft counts |
+| **Chess rules (server)** | Own move generator in plain Java (`chess` package), checked against the published perft counts; it referees online games and finds the mistakes for "Improve your game" |
 | **Tests** | JUnit 6 unit tests plus API tests that run the real app against PostgreSQL; Vitest + Testing Library on the frontend |
 | **Hosting** | Vercel (frontend + `/api` proxy) · Render (API, Docker) · Neon (Postgres), all on free tiers |
 
@@ -77,7 +79,7 @@ Full instructions: **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)**
 | Doc | What's in it |
 |---|---|
 | [ROADMAP.md](docs/ROADMAP.md) | Product decisions, assumptions, build phases, ideas |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | ER diagram, backend design, Glicko-2 and tournament algorithms, frontend structure |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | ER diagram, migrations, backend design, Glicko-2 and tournament algorithms, online play (clock, polling), puzzles, frontend structure |
 | [API.md](docs/API.md) | Every REST endpoint and payload |
 | [SECURITY.md](docs/SECURITY.md) | Threat model, mitigations, secrets inventory |
 | [DEVELOPMENT.md](docs/DEVELOPMENT.md) | Running locally, tests, project layout, troubleshooting |
@@ -90,7 +92,7 @@ This repository contains **no secrets**. Production values (`JWT_SECRET`, databa
 ## Project structure
 
 ```
-backend/     Spring Boot API (feature packages: auth, game, social, rating, award, review, tournament, stats, …)
+backend/     Spring Boot API (feature packages: auth, game, online, chess, puzzle, improve, rating, tournament, …)
 frontend/    React SPA (api client, design-system components, pages)
 docs/        Architecture, API, security, development and deployment guides
 ```
@@ -99,7 +101,7 @@ docs/        Architecture, API, security, development and deployment guides
 
 - Move legality: [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause). Board: [react-chessboard](https://github.com/Clariity/react-chessboard) (MIT).
 - Opening names: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0, public domain), built into `frontend/src/chess/openings.json` by `frontend/scripts/build-openings.mjs`.
-- Puzzles: the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0, public domain). A checked selection is bundled as `backend/src/main/resources/puzzles/lichess-puzzles.csv.gz`, built by `scripts/build_puzzles.py`, and loaded into the database on first start.
+- Puzzles: the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0, public domain). A checked selection (19 398 well-established puzzles with only legal moves) is bundled as `backend/src/main/resources/puzzles/lichess-puzzles.csv.gz`, built by `scripts/build_puzzles.py` (uses [python-chess](https://github.com/niklasf/python-chess)), and loaded into the database when the API starts.
 - Engine: [Stockfish](https://github.com/official-stockfish/Stockfish) 18 via [Stockfish.js](https://github.com/nmrugg/stockfish.js) 18.0.8 (GPLv3), served unmodified from `frontend/public/engine` with its licence; see the README there.
 - Images of the year-in-review cards: [html-to-image](https://github.com/bubkoo/html-to-image) (MIT).
 - Chess piece graphics by Colin M.L. Burnett, used under the BSD license (via react-chessboard).

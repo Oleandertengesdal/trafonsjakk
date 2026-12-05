@@ -52,8 +52,10 @@ Vercel proxies `/api/*` to Render, so the browser only ever talks to the Vercel 
 
    `JWT_SECRET` is generated automatically by the blueprint (`generateValue: true`). `SPRING_PROFILES_ACTIVE=prod` is preset.
 
+   Optional, added later under **Environment** if you want them (step 6): `APP_PUBLIC_URL` (the site's address, for links in messages), `PUSH_VAPID_PUBLIC_KEY` / `PUSH_VAPID_PRIVATE_KEY` / `PUSH_SUBJECT` (push notifications), `GOOGLE_CHAT_WEBHOOK_URL` (Google Chat), and `DB_POOL_SIZE` (database connections, default 5).
+
    If `SPRING_PROFILES_ACTIVE=prod` is ever missing, the app falls back to its development settings. It then refuses to start rather than run on your Neon database with the public development JWT secret, and the Render log says which variable to fix.
-4. **Apply**. The first build takes a few minutes. When it's live, open `https://<your-service>.onrender.com/actuator/health` and expect `{"status":"UP"}`.
+4. **Apply**. The first build takes a few minutes. On its first start the API also loads the bundled puzzles into the database (about 19 000 rows, in one go; the log says `Imported 19398 puzzles in … ms`). When it's live, open `https://<your-service>.onrender.com/actuator/health` and expect `{"status":"UP"}`.
 
 <details>
 <summary>Without the blueprint (manual setup)</summary>
@@ -87,7 +89,7 @@ Commit and push. (The URL isn't a secret, and Vercel rewrites can't read environ
 ## Step 6 (optional): Nice-to-haves
 
 - **Error alerts (Sentry, free plan):** create a project at sentry.io (platform: React). In its settings, turn on *Prevent Storing of IP Addresses*. Copy the DSN, add it in Vercel → Project → Settings → Environment Variables as `VITE_SENTRY_DSN` (Production), and redeploy. You then get an email when someone's browser crashes or the API returns a 500. The DSN isn't a secret (it ends up in the public JavaScript, as Sentry intends), but keep it out of Git anyway. Remove the variable and redeploy to switch it off.
-- **Push notifications:** a notification on members' phones and computers when someone logs a game against them ("Ola Hansen registrerte et parti mot deg"), so they confirm it instead of waiting for the 48-hour auto-confirm.
+- **Push notifications:** a notification on members' phones and computers when someone logs a game against them ("Ola Hansen registrerte et parti mot deg"), so they confirm it instead of waiting for the 48-hour auto-confirm, when someone challenges them to an online game, and when it's their move in a daily game.
   1. Make a key pair once, on your own computer (Node only, nothing to install):
      ```bash
      node -e "const e=require('crypto').createECDH('prime256v1');e.generateKeys();console.log('PUSH_VAPID_PUBLIC_KEY='+e.getPublicKey('base64url'));console.log('PUSH_VAPID_PRIVATE_KEY='+e.getPrivateKey('base64url'))"
@@ -122,7 +124,7 @@ Commit and push. (The URL isn't a secret, and Vercel rewrites can't read environ
 
 ## Updating
 
-Push to `main`. Render rebuilds the API when `backend/**` changes (`buildFilter` in `render.yaml`); Vercel rebuilds the frontend. Flyway applies any new migrations on startup. Add a new migration with the next number (`V5__description.sql` after `V4__monthly_awards.sql`) and never edit one that has been applied.
+Push to `main`. Render rebuilds the API when `backend/**` changes (`buildFilter` in `render.yaml`); Vercel rebuilds the frontend. Flyway applies any new migrations on startup, and the API then adds any puzzles from the bundle that aren't in the database yet. Add a new migration with the next number (`V14__description.sql` after `V13__improve.sql`) and never edit one that has been applied.
 
 ## Operating notes
 
@@ -131,6 +133,8 @@ Push to `main`. Render rebuilds the API when `backend/**` changes (`buildFilter`
 | First visit after the API slept | The page shows skeletons while queries retry for up to about 50 s. Render wakes in roughly a minute; refresh if it takes longer. |
 | Pending games while everything sleeps | Auto-confirm (48 h) runs on a schedule, on startup and before reads, so overdue games are confirmed the next time anyone opens the app. |
 | Engine analysis | Nothing to set up: Vercel serves `frontend/public/engine` (Stockfish, about 7 MB) as static files with a one-year cache (`vercel.json`), and the work happens in each user's browser. |
+| Online games while everything sleeps | The page of a clock game being played polls every second or two, which keeps the API awake. Clock games that someone abandons, and daily games past their deadline, are ended the next time anyone opens them or the lobby (or by the minute sweep while the API is up), so nothing is lost while it sleeps. A daily game's "your move" notification is sent when the move is made. |
+| Puzzles | Nothing to set up: they're bundled with the API and loaded on startup. To update the set, rebuild the file with `scripts/build_puzzles.py` (see [DEVELOPMENT.md](DEVELOPMENT.md#puzzles)) and deploy; puzzles already in the database are kept. |
 | Monthly awards while everything sleeps | A month is decided 3 days after it ends, hourly, on startup and before anyone reads the awards, so a sleeping server catches up the next time someone opens the app. Months are counted in Norwegian time (`app.awards.zone`). |
 | Need to fix ratings | Admin → **Recompute ratings** replays every confirmed game. This is safe to run at any time. |
 | Rotate `JWT_SECRET` | Change it in Render. Everyone is logged out once; nothing else is affected. |
@@ -141,4 +145,4 @@ Push to `main`. Render rebuilds the API when `backend/**` changes (`buildFilter`
 
 ## Scaling past the free tier
 
-Everything is stateless except the in-memory login-attempt counters (fine for one instance). If you run more than one API instance, move rate limiting to the database or Redis. Ratings recompute is serialised with a Postgres advisory lock, so it's already multi-instance safe.
+Everything is stateless except the in-memory login-attempt counters (fine for one instance) and a few in-memory caches that are safe to have per instance (the puzzle lists, mistakes found in analysed games). If you run more than one API instance, move rate limiting to the database or Redis. Online games lock their rows and players in the database, so they're already safe across instances. Ratings recompute is serialised with a Postgres advisory lock, so it's already multi-instance safe.

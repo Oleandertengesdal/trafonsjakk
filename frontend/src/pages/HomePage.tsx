@@ -4,6 +4,7 @@ import { Clock, Swords, Trophy } from 'lucide-react'
 import { gamesApi, leaderboardApi, liveApi, onlineApi, tournamentsApi, usersApi } from '../api/endpoints'
 import { useAuth } from '../auth/AuthProvider'
 import { MonthlyAwardCard } from '../components/awards/MonthlyAwardCard'
+import { DailyPuzzleCard } from '../components/puzzle/DailyPuzzleCard'
 import { YearBanner } from '../components/year/YearBanner'
 import { TrafonFacade } from '../components/brand/TrafonFacade'
 import { Avatar } from '../components/chess/Avatar'
@@ -165,6 +166,9 @@ export function HomePage() {
           </ul>
         </Panel>
       )}
+
+      {/* The way in to puzzles on a phone, whose bottom bar has no room for them */}
+      <DailyPuzzleCard />
 
       <MonthlyAwardCard />
 

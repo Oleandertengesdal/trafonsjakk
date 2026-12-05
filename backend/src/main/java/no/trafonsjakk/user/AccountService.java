@@ -93,6 +93,21 @@ public class AccountService {
         out.put("onlineChat", rows("""
                 select online_game_id, body as text, sent_at
                 from online_chat_messages where author_id = ? order by sent_at, id""", id));
+        out.put("puzzleRating", rows("""
+                select rating, rd, volatility, attempts, solved, streak, best_streak, last_attempt_at
+                from puzzle_ratings where user_id = ?""", id));
+        out.put("puzzleAttempts", rows("""
+                select puzzle_id, solved, rated, seconds, rating_before, rating_after, source, attempted_at
+                from puzzle_attempts where user_id = ? order by attempted_at, id""", id));
+        out.put("puzzleRushRuns", rows("""
+                select mode, score, started_at, finished_at
+                from puzzle_rush_runs where user_id = ? order by started_at, id""", id));
+        // Which browsers get notifications, not their keys
+        out.put("pushSubscriptions", rows("""
+                select endpoint, created_at from push_subscriptions where user_id = ? order by created_at, id""", id));
+        out.put("improveAttempts", rows("""
+                select game_id, ply, solved, attempted_at
+                from improve_attempts where user_id = ? order by attempted_at, id""", id));
         out.put("onlineChallenges", rows("""
                 select c.id, c.created_by = ? as created_by_me, o.username as opponent, c.colour, c.rated, c.kind,
                        c.initial_seconds, c.increment_seconds, c.days_per_move, c.status, c.created_at, c.expires_at
@@ -132,6 +147,11 @@ public class AccountService {
                   and not exists (select 1 from game_comments r where r.parent_id = c.id)""");
         jdbc.update("delete from game_kudos where user_id = ?", id);
         jdbc.update("delete from online_chat_messages where author_id = ?", id);
+        jdbc.update("delete from improve_attempts where user_id = ?", id);
+        // Puzzle results go too: the anonymised account mustn't stay on the puzzle leaderboards
+        jdbc.update("delete from puzzle_attempts where user_id = ?", id);
+        jdbc.update("delete from puzzle_rush_runs where user_id = ?", id);
+        jdbc.update("delete from puzzle_ratings where user_id = ?", id);
         jdbc.update("delete from password_reset_tokens where user_id = ?", id);
         jdbc.update("delete from push_subscriptions where user_id = ?", id);
         jdbc.update("update invite_codes set revoked_at = ? where created_by = ? and revoked_at is null", Timestamp.from(now), id);

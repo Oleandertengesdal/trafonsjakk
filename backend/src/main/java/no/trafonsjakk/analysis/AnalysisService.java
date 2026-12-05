@@ -261,7 +261,7 @@ public class AnalysisService {
                 new SideDto(row.plies() / 2, row.blackAccuracy()), row.createdAt());
     }
 
-    static String hash(String moves) {
+    public static String hash(String moves) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(moves.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {

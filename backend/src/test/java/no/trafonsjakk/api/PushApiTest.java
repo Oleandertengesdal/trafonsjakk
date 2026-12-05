@@ -114,6 +114,19 @@ class PushApiTest extends IntegrationTest {
     }
 
     @Test
+    void yourBrowsersAreInYourDataButNotTheirKeys() {
+        PushTestKeys keys = new PushTestKeys();
+        assertThat(bob.api().post("/api/push/subscriptions", subscription(endpoint("/bob-laptop"), keys)).status()).isEqualTo(204);
+        Response export = bob.api().get("/api/users/me/export");
+        JsonNode subs = export.json().path("pushSubscriptions");
+        assertThat(subs).hasSize(1);
+        assertThat(subs.get(0).path("endpoint").asString()).isEqualTo(endpoint("/bob-laptop"));
+        assertThat(subs.get(0).path("createdAt").asString()).isNotBlank();
+        assertThat(export.body()).doesNotContain(keys.p256dh(), keys.authKey());
+        assertThat(alice.api().get("/api/users/me/export").json().path("pushSubscriptions")).isEmpty();
+    }
+
+    @Test
     void anAdminLoggingAGameAsksBothPlayers() throws Exception {
         bob.api().post("/api/push/subscriptions", subscription(endpoint("/bob"), new PushTestKeys()));
         alice.api().post("/api/push/subscriptions", subscription(endpoint("/alice"), new PushTestKeys()));

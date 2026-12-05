@@ -83,6 +83,14 @@ erDiagram
     ONLINE_CHALLENGES |o--o| ONLINE_GAMES : "starts"
     USERS ||--o{ ONLINE_GAMES : plays
     ONLINE_GAMES |o--o| GAMES : "becomes (rated)"
+    ONLINE_GAMES ||--o{ ONLINE_CHAT_MESSAGES : has
+    USERS ||--o{ ONLINE_CHAT_MESSAGES : writes
+    USERS ||--o| PUZZLE_RATINGS : has
+    USERS ||--o{ PUZZLE_ATTEMPTS : tries
+    PUZZLES ||--o{ PUZZLE_ATTEMPTS : "tried in"
+    USERS ||--o{ PUZZLE_RUSH_RUNS : plays
+    USERS ||--o{ IMPROVE_ATTEMPTS : tries
+    GAMES ||--o{ IMPROVE_ATTEMPTS : "mistakes from"
 
     USERS {
         bigint id PK
@@ -244,6 +252,68 @@ erDiagram
         bigint game_id FK "the confirmed game, if rated"
         bigint version
     }
+    ONLINE_CHAT_MESSAGES {
+        bigint id PK
+        bigint online_game_id FK
+        bigint author_id FK
+        varchar body "max 300"
+        timestamptz sent_at
+    }
+    PUZZLES {
+        varchar id PK "Lichess puzzle id"
+        varchar fen "before the opponent's move"
+        text moves "UCI, space-separated"
+        int rating "Lichess's, fixed"
+        int rating_deviation
+        int popularity
+        int plays
+        text_array themes
+        varchar game_url
+        text_array opening_tags
+    }
+    PUZZLE_RATINGS {
+        bigint user_id PK,FK
+        float rating "Glicko-2"
+        float rd
+        float volatility
+        int attempts "rated"
+        int solved
+        int streak
+        int best_streak
+        timestamptz last_attempt_at
+        varchar current_puzzle FK "handed out, not played yet"
+        timestamptz current_served_at
+    }
+    PUZZLE_ATTEMPTS {
+        bigint id PK
+        bigint user_id FK
+        varchar puzzle_id FK
+        boolean solved
+        boolean rated "only the first try at a puzzle"
+        int seconds "0-3600"
+        float rating_before
+        float rating_after
+        varchar source "TRAINER | DAILY"
+        timestamptz attempted_at
+    }
+    PUZZLE_RUSH_RUNS {
+        bigint id PK
+        bigint user_id FK
+        varchar mode "THREE_MINUTES | FIVE_MINUTES | SURVIVAL"
+        text_array puzzle_ids "in the order served"
+        int score "set when handed in"
+        timestamptz started_at
+        timestamptz finished_at
+    }
+    IMPROVE_ATTEMPTS {
+        bigint id PK
+        bigint user_id FK
+        bigint game_id FK
+        int ply
+        char moves_hash "the move text it was tried on"
+        boolean solved
+        timestamptz attempted_at
+    }
     REFRESH_TOKENS {
         bigint id PK
         bigint user_id FK
@@ -292,10 +362,28 @@ erDiagram
 | Partial unique index: one *open* (`PENDING`/`DISPUTED`) game per tournament match | Prevents two people logging the same tournament game at once. |
 | `version` columns on `games`, `tournaments`, `tournament_matches` | Optimistic locking: two simultaneous confirmations can't both win. |
 | Likes and kudos have a composite primary key and are inserted with `on conflict do nothing` | One per person, so double taps can't inflate counts. |
+| Puzzles are loaded by the app at startup (`PuzzleImporter`), not by a migration; only the table is a migration (V12) | A 19 000-row migration would be slow to review and can never change; the importer adds whatever puzzles are missing, so a bigger bundle just adds the new ones. |
+| A partial unique index on `puzzle_attempts (user_id, puzzle_id) WHERE rated` | Only the first try at a puzzle is rated, even with two requests at once. |
 | `monthly_awards` rows are written once and never updated | A decided month stays decided, even if an old game is corrected later (see §3.7). |
 | Indexes on `(white_id, played_at)`, `(black_id, played_at)`, `(status, created_at)`, `(user_id, played_at)` on history | Profile pages, auto-confirm sweep and rating graphs are all index scans. |
 
-The full DDL is in the Flyway migrations: [`V1__init.sql`](../backend/src/main/resources/db/migration/V1__init.sql) (core tables), `V2` (multi-use invites, password links, comments, kudos), `V3` (comment replies and likes), `V4` (monthly awards) and `V10` (online play: challenges, online games, `games.mode`, the online rating).
+The full DDL is in the Flyway migrations in `backend/src/main/resources/db/migration`:
+
+| Migration | Adds |
+|---|---|
+| [`V1__init.sql`](../backend/src/main/resources/db/migration/V1__init.sql) | core tables: users, games, rating history, invites, refresh tokens, tournaments |
+| `V2__multi_use_invites_resets_comments_kudos` | multi-use invites, password links, comments, kudos |
+| `V3__comment_replies_and_likes` | comment replies and likes |
+| `V4__monthly_awards` | monthly awards |
+| `V5__live_games_and_account_deletion` | live games, `users.deleted_at` |
+| `V6__tournament_winner_index` | an index for counting tournament wins |
+| `V7__game_analysis` | saved engine analyses, the *most accurate* award |
+| `V8__push_subscriptions` | push subscriptions |
+| `V9__swiss_tournaments` | the Swiss format, `swiss_rounds` |
+| `V10__online_games` | online play: challenges, online games, `games.mode`/`time_control`, `rating_history.pool`, the online rating |
+| `V11__online_chat` | chat messages of online games |
+| `V12__puzzles` | puzzles, puzzle ratings, puzzle tries, Puzzle Rush runs |
+| `V13__improve` | tries at "Improve your game" exercises |
 
 ---
 
@@ -305,7 +393,7 @@ The full DDL is in the Flyway migrations: [`V1__init.sql`](../backend/src/main/r
 
 | Concern | Choice |
 |---|---|
-| Runtime | Java 21, Spring Boot 4.1 |
+| Runtime | Java 21, Spring Boot 4.2 |
 | Web | Spring Web MVC (REST, JSON), Bean Validation |
 | Persistence | Spring Data JPA (Hibernate 7), Flyway, PostgreSQL driver |
 | Security | Spring Security 7, Nimbus JOSE (HS256 signing and validation) via a cookie filter (`CookieJwtAuthenticationFilter`), BCrypt |
@@ -320,19 +408,22 @@ no.trafonsjakk
 ├── config/        SecurityConfig, JwtConfig, AppProperties, SpaCsrfTokenRequestHandler,
 │                  CookieJwtAuthenticationFilter, ControlCharacterFilter, ProblemWriter,
 │                  RequestSizeLimitFilter, DeploymentSafetyCheck
-├── common/        ApiException, GlobalExceptionHandler (RFC 7807), CurrentUser, Tokens, ClientAddress,
-│                  validation/PlainText
+├── common/        ApiException, GlobalExceptionHandler (RFC 7807), ProblemErrorController, ErrorRef,
+│                  CurrentUser, Tokens, ClientAddress, validation/PlainText
 ├── auth/          AuthController, AuthService, TokenService, AuthCookies,
 │                  LoginAttemptService, RefreshToken(+Repository),
 │                  InviteCode, InviteRedemption (+Repositories), InviteService, InviteController,
 │                  PasswordResetToken(+Repository), PasswordResetService
 ├── user/          User, Role, PlayerRef, UserRepository, UserService, UserController
 │                  (profile and statistics endpoints), AccountService (your data, deleting)
-├── live/          LiveGame(+Repository), LiveGameService, LiveGameController, LiveDtos
+├── live/          LiveGame(+Repository), LiveStatus, LiveGameService, LiveGameController, LiveDtos
 ├── chess/         Position (rules, legal moves, SAN, FEN), ChessGame (a game and how the board ends it), Move, Color
-├── online/        TimeControl, Clock, Ending (pure), OnlineChallenge, OnlineGame (+Repositories),
-│                  OnlineGameService, OnlineGameController, OnlineDtos
-├── game/          Game, GameResult, GameStatus, GameRepository, GameService, GameMapper,
+├── online/        TimeControl, Clock, Ending, EndReason (pure), OnlineChallenge, OnlineGame (+Repositories),
+│                  OnlineChat, OnlineGameService, OnlineGameController, OnlineDtos
+├── puzzle/        PuzzleImporter, PuzzleCsv, PuzzleCatalog, PuzzleRatings, PuzzleRatingState, DailyPick,
+│                  RushLadder, RushMode, PuzzleService, PuzzleStatsService, RushService, PuzzleController, PuzzleDtos
+├── improve/       MistakeFinder (pure), ImproveRepository, ImproveService, ImproveController
+├── game/          Game, GameMode, GameResult, GameStatus, GameRepository, GameService, GameMapper, GameDtos,
 │                  GameController, AutoConfirmService, GameContextService
 ├── social/        GameComment(+Repository), CommentLikeRepository, KudosRepository,
 │                  SocialService, SocialController
@@ -342,15 +433,19 @@ no.trafonsjakk
 ├── review/        YearReviewCalculator (pure), YearReviewService, YearReviewController, YearReviewDtos
 ├── tournament/    Tournament, TournamentMatch, TournamentParticipant, enums,
 │                  repositories, TournamentService, TournamentController,
-│                  RoundRobinScheduler, KnockoutBracket, StandingsCalculator (pure)
+│                  RoundRobinScheduler, KnockoutBracket, SwissPairing, StandingsCalculator, SwissStandings (pure)
 ├── stats/         PlayerStatsCalculator (pure), StatsService
+├── rivalry/       RivalryCalculator (pure), RivalryController
+├── openings/      OpeningsController (the explorer's games)
 ├── notify/        ChatEvents, ChatNotifications (listener), ChatMessages (texts), GoogleChatClient
-├── push/          WebPush (encryption + VAPID, JDK only), PushService, PushNotifications (listener), PushController
-├── analysis/      GameAccuracy, MoveText, AnalysisService (saved reviews, profile accuracy, calibration)
+├── push/          WebPush (encryption + VAPID, JDK only), PushEvents, PushMessages, PushService,
+│                  PushNotifications (listener), PushSubscriptionRepository, PushController
+├── analysis/      GameAccuracy, MoveText, AnalysisRepository, AnalysisService (saved reviews, profile accuracy,
+│                  calibration), AnalysisController
 └── admin/         AdminController, ChatAdminController
 ```
 
-Algorithm classes (`Position`, `ChessGame`, `Clock`, `Glicko2`, `RoundRobinScheduler`, `KnockoutBracket`, `StandingsCalculator`, `PlayerStatsCalculator`, `MonthlyAwardCalculator`, `YearReviewCalculator`) are plain Java with no Spring or JPA imports. They're easy to unit test and easy to reason about.
+Algorithm classes (`Position`, `ChessGame`, `Clock`, `Ending`, `Glicko2`, `RoundRobinScheduler`, `KnockoutBracket`, `SwissPairing`, `StandingsCalculator`, `SwissStandings`, `PlayerStatsCalculator`, `MonthlyAwardCalculator`, `YearReviewCalculator`, `RivalryCalculator`, `GameAccuracy`, `MistakeFinder`, `RushLadder`, `DailyPick`, `PuzzleRatingState`) are plain Java with no Spring or JPA imports. They're easy to unit test and easy to reason about.
 
 ### 3.3 Game lifecycle (opponent confirmation)
 
@@ -485,6 +580,22 @@ Games played on the site (`online` package), refereed by the server. **Rules:** 
 
 **Flow.** A challenge (to a member or open) is accepted with the row locked (one accept wins); both players are locked with an advisory lock and their old games settled before "one clock game at a time" is checked. Every command runs with the game row locked and first *settles* it (cancels or ends it on time if due), committing that even when the command itself is then refused, so a move that arrives too late loses on time. A move carries the ply it was made on, so a double tap or a retry is refused rather than played twice. Pages poll; a game whose time is up ends on the next read, the next lobby, or within a minute (scheduler). A rated game with a result is stored through `GameService.recordOnline` as a confirmed game (no confirmation needed: the server saw it) and the ratings are recomputed. No Chat messages; push notifications for challenges and daily "your move".
 
+**Polling.** Every change to a game (move, draw offer, chat message, end) increments `online_games.version`. `GET /api/online/games/{id}?since=<version>` first reads just the row: if the version is the one the page has and the clock isn't due, the answer is `204` with no body, so a page asking twice a second costs one small query. Otherwise the game is settled (if due) and returned in full. The game page (`OnlineGamePage`) asks every 0.5 s while a player waits for the opponent in a clock game, every 1.5 s on their own move and for spectators, every 15 s in daily games, and every 5 s for half an hour after the game for the players (for the chat); it keeps polling in a background tab. A slower answer never replaces a newer one (it keeps the higher `version`). Between answers the clocks count down in the browser from the moment the answer arrived (`lib/onlineClock.ts`), so a phone with a wrong clock doesn't matter; the move's `thinkMs` is measured from when the position appeared on the screen.
+
+**Chat** (`OnlineChat`, V11): between the two players only (spectators neither see nor write it), during the game and after it. One line of plain text, 1–300 characters, at most 5 messages per 10 s and 300 per player per game, checked with the game row locked so the limits can't be raced. The page shows the latest 100; on a phone a message from the opponent also pops up as a toast.
+
+**Rating stakes.** For a rated game being played, each player's copy of the game carries `stakes`: what a win, a draw or a loss would do to their online rating if the game ended now. `RatingService.onlineStakes` uses the same calculation as the replay (the online rating with its inactivity RD growth, or before a first online game the seed from the over-the-board rating), so the numbers are what will happen.
+
+**On the board** (`PlayBoard`, shared with puzzles and "Improve your game"): tap or drag, legal squares shown. A pawn reaching the last rank opens `PromotionPicker`, the four pieces in a column over the promotion square as on chess sites. The move shows at once while it's on its way. In clock games:
+
+- **Premoves** (`chess/premove.ts`): while the opponent thinks (or your own move is still on its way) you can line up to 10 moves, shown in blue and on the board as if played (your pieces only; the opponent's replies are unknown). The first is played the moment it's your turn, if it's legal then; one that isn't clears the rest. Tapping elsewhere on the board clears them, and a premoved pawn on the last rank becomes a queen.
+- **Sounds** (`lib/sounds.ts`, made with Web Audio, no sound files): the opponent's move, and a warning once when your clock drops under 10 s. Can be switched off; browsers only allow sound after a tap, so every tap re-enables it.
+- The screen stays on (`useWakeLock`). (In every game, "your move" also shows in the tab title.)
+
+**After the game** the page becomes its review: the result and the rating change, the moves in `GameViewer` (step through them, and switch on Stockfish: the engine is only offered once the game is over; for a rated game the saved review is shared as on the game page), rematch, the chat, and for a rated game the comments and kudos of the game it became.
+
+**Explore board** (daily games, `components/play/ExploreBoard`, `chess/explore.ts`): a player or a spectator can open a sandbox board from the current position and try moves for both sides, step back and forth and branch off. No engine (fair play), and nothing is sent to the server. The line is kept in the browser (`localStorage`) per game and position: it comes back when the board is opened again, as long as the game is still in the position it started from.
+
 ### 3.9b Google Chat messages (optional)
 
 With `GOOGLE_CHAT_WEBHOOK_URL` set, the API posts to a Google Chat space through its incoming webhook. `LiveGameService.start` and `GameService.create` publish `LiveGameStarted` / `GameLogged` events; `ChatNotifications` handles them with `@TransactionalEventListener`, so a message is only sent once the change has been committed (a refused request announces nothing). The text (Norwegian, names escaped) comes from `ChatMessages`; the link to the site uses `APP_PUBLIC_URL` and is left out without it. Each message has a `threadKey`: `live-<id>` for a live game and for the game it turns into, so the result is a reply under the start, otherwise `game-<id>`. Games dated more than 3 days back aren't announced.
@@ -493,11 +604,29 @@ With `GOOGLE_CHAT_WEBHOOK_URL` set, the API posts to a Google Chat space through
 
 ### 3.9c Push notifications (optional)
 
-With a VAPID key pair in the environment, members can turn on notifications per browser (Settings → Notifications). `lib/push.ts` checks what's possible (no push in this browser; iPhone/iPad needs the home-screen app; push off on the server; blocked), asks for permission, subscribes with the server's public key and posts the subscription. `GameService.create` publishes `ConfirmationNeeded` for a pending game with the players who have to confirm it; `PushNotifications` handles it after commit and `PushService` sends from one background thread. `WebPush` does the cryptography with the JDK only: the message is encrypted for the browser (RFC 8291, `aes128gcm`: ECDH with a fresh key, HKDF, AES-128-GCM) and the request carries a VAPID JWT signed with ES256 (RFC 8292). A 404/410 from the push service deletes the subscription. Only the big push services' hosts are accepted as endpoints (no SSRF). The service worker (`public/sw.js`) shows the notification and opens the game when it's tapped (only same-origin URLs). Tests decrypt what the server sends with a pretend browser's keys and verify the VAPID signature.
+With a VAPID key pair in the environment, members can turn on notifications per browser (Settings → Notifications). `lib/push.ts` checks what's possible (no push in this browser; iPhone/iPad needs the home-screen app; push off on the server; blocked), asks for permission, subscribes with the server's public key and posts the subscription. `GameService.create` publishes `ConfirmationNeeded` for a pending game with the players who have to confirm it, and `OnlineGameService` publishes `ChallengeReceived` (a challenge to a member) and `YourMove` (after each move in a daily game) (`PushEvents`, texts in `PushMessages`); `PushNotifications` handles them after commit and `PushService` sends from one background thread. `WebPush` does the cryptography with the JDK only: the message is encrypted for the browser (RFC 8291, `aes128gcm`: ECDH with a fresh key, HKDF, AES-128-GCM) and the request carries a VAPID JWT signed with ES256 (RFC 8292). A 404/410 from the push service deletes the subscription. Only the big push services' hosts are accepted as endpoints (no SSRF). The service worker (`public/sw.js`) shows the notification and opens the game when it's tapped (only same-origin URLs). Tests decrypt what the server sends with a pretend browser's keys and verify the VAPID signature.
+
+### 3.9d Puzzles
+
+**The data.** 19 398 puzzles from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0, public domain) ship inside the API as `resources/puzzles/lichess-puzzles.csv.gz` (≈1.3 MB). `scripts/build_puzzles.py` (Python with `python-chess`) builds it from a CSV in Lichess's format: it keeps the well-established puzzles (rating deviation ≤ 90, popularity ≥ 70, at least 100 plays) whose every move is legal, sorted by id. `PuzzleImporter` loads it into `puzzles` (V12) at startup, after Flyway and before the web server takes requests, in one transaction and only when the table has fewer puzzles than the file (existing ones are kept, so a bigger bundle adds the new ones). `PuzzleCatalog` keeps the derived lists (themes, daily candidates, the Rush pool) in memory once loaded. Lichess format: `fen` is the position before the opponent's move, `moves[0]` is that move, then the solver's, the reply, and so on.
+
+**Trainer and puzzle rating.** `GET /api/puzzles/next` picks a random puzzle the player has never tried (never today's daily puzzle), within ±100 of their puzzle rating, else ±200, 400, 800, 1600, else anywhere; optionally of one theme. The puzzle handed out is remembered in `puzzle_ratings.current_puzzle` and comes back until it's played, so a reload doesn't skip it; switching theme after 15 s or more counts it as missed, so switching back and forth can't skip hard puzzles for free. The puzzle rating is Glicko-2 (`PuzzleRatingState`, the same `Glicko2` and inactivity RD growth as the game ratings): each rated try is a game against the puzzle at its fixed Lichess rating and RD, solved a win, missed a loss. Only a player's **first** try at a puzzle is rated (a partial unique index makes sure), wherever it was made; later tries are stored unrated and don't touch the streak. The player's row is locked while rating, so two tries are rated one after the other. In the browser (`chess/puzzle.ts`, `components/puzzle/`) the opponent's moves are played automatically; a wrong move fails the puzzle, any mating move counts as right (as on Lichess), and asking for a hint or the solution reports the try as missed. "Try again" afterwards is practice and isn't reported.
+
+**Daily puzzle.** The same puzzle for everyone each day (Europe/Oslo), from popular (≥ 90) puzzles rated 1300–2000. `DailyPick` chooses it from the date alone (a large stride through the candidate list that visits every candidate before any repeats), so nothing is stored. The day's list of solvers counts only real first tries. A card on the home page leads to it (the phone's tab bar has no room for puzzles).
+
+**Puzzle Rush** (`RushService`, `RushLadder`): a run is 100 distinct puzzles from easy to hard (the n-th rated about 600 + 20·n, short puzzles of at most 3 moves preferred), 3 lives, and 3 minutes, 5 minutes or no clock (survival). The page plays the run by itself, without a request per puzzle, and hands in the answers at the end; the server checks that they are the run's puzzles in the order served, stop at the third miss, come from the run's owner, once, and for timed runs at most 30 s late. Rush doesn't change the puzzle rating; it has its own bests and leaderboard.
+
+**Leaderboard** (`/puzzles/leaderboard`): puzzle ratings of active players who have a rated try, and each mode's top 10 Rush bests. Deleting an account removes its puzzle data, so it leaves these tables.
+
+### 3.9e Improve your game
+
+The caller's own mistakes and blunders from their confirmed, analysed games (`improve` package). Nothing about the mistakes is stored: `MistakeFinder` (pure) replays the move text with the server's move generator and judges every move from the saved analysis exactly as the website's game review does (`reviewGame`: 20 points of winning chance lost is a mistake, 30 a blunder, allowing a mate is a blunder, the engine's own move never counts). An analysis only counts while it belongs to the current moves (`game_analyses.moves_hash`). The results per analysis are cached in memory (a saved analysis never changes). Only the tries are stored (`improve_attempts`, V13), keyed by game, ply and the hash of the move text, so after the moves change, old tries no longer count.
+
+`/improve` (`ImprovePage`) lists the exercises (unsolved first; filters for blunders and unsolved) and trains them one after another on `PlayBoard`, from the position before the bad move. The engine's own move is right at once; any other move is checked by Stockfish in the browser (depth 14, as the review), and counts as solved if it keeps the winning chance within 6 points of the engine's move; playing the game move again is wrong. The first result of each view is reported to the server. Games with moves but no analysis are listed too, and can be analysed right there, one after another, in the browser (`useAnalyseGames`, the same review as the game page, saved with `POST /api/games/{id}/analysis`), so their mistakes turn up as exercises. One engine serves the page (`useLazyEngine`), started only when needed.
 
 ### 3.10 Your data and deleting an account
 
-`AccountService.export` collects everything stored about the person with plain SQL. `delete` (password required, same lockout as login) keeps the games and rating history, because they are the opponents' history too, and removes what identifies the person: see [API.md](API.md#users). `users.deleted_at` marks it so an admin can't switch it back on, and `deleted_` usernames can't be registered.
+`AccountService.export` collects everything stored about the person with plain SQL, including their online games and chat messages, puzzle rating, tries and Rush runs, and "Improve your game" tries. Deleting removes their chat messages, puzzle data and training tries; online games, like all games, stay. `delete` (password required, same lockout as login) keeps the games and rating history, because they are the opponents' history too, and removes what identifies the person: see [API.md](API.md#users). `users.deleted_at` marks it so an admin can't switch it back on, and `deleted_` usernames can't be registered.
 
 ### 3.11 Error format
 
@@ -527,7 +656,7 @@ On the frontend:
 
 | Concern | Choice |
 |---|---|
-| Build | Vite, TypeScript (strict) |
+| Build | Vite, TypeScript 7 (strict; see [DEVELOPMENT.md](DEVELOPMENT.md#frontend-tests) for the two compilers) |
 | Styling | Tailwind CSS v4 (CSS-first `@theme` tokens) |
 | Routing | React Router (data-less library mode) |
 | Server state | TanStack Query (caching, background refetch, optimistic updates) |
@@ -543,7 +672,7 @@ On the frontend:
 | `/login`, `/register` | Auth (register requires invite code) | public |
 | `/reset-password` | Choose a new password from an admin's one-time link | public |
 | `/feedback` | "Found a problem?": how to report a bug by email | public |
-| `/` | Home: your rating card, in December and January the year in review, pending confirmations, tournament games to play, player of the month (last month's winners and this month's top three), latest games, top of the table, active tournaments | member |
+| `/` | Home: your rating card, in December and January the year in review, pending confirmations, online challenges and games waiting for your move, tournament games to play, the daily puzzle, player of the month (last month's winners and this month's top three), latest games, top of the table, active tournaments | member |
 | `/log` | Log a game (optionally pre-filled from a tournament match) | member |
 | `/games` | All games, filter by player/status | member |
 | `/games/:id` | Game detail: confirm / dispute / withdraw, kudos, replay with move statistics, expected score / upset / head-to-head, moves, comments with replies and likes | member |
@@ -557,11 +686,15 @@ On the frontend:
 | `/invites` | Create / revoke invite codes | member |
 | `/live` | Games being played now, start a live game, link to TV mode | member |
 | `/play` | Online play: challenges to and from you, your games (your move first), the challenge form, open challenges, games to watch, your recent games | member |
-| `/play/:id` | An online game: the board for the players, clocks, draw offers, resign, cancel, rematch; spectators watch. No engine. | member |
+| `/play/:id` | An online game: the board for the players (premoves and sounds in clock games), clocks, rating stakes, draw offers, resign, cancel, chat between the players; spectators watch. No engine while it's played; in daily games anyone can open the explore board. Afterwards: the review, rematch, comments and kudos. | member |
+| `/puzzles` | Puzzle trainer (rated, optionally by theme) with your puzzle statistics; `/puzzles/daily` the puzzle of the day, `/puzzles/rush` Puzzle Rush, `/puzzles/leaderboard` puzzle ratings and Rush bests | member |
+| `/improve` | "Improve your game": your own mistakes and blunders as exercises; analyse games that have no analysis yet | member |
+| `/openings` | Opening explorer | member |
+| `/rivalry/:a/:b` | Two players against each other | member |
 | `/live/:id` | A player records the moves on the board (saved after every move) and taps the result. Spectators follow the board, step back through the moves, and can switch on live Stockfish analysis. Keeps the screen on. | member |
 | `/tv` | TV mode: full-screen, read-only scoreboard (live boards, ratings, latest results), always dark, keeps the screen on. Outside the app's navigation. | member |
-| `/settings` | Real name, password, language, light/dark, download your data, delete your account | member |
-| `/admin` | Disputes, users (role/enable, password links), recompute ratings | admin |
+| `/settings` | Real name, password, language, light/dark, push notifications on this device, download your data, delete your account | member |
+| `/admin` | Disputes, held results, users (role/enable, password links), recompute ratings, Google Chat test | admin |
 
 ### 4.3 Component structure
 
@@ -582,21 +715,35 @@ src/
 │   │                            GameViewer (replay + move statistics), GameContextPanel,
 │   │                            GameComments, KudosButton, EvalGraph/EvalBar, AnalysisBoard, EnginePanel,
 │   │                            MoveList (engine analysis, shared by the game page and live games),
-│   │                            PlayBoard (the online board: tap or drag, legal squares, promotion)
+│   │                            Live/LiveBoard/LiveSpectator (live games), RivalryChart,
+│   │                            PlayBoard (the interactive board of online games, puzzles and exercises:
+│   │                            tap or drag, legal squares, premoves, marks), PromotionPicker
+│   ├── play/                    GameChat (online games), ExploreBoard (daily games' sandbox)
+│   ├── puzzle/                  PuzzleTrainer, PuzzleSolver, PuzzleBoard, DailyPuzzle (+Card on the home page),
+│   │                            PuzzleRush (RushPicker, RushRunView, RushSummary), PuzzleLeaderboard,
+│   │                            PuzzleStatsPanel, ThemeFilter, PuzzleTabs
+│   ├── improve/                 MistakeList, ExerciseTrainer, AnalysePanel, judge.ts (is your move good enough),
+│   │                            useExercise, useAnalyseGames, useLazyEngine
 │   ├── awards/                  MonthlyAwardCard (home), AwardsPanel (ratings page), AwardBadges (profile)
 │   ├── year/                    StoryViewer, StoryCard, player and group slides, shareCard (card → PNG),
 │   │                            YearBanner (home, December–January)
+│   ├── errors/                  ErrorBoundary, CrashPage, ErrorScene
+│   ├── settings/                NotificationsPanel
 │   └── admin/                   ResetLinkButton
 ├── chess/                       moves.ts (chess.js: legality, PGN, move statistics), movetext.ts, explorer.ts
 │                                (opening tree), openingKey.ts, openings.json (opening names, CC0),
 │                                engine.ts (Stockfish over UCI in a Web Worker), analysis.ts (scores, judgements,
-│                                accuracy, "played like"), useStockfish.ts (one engine per board: review,
-│                                cached in this browser, then live lines)
+│                                accuracy, "played like"), gameAnalysis.ts (reviewing a whole game, shared with
+│                                "Improve your game"), useStockfish.ts (one engine per board: review, cached in
+│                                this browser, then live lines), premove.ts, puzzle.ts (playing a puzzle line),
+│                                explore.ts (the explore board's line)
 ├── pages/                       one file per route
+├── hooks/                       useWakeLock, useOnline (offline banner)
 ├── i18n/                        en.ts, nb.ts (dictionaries), I18nProvider, format.ts (locale-aware
 │                                dates/numbers), rounds.ts, useErrorText.ts (server error codes → text)
 └── lib/                         cn.ts, theme.ts, gameResult.ts, safePath.ts, contact.ts, onlineClock.ts
-                                 (the online clock as shown: counting down between polls, presets)
+                                 (the online clock as shown: counting down between polls, presets), sounds.ts,
+                                 push.ts, errorReporting.ts, staleChunks.ts
 ```
 
 ### 4.4 Engine analysis (Stockfish in the browser)
@@ -609,6 +756,8 @@ Analysis is optional and only offered for games with recorded moves. Nothing run
 4. **Live lines**, after the review: the same engine thinks about the position on the board to depth 18 with its three best lines (MultiPV), reporting as it looks deeper. `Engine` runs one job at a time (`enqueue`): a new position stops the old search first, and a review position goes back to one line.
 5. With analysis on, the viewer shows the evaluation bar, a graph of the game (tap to jump), the marks in the move list, one sentence about the move just played ("Feil: kostet 3,3 bønder. Bedre var 5. Bxf7+."), the engine panel with its three lines and the depth, and accuracy per player. With it off, the page is just the board, the moves and a few numbers about the game.
 6. **Your own moves:** with analysis on you can drag a piece, tap a piece and then a square, or tap one of the engine's lines. The game's own next move just steps forward; anything else starts *your own line* branching off the game, which the engine follows. "Previous move" takes back your last move; the ✕ (or stepping through the game) goes back to the game.
+
+The review itself (`chess/gameAnalysis.ts`) is shared with "Improve your game", which reviews a batch of games the same way and saves them (§3.9e). Puzzles use no engine.
 
 Keeping it smooth: the board is a memoized component that only redraws when the position, the last move, the arrow or the selection changes, not on every engine update; the engine panel updates at most every 300 ms and only when the lines actually changed; a search starts 250 ms after the position settles (so stepping quickly through moves doesn't start one per move); the arrow appears from depth 8, when the engine's first choice has stopped jumping around; and the engine rests while the page is hidden. Placeholders keep the panel's height while the engine starts. Measured on a throttled phone profile (6× slower CPU) while stepping through 20 moves: one worker instead of two, and less than half the main-thread blocking of the previous version.
 

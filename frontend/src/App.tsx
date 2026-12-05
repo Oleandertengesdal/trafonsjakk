@@ -35,6 +35,8 @@ const OnlineGamePage = lazy(() => import('./pages/OnlineGamePage').then((m) => (
 const TvPage = lazy(() => import('./pages/TvPage').then((m) => ({ default: m.TvPage })))
 const RivalryPage = lazy(() => import('./pages/RivalryPage').then((m) => ({ default: m.RivalryPage })))
 const OpeningsPage = lazy(() => import('./pages/OpeningsPage').then((m) => ({ default: m.OpeningsPage })))
+const PuzzlesPage = lazy(() => import('./pages/PuzzlesPage').then((m) => ({ default: m.PuzzlesPage })))
+const ImprovePage = lazy(() => import('./pages/ImprovePage').then((m) => ({ default: m.ImprovePage })))
 const GameDetailPage = lazy(() => import('./pages/GameDetailPage').then((m) => ({ default: m.GameDetailPage })))
 
 const page = (node: ReactNode) => <Suspense fallback={<Skeleton className="h-96 w-full rounded-panel" />}>{node}</Suspense>
@@ -79,6 +81,8 @@ export function App() {
                     <Route path="play/:id" element={page(<OnlineGamePage />)} />
                     <Route path="leaderboard" element={<LeaderboardPage />} />
                     <Route path="openings" element={page(<OpeningsPage />)} />
+                    <Route path="puzzles/*" element={page(<PuzzlesPage />)} />
+                    <Route path="improve" element={page(<ImprovePage />)} />
                     <Route path="rivalry/:a/:b" element={page(<RivalryPage />)} />
                     <Route path="players/:username" element={page(<ProfilePage />)} />
                     <Route path="year/:year" element={page(<YearPage />)} />

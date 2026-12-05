@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { positions, terminalScore, type EngineLine, type PositionEval } from './analysis'
-import { DEPTH, Engine } from './engine'
+import type { EngineLine, PositionEval } from './analysis'
+import { Engine } from './engine'
+import { analyseGame, cachedEvals, cacheKey } from './gameAnalysis'
 
 /** What the engine is doing for the board. */
 export type StockfishState =
@@ -20,38 +21,6 @@ const REFRESH_MS = 300
 /** Stepping quickly through moves shouldn't start a search for every one of them. */
 const SETTLE_MS = 250
 
-const PREFIX = 'tf-analysis:v1:'
-
-/** A short, stable key for a move list (FNV-1a), so the same game isn't reviewed twice on this device. */
-export function cacheKey(sans: string[]): string {
-  let h = 0x811c9dc5
-  const text = sans.join(' ')
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i)
-    h = Math.imul(h, 0x01000193)
-  }
-  return `${PREFIX}d${DEPTH}:${sans.length}:${(h >>> 0).toString(36)}`
-}
-
-function readCache(key: string, length: number): PositionEval[] | null {
-  try {
-    const raw = localStorage.getItem(key)
-    if (!raw) return null
-    const evals = JSON.parse(raw) as PositionEval[]
-    return Array.isArray(evals) && evals.length === length + 1 ? evals : null
-  } catch {
-    return null
-  }
-}
-
-function writeCache(key: string, evals: PositionEval[]) {
-  try {
-    localStorage.setItem(key, JSON.stringify(evals))
-  } catch {
-    // Storage full or blocked: the review still shows, it just isn't remembered
-  }
-}
-
 /** Same lines, same depth: nothing new to draw. */
 function signature(depth: number, lines: EngineLine[]) {
   return `${depth}|${lines.map((l) => `${l.rank}:${'cp' in l.score ? l.score.cp : `m${l.score.mate}`}:${l.pv.slice(0, 6).join(' ')}`).join('|')}`
@@ -69,7 +38,7 @@ export function useStockfish({ enabled, fen, review }: { enabled: boolean; fen: 
   const [failed, setFailed] = useState(false)
 
   const key = review ? cacheKey(review) : null
-  const cached = useMemo(() => (key && review ? readCache(key, review.length) : null), [key, review])
+  const cached = useMemo(() => (key && review ? cachedEvals(review) : null), [key, review])
   const [computed, setComputed] = useState<{ key: string; evals: PositionEval[] } | null>(null)
   const evals = cached ?? (computed && computed.key === key ? computed.evals : null)
   const needsReview = !!review && !evals
@@ -103,16 +72,8 @@ export function useStockfish({ enabled, fen, review }: { enabled: boolean; fen: 
     let cancelled = false
     ;(async () => {
       await Promise.resolve()
-      const all = positions(review)
-      const out: PositionEval[] = []
-      for (const p of all) {
-        if (cancelled) return
-        setProgress({ key, done: out.length })
-        const final = terminalScore(p)
-        out.push(final ? { score: final, best: null } : await e.evaluate(p.fen))
-      }
-      if (cancelled) return
-      writeCache(key, out)
+      const out = await analyseGame(e, review, { onProgress: (done) => setProgress({ key, done }), cancelled: () => cancelled })
+      if (cancelled || !out) return
       setComputed({ key, evals: out })
     })().catch(() => !cancelled && setFailed(true))
     return () => {

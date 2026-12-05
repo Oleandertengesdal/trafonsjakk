@@ -8,6 +8,7 @@
 | Maven | 3.9+ | `brew install maven` |
 | Node.js | 22 LTS | `brew install node@22` (or `nvm install 22`) |
 | Docker | any recent | [Docker Desktop](https://www.docker.com/products/docker-desktop/) or OrbStack |
+| Python 3 + `python-chess` | only to rebuild the puzzle set | `pip install chess` |
 
 ## 1. Start the database
 
@@ -25,7 +26,7 @@ mvn spring-boot:run           # http://localhost:8080
 ```
 
 - The `dev` profile is active by default (`application-dev.yml`). It points at the Docker database and uses a dev-only JWT secret, so you don't need any environment variables.
-- Flyway creates the schema on first start.
+- Flyway creates the schema on first start, and the bundled puzzles are loaded into it (once; later starts only add puzzles that are missing).
 - Health check: <http://localhost:8080/actuator/health>
 - To override anything, copy `backend/.env.example` to `backend/.env` (git-ignored) and export it, or set the variables in your IDE run configuration.
 
@@ -66,7 +67,7 @@ CI runs all of this plus a gitleaks secret scan on every push (`.github/workflow
 
 | Kind | Where | Needs |
 |---|---|---|
-| Unit tests (Glicko-2, pairings, bracket, standings, stats, monthly award rules, year in review, chess rules with perft, the online clock, small domain rules) | `src/test/java/no/trafonsjakk/{rating,tournament,stats,award,review,chess,online,game,auth,common}` | nothing |
+| Unit tests (Glicko-2, pairings, bracket, standings, stats, monthly award rules, year in review, rivalries, chess rules with perft, the online clock and endings, game accuracy and calibration, finding mistakes, the puzzle file, puzzle rating, daily pick and Rush ladder, Web Push encryption, the Chat client, the startup safety check, small domain rules) | `src/test/java/no/trafonsjakk/{rating,tournament,stats,award,review,rivalry,chess,online,analysis,improve,puzzle,push,notify,config,game,auth,common}` | nothing |
 | API tests: the real app on a random port, called over HTTP with cookies and CSRF like the browser | `src/test/java/no/trafonsjakk/api` | PostgreSQL |
 
 The API tests use the `test` profile (`src/test/resources/application-test.yml`). They run in their own schema, `trafonsjakk_test`, inside the Docker database, so they never touch your dev data, and they empty all tables before each test. Point them elsewhere with `TEST_DATABASE_URL` / `TEST_DATABASE_USERNAME` / `TEST_DATABASE_PASSWORD`.
@@ -75,18 +76,23 @@ If the database isn't running, the API tests are **skipped** with a hint, so `mv
 
 | API test class | What it covers |
 |---|---|
-| `AuthApiTest`, `InviteApiTest`, `AdminApiTest`, `PasswordResetApiTest` | sign-up, login, cookies, refresh, invites, admin actions, password links |
-| `GameApiTest`, `TournamentApiTest`, `RatingStatsApiTest`, `GameContextApiTest` | features end to end |
+| `AuthApiTest`, `CsrfTokenApiTest`, `InviteApiTest`, `AdminApiTest`, `PasswordResetApiTest` | sign-up, login, cookies, refresh, the CSRF token's lifetime, invites, admin actions, password links |
+| `GameApiTest`, `TournamentApiTest`, `RatingStatsApiTest`, `GameContextApiTest`, `HeldGamesApiTest`, `BackdateLimitApiTest` | features end to end, held results, how far back a game may be dated |
+| `LiveGameApiTest`, `RivalryApiTest`, `OpeningsApiTest`, `AnalysisApiTest` | live games, rivalries, the opening explorer's data, saved engine analyses |
+| `AccountApiTest` | your data: export and account deletion |
+| `PushApiTest`, `PushOffApiTest`, `GoogleChatApiTest`, `GoogleChatOffApiTest` | push notifications and Google Chat messages, on and off |
 | `SocialApiTest`, `CommentThreadsApiTest` | comments, replies, likes, kudos |
 | `AwardsApiTest` | monthly awards: the rules, Norwegian month boundaries, deciding once, frozen results |
 | `YearReviewApiTest` | year in review for a player and the group, Norwegian year boundaries, empty years, validation |
-| `SecurityApiTest`, `RateLimitApiTest` | attacks: forged tokens, stolen sessions, enumeration, over-posting, hostile input, every endpoint's access rules |
+| `SecurityApiTest`, `RateLimitApiTest`, `HardeningApiTest` | attacks: forged tokens, stolen sessions, enumeration, over-posting, hostile input, every endpoint's access rules |
 | `InputLimitsApiTest` | every field limit on both sides of the boundary |
 | `ConcurrencyApiTest` | requests fired in parallel (double clicks, two tabs, two people) |
 | `TournamentInvariantsApiTest` | whole tournaments of 2–32 players with seeded random results |
-| `OnlineGameApiTest` | online play: challenges, moves checked by the server, the clock (timeouts, late moves, cancelling), every ending, casual and daily games, the online rating |
+| `OnlineGameApiTest` | online play: challenges, moves checked by the server, the clock (timeouts, late moves, cancelling), every ending, casual and daily games, the online rating, polling with `since`, chat, rating stakes |
+| `PuzzleApiTest`, `PuzzleRushApiTest` | puzzles: the trainer, first tries rated, the daily puzzle, statistics, leaderboards, Puzzle Rush runs |
+| `ImproveApiTest` | "Improve your game": mistakes from analysed games, tries |
 
-To add one, extend `support/IntegrationTest`. It gives you `registerAdmin()`, `registerMember(...)`, `bulkUsers(n, prefix)` (fast inserts) with `login(id)`, `game(...)`, `playConfirmed(...)`, `rating(...)` and a `jdbc` template for setting up time-based cases (for example, backdating `created_at` to test auto-confirm). `support/Race` starts several requests at the same instant; `support/Jwts` mints tokens for attack tests.
+To add one, extend `support/IntegrationTest`. It gives you `registerAdmin()`, `registerMember(...)`, `bulkUsers(n, prefix)` (fast inserts) with `login(id)`, `game(...)`, `playConfirmed(...)`, `rating(...)` and a `jdbc` template for setting up time-based cases (for example, backdating `created_at` to test auto-confirm). `support/Race` starts several requests at the same instant; `support/Jwts` mints tokens for attack tests; `support/CapturedLog` catches what a logger writes, for tests that cause server errors on purpose (their stack traces would otherwise look like failures in the build output).
 
 ### Frontend tests
 
@@ -98,7 +104,18 @@ One gotcha: write `beforeEach(() => { mock.mockReset() })` with braces. Vitest t
 
 ### The chess engine
 
-`frontend/public/engine` holds Stockfish.js unmodified (see the README there for the version, licence and how to update). Unit tests never load it: `engine.test.ts` talks to a fake worker and the viewer tests mock `Engine.load`. To try the real engine, run the app and press *Analyser med Stockfish* on a game with moves.
+`frontend/public/engine` holds Stockfish.js unmodified (see the README there for the version, licence and how to update). Unit tests never load it: `engine.test.ts` talks to a fake worker and the viewer tests mock `Engine.load`. To try the real engine, run the app and press *Analyse* on a game with moves.
+
+### Puzzles
+
+The puzzles are a selection from the [Lichess puzzle database](https://database.lichess.org/#puzzles) (CC0, public domain), bundled as `backend/src/main/resources/puzzles/lichess-puzzles.csv.gz` and loaded by `PuzzleImporter` when the API starts. `scripts/build_puzzles.py` writes that file from a CSV in the Lichess database's format (download `lichess_db_puzzle.csv.zst` from that page and unpack it with `zstd -d`):
+
+```bash
+pip install chess
+python3 scripts/build_puzzles.py lichess_db_puzzle.csv backend/src/main/resources/puzzles/lichess-puzzles.csv.gz
+```
+
+It keeps the well-established puzzles of its input (rating deviation ≤ 90, popularity ≥ 70, at least 100 plays) whose every move is legal, sorted by id, and prints how many it kept. It doesn't sample: the full database has millions of puzzles, so give it the selection you want to bundle. The next start adds the puzzles the database doesn't have yet; none are removed. `PuzzleApiTest` expects exactly the 19 398 puzzles of the current file, so update it with the file.
 
 ### Adding or changing UI text
 
@@ -115,29 +132,41 @@ trafonsjakk/
 │   │   ├── game/            game logging + confirmation lifecycle, auto-confirm, game context
 │   │   ├── social/          comments (replies, likes) and kudos
 │   │   ├── live/            live games (moves saved as they're played)
-│   │   ├── rating/          Glicko-2 engine, recompute, leaderboard
+│   │   ├── chess/           the server's own move generator (rules, SAN, FEN, how a game ends)
+│   │   ├── online/          online play: challenges, server-kept clock, chat
+│   │   ├── rating/          Glicko-2 engine, recompute (over the board and online), leaderboard
+│   │   ├── analysis/        saved engine reviews, accuracy, "played like" calibration
+│   │   ├── improve/         "Improve your game": mistakes from analysed games
+│   │   ├── puzzle/          puzzle import, trainer and puzzle rating, daily puzzle, Puzzle Rush, leaderboard
 │   │   ├── award/           player of the month
 │   │   ├── review/          year in review ("Årets sjakk")
-│   │   ├── tournament/      round-robin & knockout engines, standings
+│   │   ├── rivalry/ openings/  rivalry pages, the opening explorer's data
+│   │   ├── tournament/      round-robin, knockout and Swiss engines, standings
 │   │   ├── stats/           profile statistics
+│   │   ├── push/ notify/    push notifications, Google Chat messages
 │   │   ├── user/            profiles, settings, your data (export, account deletion)
 │   │   ├── admin/ common/
 │   ├── src/main/resources/
 │   │   ├── application*.yml
-│   │   └── db/migration/    Flyway SQL
+│   │   ├── db/migration/    Flyway SQL (V1–V13)
+│   │   └── puzzles/         lichess-puzzles.csv.gz, the bundled puzzle set
 │   └── Dockerfile
 ├── frontend/                React + Vite + Tailwind
 │   ├── src/api/             fetch client (CSRF + refresh), endpoints, DTO types
 │   ├── src/auth/            session provider, route guards
-│   ├── src/components/      ui/ (design system), chess/ (domain widgets), awards/, admin/, brand/, layout/
-│   ├── src/chess/           move legality, PGN and move statistics (chess.js), Stockfish analysis
+│   ├── src/components/      ui/ (design system), chess/ (domain widgets), play/, puzzle/, improve/, awards/,
+│   │                        year/, errors/, settings/, admin/, brand/, layout/
+│   ├── src/chess/           move legality, PGN and move statistics (chess.js), Stockfish analysis, premoves,
+│   │                        puzzles, the explore board
 │   ├── public/engine/       Stockfish 18 (WebAssembly, GPLv3), served as-is
 │   ├── public/              app manifest, icons, service worker (sw.js) and offline page
-│   ├── src/hooks/           useWakeLock (keeps the screen on)
+│   ├── src/hooks/           useWakeLock (keeps the screen on), useOnline (offline banner)
 │   ├── src/lib/             theme, error reporting (optional Sentry), small helpers
 │   ├── src/i18n/            Norwegian/English dictionaries and formatting
 │   ├── src/pages/           one file per route
+│   ├── scripts/             build-openings.mjs (opening names), check-i18n.ts
 │   └── vercel.json          SPA routing, /api proxy, security headers
+├── scripts/build_puzzles.py builds the bundled puzzle set from the Lichess puzzle database
 ├── docs/                    architecture, API, security, deployment
 ├── docker-compose.yml       local PostgreSQL
 └── render.yaml              Render blueprint for the API

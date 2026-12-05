@@ -643,3 +643,136 @@ export interface Lobby {
   playing: OnlineGame[]
   recent: OnlineGame[]
 }
+
+// ---- Puzzles ---------------------------------------------------------------------------------------------
+// Puzzles come from the Lichess puzzle database (CC0). Lichess format: `fen` is the position before the
+// opponent's move; `moves` (UCI) starts with that move, then yours, their reply, yours... (see chess/puzzle.ts).
+
+export interface Puzzle {
+  id: string
+  fen: string
+  moves: string[]
+  /** Lichess's rating of the puzzle (fixed). */
+  rating: number
+  themes: string[]
+  /** The Lichess game it comes from. */
+  gameUrl: string | null
+  openingTags: string[]
+}
+
+/** Your puzzle rating (Glicko-2, starts at 1500; provisional while uncertain). */
+export interface PuzzleRating {
+  rating: number
+  rd: number
+  provisional: boolean
+  /** Rated attempts, and how many of them were solved. */
+  attempts: number
+  solved: number
+  /** Rated puzzles solved in a row now, and the most ever. */
+  streak: number
+  bestStreak: number
+}
+
+export interface PuzzleAttemptResult {
+  /** Only the first try at a puzzle counts for the rating. */
+  rated: boolean
+  solved: boolean
+  /** Your rating before and after (equal when not rated). */
+  before: number
+  after: number
+  rating: PuzzleRating
+}
+
+export type RushMode = 'THREE_MINUTES' | 'FIVE_MINUTES' | 'SURVIVAL'
+
+export interface RushRun {
+  id: number
+  mode: RushMode
+  /** The time limit; null for survival (no clock, just three lives). */
+  seconds: number | null
+  lives: number
+  /** Easy to hard; more than anyone gets through. */
+  puzzles: Puzzle[]
+  startedAt: string
+}
+
+/** One puzzle of a run: played in the order the run served them. */
+export interface RushAnswer {
+  id: string
+  solved: boolean
+}
+
+export interface RushResult {
+  score: number
+  /** Your best in this mode, this run included, and whether this run set it. */
+  best: number
+  newBest: boolean
+  /** Your place among the group's bests in this mode (1 = top). */
+  rank: number
+}
+
+export interface PuzzleStats {
+  rating: PuzzleRating
+  /** Your rating after each of your last rated attempts, oldest first. */
+  history: { at: string; rating: number }[]
+  /** How you do per theme (rated attempts), most attempted first. */
+  themes: { theme: string; attempts: number; solved: number }[]
+  /** Your best Puzzle Rush score per mode (modes never played are missing). */
+  rushBests: { mode: RushMode; score: number; at: string }[]
+}
+
+export interface PuzzleTheme {
+  theme: string
+  /** Puzzles with this theme. */
+  count: number
+}
+
+/** The same puzzle for everyone, one per day (Europe/Oslo). */
+export interface DailyPuzzle {
+  date: string
+  puzzle: Puzzle
+  /** Who has solved it today on their first try at it ever, first first. */
+  solvedBy: { player: PlayerRef; seconds: number }[]
+  /** Your own try today, if any. */
+  mine: { solved: boolean; seconds: number } | null
+  /** Whether your next try counts for your rating (only a first try at a puzzle ever does). */
+  rated: boolean
+}
+
+export interface PuzzleLeaderboard {
+  ratings: { player: PlayerRef; rating: number; rd: number; provisional: boolean; attempts: number; solved: number }[]
+  rush: { mode: RushMode; entries: { player: PlayerRef; score: number; at: string }[] }[]
+}
+
+// ---- Improve your game: your own mistakes as exercises ----------------------------------------------------
+
+export interface Mistake {
+  gameId: number
+  /** The move that went wrong: 1 = White's first move. */
+  ply: number
+  /** The position before it, you to move. */
+  fen: string
+  /** The opponent's move just before (to highlight), UCI; null at the start. */
+  lastMove: string | null
+  colour: Colour
+  judgement: 'MISTAKE' | 'BLUNDER'
+  played: { uci: string; san: string }
+  /** The engine's move. */
+  best: { uci: string; san: string }
+  /** Your chance of winning (0–100) with the engine's move, and after the move you played. */
+  winBefore: number
+  winAfter: number
+  opponent: PlayerRef
+  playedAt: string
+  attempts: number
+  /** Found the right move at least once. */
+  solved: boolean
+}
+
+export interface ImproveOverview {
+  /** Unsolved first, then by how recent the game is. */
+  mistakes: Mistake[]
+  /** Your confirmed games with an engine analysis, and without one (most recent first, at most 20). */
+  analysedGames: number
+  unanalysed: { gameId: number; playedAt: string; opponent: PlayerRef; colour: Colour }[]
+}

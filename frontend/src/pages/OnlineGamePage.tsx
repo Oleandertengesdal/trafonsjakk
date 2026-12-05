@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Flag, Handshake, Loader2, RotateCcw, Volume2, VolumeX, X } from 'lucide-react'
+import { Flag, Handshake, Loader2, RotateCcw, Telescope, Volume2, VolumeX, X } from 'lucide-react'
 import { ApiError, isNotFound } from '../api/client'
 import { gamesApi, onlineApi } from '../api/endpoints'
 import { invalidateResults } from '../api/queryClient'
@@ -9,6 +9,7 @@ import type { ChatMessage, Colour, OnlineGame, PlayerRef } from '../api/types'
 import { Avatar } from '../components/chess/Avatar'
 import { GameComments } from '../components/chess/GameComments'
 import { KudosButton } from '../components/chess/KudosButton'
+import { ExploreBoard } from '../components/play/ExploreBoard'
 import { GameChat } from '../components/play/GameChat'
 import { Rating } from '../components/chess/PlayerLink'
 import { RatingDelta } from '../components/chess/ResultMark'
@@ -113,6 +114,7 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
   const [pending, setPending] = useState<{ fen: string; uci: string; ply: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmResign, setConfirmResign] = useState(false)
+  const [exploring, setExploring] = useState(false)
 
   const active = g.status === 'ACTIVE'
   const live = g.timeControl.kind === 'LIVE'
@@ -368,20 +370,31 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-2">
           <PlayerBar player={player(top)} colour={top} ms={clockMs(top)} game={g} />
-          <Suspense fallback={<Skeleton className="aspect-square w-full" />}>
-            <PlayBoard
-              fen={boardFen}
-              orientation={bottom}
-              movable={myTurn ? mine : null}
-              lastMove={shownPending?.uci ?? g.lastMove}
-              onMove={(uci, fen) => void onMove(uci, fen)}
-              premovable={premovable}
-              premoves={shownPremoves}
-              onPremove={addPremove}
-              onCancelPremove={cancelPremoves}
-            />
-          </Suspense>
+          {exploring ? (
+            <ExploreBoard gameId={g.id} fen={g.fen} plies={g.plies} orientation={bottom} onClose={() => setExploring(false)} />
+          ) : (
+            <Suspense fallback={<Skeleton className="aspect-square w-full" />}>
+              <PlayBoard
+                fen={boardFen}
+                orientation={bottom}
+                movable={myTurn ? mine : null}
+                lastMove={shownPending?.uci ?? g.lastMove}
+                onMove={(uci, fen) => void onMove(uci, fen)}
+                premovable={premovable}
+                premoves={shownPremoves}
+                onPremove={addPremove}
+                onCancelPremove={cancelPremoves}
+              />
+            </Suspense>
+          )}
           <PlayerBar player={player(bottom)} colour={bottom} ms={clockMs(bottom)} game={g} />
+          {!live && !exploring && (
+            // Daily games: try out lines for both sides, as on chess.com (no engine, nothing is sent)
+            <Button variant="secondary" size="sm" className="self-start" onClick={() => setExploring(true)}>
+              <Telescope aria-hidden className="size-4" />
+              {p.explore}
+            </Button>
+          )}
           {offline && (
             <p role="status" className="flex items-center gap-2 text-sm text-muted">
               <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" /> {p.connection}

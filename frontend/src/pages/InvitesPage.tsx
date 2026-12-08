@@ -81,6 +81,7 @@ export function InvitesPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
+        icon={<Ticket />}
         title={inv.title}
         description={isAdmin ? inv.adminDescription : inv.description}
         action={

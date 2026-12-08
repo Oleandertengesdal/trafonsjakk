@@ -1,0 +1,47 @@
+// What's waiting for you online (your move, challenges to answer), boiled down for the bar shown on every
+// page: one game goes straight to its board, more go to the Play page. Not shown where the page already
+// says it (home, Play, the game you're looking at).
+import type { Lobby } from '../../api/types'
+
+/** A daily move due sooner than this is urgent. */
+export const URGENT_MS = 12 * 3_600_000
+
+export interface Waiting {
+  /** Games where it's your move (other than the one open on screen). */
+  games: number
+  challenges: number
+  /** The opponent, when exactly one game waits. */
+  opponent: string | null
+  /** The soonest daily deadline among the games, if any. */
+  deadline: string | null
+  /** A clock game waits for your move: your clock is running. */
+  clockRunning: boolean
+  urgent: boolean
+  /** Who challenges you, when there's exactly one challenge and no game. */
+  challenger: string | null
+  to: string
+}
+
+export function waitingFor(lobby: Lobby | undefined, pathname: string, now: number): Waiting | null {
+  if (!lobby || pathname === '/' || pathname === '/play') return null
+  const open = /^\/play\/(\d+)$/.exec(pathname)?.[1]
+  const games = lobby.myTurn.filter((g) => String(g.id) !== open)
+  const challenges = lobby.challengesToMe
+  if (games.length === 0 && challenges.length === 0) return null
+
+  const clockRunning = games.some((g) => g.timeControl.kind === 'LIVE')
+  const deadlines = games.map((g) => g.clock.deadline).filter((d): d is string => d !== null).sort()
+  const deadline = deadlines[0] ?? null
+  const urgent = clockRunning || (deadline !== null && Date.parse(deadline) - now < URGENT_MS)
+  const single = games.length === 1 && challenges.length === 0 ? games[0] : null
+  return {
+    games: games.length,
+    challenges: challenges.length,
+    opponent: single ? (single.myColour === 'WHITE' ? single.black : single.white).realName : null,
+    deadline,
+    clockRunning,
+    urgent,
+    challenger: games.length === 0 && challenges.length === 1 ? challenges[0].createdBy.realName : null,
+    to: single ? `/play/${single.id}` : '/play',
+  }
+}

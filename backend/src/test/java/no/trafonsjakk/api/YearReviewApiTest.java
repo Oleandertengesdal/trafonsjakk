@@ -188,4 +188,158 @@ class YearReviewApiTest extends IntegrationTest {
         assertThat(session().get("/api/year/" + last).status()).isEqualTo(401);
         assertThat(session().get("/api/year/" + last + "/players/" + alice.username()).status()).isEqualTo(401);
     }
+
+    private void analysed(long gameId, int plies, double whiteAccuracy, double blackAccuracy) {
+        jdbc.update("""
+                insert into game_analyses (game_id, moves_hash, depth, plies, evals, white_accuracy, black_accuracy)
+                values (?, repeat('0', 64), 14, ?, '[]', ?, ?)""", gameId, plies, whiteAccuracy, blackAccuracy);
+    }
+
+    private int puzzles;
+
+    private void puzzle(Player p, boolean solved, Instant when, double ratingAfter) {
+        String id = jdbc.queryForObject("select id from puzzles order by id offset ? limit 1", String.class, puzzles++);
+        jdbc.update("""
+                insert into puzzle_attempts (user_id, puzzle_id, solved, rated, seconds, rating_before, rating_after, source, attempted_at)
+                values (?, ?, ?, true, 20, 1500, ?, 'TRAINER', ?)""", p.id(), id, solved, ratingAfter, java.sql.Timestamp.from(when));
+    }
+
+    /** Another, unrated try at a puzzle the player has already had (the last one handed out). */
+    private void retry(Player p, boolean solved, Instant when) {
+        String id = jdbc.queryForObject("select id from puzzles order by id offset ? limit 1", String.class, puzzles - 1);
+        jdbc.update("""
+                insert into puzzle_attempts (user_id, puzzle_id, solved, rated, seconds, rating_before, rating_after, source, attempted_at)
+                values (?, ?, ?, false, 20, 1500, 1500, 'TRAINER', ?)""", p.id(), id, solved, java.sql.Timestamp.from(when));
+    }
+
+    private void rush(Player p, String mode, int score, Instant when) {
+        jdbc.update("""
+                insert into puzzle_rush_runs (user_id, mode, puzzle_ids, score, started_at, finished_at)
+                values (?, ?, '{}', ?, ?, ?)""", p.id(), mode, score, java.sql.Timestamp.from(when), java.sql.Timestamp.from(when));
+    }
+
+    static final String SCHOLARS_MATE = "1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#";
+
+    @Test
+    void theUpsetComesWithItsFinalPositionAndThePlayingStyleNumbers() {
+        played(alice, bob, "WHITE_WIN", at(last, 3, 3, 18, 0));
+        played(alice, carol, "WHITE_WIN", at(last, 3, 4, 18, 0));
+        played(alice, bob, "WHITE_WIN", at(last, 3, 5, 18, 0));
+        // bob, now the underdog, mates alice in seven plies
+        long upset = played(bob, alice, "WHITE_WIN", at(last, 4, 1, 18, 0), Map.of("moves", SCHOLARS_MATE));
+        long garbled = played(carol, alice, "WHITE_WIN", at(last, 4, 2, 18, 0), Map.of("moves", "1. e4 e5 2. Ke7"));
+
+        JsonNode b = get(alice, "/api/year/" + last + "/players/" + bob.username());
+        assertThat(b.path("biggestUpset").path("gameId").asLong()).isEqualTo(upset);
+        assertThat(b.path("biggestUpset").path("winnerWhite").asBoolean()).isTrue();
+        assertThat(b.path("biggestUpset").path("fen").asString())
+                .isEqualTo("r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4");
+        assertThat(b.path("biggestUpset").path("lastMove").asString()).isEqualTo("h5f7");
+        assertThat(b.path("underdogWins").asInt()).isEqualTo(1);
+        assertThat(b.path("quickWins").asInt()).isEqualTo(1);
+        assertThat(b.path("bounceBacks").asInt()).as("lost twice, then won").isEqualTo(1);
+        assertThat(b.path("movesPlayed").asInt()).isEqualTo(4);
+        assertThat(b.path("averageGameLength").asDouble()).isEqualTo(3.5);
+        assertThat(b.path("onlineGames").asInt()).isZero();
+
+        JsonNode c = get(alice, "/api/year/" + last + "/players/" + carol.username());
+        assertThat(c.path("biggestUpset").path("gameId").asLong()).isEqualTo(garbled);
+        assertThat(c.path("biggestUpset").path("fen").isNull()).as("moves that don't play out show no board").isTrue();
+
+        JsonNode g = get(alice, "/api/year/" + last);
+        assertThat(g.path("giantKiller").path("fen").isString()).isTrue();
+        assertThat(g.path("plies").asInt()).isEqualTo(7 + 3);
+        assertThat(g.path("onlineGames").asInt()).isZero();
+        assertThat(get(alice, "/api/year/" + last + "/players/" + dave.username()).path("averageGameLength").isNull()).isTrue();
+    }
+
+    @Test
+    void accuracyFromTheSavedAnalyses() {
+        long first = played(alice, bob, "WHITE_WIN", at(last, 3, 3, 18, 0), Map.of("moves", SCHOLARS_MATE));
+        long second = played(bob, alice, "DRAW", at(last, 3, 4, 18, 0), Map.of("moves", SCHOLARS_MATE));
+        analysed(first, 40, 92.4, 61);
+        analysed(second, 40, 70, 88);
+        long otherYear = played(alice, bob, "WHITE_WIN", at(last - 1, 3, 3, 18, 0), Map.of("moves", SCHOLARS_MATE));
+        analysed(otherYear, 40, 99, 99);
+
+        JsonNode a = get(bob, "/api/year/" + last + "/players/" + alice.username());
+        assertThat(a.path("accuracy").path("games").asInt()).isEqualTo(2);
+        assertThat(a.path("accuracy").path("average").asDouble()).isCloseTo(90.2, org.assertj.core.api.Assertions.within(1e-9));
+        assertThat(a.path("accuracy").path("best").path("gameId").asLong()).isEqualTo(first);
+        assertThat(a.path("accuracy").path("best").path("accuracy").asDouble()).isEqualTo(92.4);
+        assertThat(a.path("accuracy").path("best").path("opponent").path("id").asLong()).isEqualTo(bob.id());
+        assertThat(a.path("accuracy").path("best").path("score").asDouble()).isEqualTo(1);
+        assertThat(get(bob, "/api/year/" + last + "/players/" + carol.username()).path("accuracy").isNull()).isTrue();
+
+        JsonNode g = get(bob, "/api/year/" + last);
+        assertThat(g.path("bestAccuracy").path("gameId").asLong()).isEqualTo(first);
+        assertThat(g.path("bestAccuracy").path("player").path("id").asLong()).isEqualTo(alice.id());
+        assertThat(g.path("bestAccuracy").path("opponent").path("id").asLong()).isEqualTo(bob.id());
+    }
+
+    @Test
+    void puzzlesSolvedInTheYear() {
+        played(alice, bob, "WHITE_WIN", at(last, 3, 3, 18, 0));
+        puzzle(alice, true, at(last, 2, 1, 12, 0), 1520);
+        puzzle(alice, false, at(last, 2, 2, 12, 0), 1510);
+        puzzle(alice, true, at(last, 11, 2, 12, 0), 1544);
+        puzzle(alice, true, at(last - 1, 11, 2, 12, 0), 1400);   // the year before
+        puzzle(bob, true, at(last, 5, 5, 12, 0), 1515);
+        rush(alice, "THREE_MINUTES", 14, at(last, 6, 1, 12, 0));
+        rush(alice, "FIVE_MINUTES", 21, at(last, 6, 2, 12, 0));
+        rush(alice, "SURVIVAL", 30, at(last - 1, 6, 2, 12, 0));    // the year before
+
+        JsonNode a = get(bob, "/api/year/" + last + "/players/" + alice.username()).path("puzzles");
+        assertThat(a.path("attempted").asInt()).isEqualTo(3);
+        assertThat(a.path("solved").asInt()).isEqualTo(2);
+        assertThat(a.path("rating").asInt()).as("after the year's last puzzle").isEqualTo(1544);
+        assertThat(a.path("rushBest").path("mode").asString()).isEqualTo("FIVE_MINUTES");
+        assertThat(a.path("rushBest").path("score").asInt()).isEqualTo(21);
+        assertThat(get(bob, "/api/year/" + last + "/players/" + carol.username()).path("puzzles").isNull())
+                .as("no puzzles, no puzzle card").isTrue();
+        assertThat(get(bob, "/api/year/" + last + "/players/" + bob.username()).path("puzzles").path("rushBest").isNull()).isTrue();
+
+        JsonNode g = get(bob, "/api/year/" + last);
+        assertThat(g.path("puzzlesSolved").asInt()).isEqualTo(3);
+        assertThat(g.path("topSolver").path("player").path("id").asLong()).isEqualTo(alice.id());
+        assertThat(g.path("topSolver").path("games").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void solvingTheSamePuzzleAgainCountsOnce() {
+        played(alice, bob, "WHITE_WIN", at(last, 3, 3, 18, 0));
+        puzzle(alice, true, at(last, 2, 1, 12, 0), 1520);
+        puzzle(alice, true, at(last, 2, 2, 12, 0), 1530);
+        puzzle(bob, true, at(last, 5, 5, 12, 0), 1515);
+        for (int i = 0; i < 4; i++) {
+            retry(bob, true, at(last, 5, 6 + i, 12, 0));
+        }
+
+        JsonNode b = get(alice, "/api/year/" + last + "/players/" + bob.username()).path("puzzles");
+        assertThat(b.path("attempted").asInt()).as("one puzzle, however many tries").isEqualTo(1);
+        assertThat(b.path("solved").asInt()).isEqualTo(1);
+        JsonNode g = get(alice, "/api/year/" + last);
+        assertThat(g.path("puzzlesSolved").asInt()).isEqualTo(3);
+        assertThat(g.path("topSolver").path("player").path("id").asLong()).isEqualTo(alice.id());
+        assertThat(g.path("topSolver").path("games").asInt()).isEqualTo(2);
+    }
+
+    @Test
+    void aDisabledPlayerIsNotTheTopSolver() {
+        played(alice, bob, "WHITE_WIN", at(last, 3, 3, 18, 0));
+        puzzle(carol, true, at(last, 2, 1, 12, 0), 1520);
+        puzzle(carol, true, at(last, 2, 2, 12, 0), 1530);
+        puzzle(bob, true, at(last, 5, 5, 12, 0), 1515);
+        jdbc.update("update users set enabled = false where id = ?", carol.id());
+
+        assertThat(get(alice, "/api/year/" + last).path("topSolver").path("player").path("id").asLong()).isEqualTo(bob.id());
+    }
+
+    @Test
+    void theGroupsMostPlayedOpening() {
+        story();
+        JsonNode y = get(dave, "/api/year/" + last);
+        assertThat(y.path("topOpening").path("name").asString()).isEqualTo("Italian Game");
+        assertThat(y.path("topOpening").path("games").asInt()).isEqualTo(2);
+    }
 }

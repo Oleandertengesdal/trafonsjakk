@@ -35,7 +35,7 @@ export function LeaderboardPage() {
 
   return (
     <>
-      <PageHeader title={lb.title} description={online ? lb.onlineDescription : lb.description} />
+      <PageHeader icon={<TrendingUp />} title={lb.title} description={online ? lb.onlineDescription : lb.description} />
       <div className="mb-4 max-w-sm">
         <Segmented
           label={lb.pool}
@@ -60,13 +60,13 @@ export function LeaderboardPage() {
             <caption className="sr-only">{lb.caption}</caption>
             <thead>
               <tr className="text-left text-[0.8125rem] text-muted">
-                <th scope="col" className="w-12 px-5 py-3 font-medium">#</th>
+                <th scope="col" className="w-10 px-3 py-3 font-medium sm:w-12 sm:px-5">#</th>
                 <th scope="col" className="py-3 font-medium">{lb.player}</th>
                 <th scope="col" className="px-3 py-3 text-right font-medium">{lb.rating}</th>
-                <th scope="col" className="hidden px-3 py-3 text-right font-medium sm:table-cell" title={lb.last5Title}>{lb.last5}</th>
-                <th scope="col" className="hidden px-3 py-3 text-right font-medium md:table-cell">{lb.wdl}</th>
+                <th scope="col" className="hidden px-3 py-3 text-right font-medium whitespace-nowrap sm:table-cell" title={lb.last5Title}>{lb.last5}</th>
+                <th scope="col" className="hidden px-3 py-3 text-right font-medium whitespace-nowrap md:table-cell">{lb.wdl}</th>
                 <th scope="col" className="hidden px-3 py-3 text-right font-medium md:table-cell">{lb.score}</th>
-                <th scope="col" className="hidden px-5 py-3 text-right font-medium lg:table-cell">{lb.lastGame}</th>
+                <th scope="col" className="hidden px-5 py-3 text-right font-medium whitespace-nowrap lg:table-cell">{lb.lastGame}</th>
               </tr>
             </thead>
             <tbody>
@@ -75,9 +75,9 @@ export function LeaderboardPage() {
                 const score = r.games ? (r.wins + r.draws / 2) / r.games : 0
                 return (
                   <tr key={r.player.id} className={cn('border-t border-line', firstProvisional && 'border-t-2 border-t-faint/40')}>
-                    <td className={cn('px-5 py-3 font-display font-semibold tabular-nums', r.rank === 1 ? 'text-accent' : 'text-faint')}>{r.rank ?? ''}</td>
+                    <td className={cn('px-3 py-3 font-display font-semibold tabular-nums sm:px-5', r.rank === 1 ? 'text-accent' : 'text-faint')}>{r.rank ?? ''}</td>
                     <td className="w-full max-w-0 py-3">
-                      <Link to={`/players/${r.player.username}`} className="flex items-center gap-3 hover:text-accent">
+                      <Link to={`/players/${r.player.username}`} className="flex min-w-[8rem] items-center gap-3 hover:text-accent">
                         <Avatar name={r.player.realName} seed={r.player.username} size="sm" />
                         <span className="min-w-0">
                           <span className="flex items-center gap-1.5 font-medium">
@@ -97,11 +97,11 @@ export function LeaderboardPage() {
                     <td className={cn('hidden px-3 py-3 text-right tabular-nums sm:table-cell', r.trend > 0 ? 'text-win' : r.trend < 0 ? 'text-loss' : 'text-faint')}>
                       {r.games ? signed(r.trend) : ''}
                     </td>
-                    <td className="hidden px-3 py-3 text-right text-muted tabular-nums md:table-cell">
+                    <td className="hidden px-3 py-3 text-right text-muted tabular-nums whitespace-nowrap md:table-cell">
                       {r.wins} / {r.draws} / {r.losses}
                     </td>
                     <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell">{r.games ? f.pct(score) : ''}</td>
-                    <td className="hidden px-5 py-3 text-right text-muted lg:table-cell">{r.lastPlayedAt ? f.relative(r.lastPlayedAt) : t.common.never}</td>
+                    <td className="hidden px-5 py-3 text-right text-muted whitespace-nowrap lg:table-cell">{r.lastPlayedAt ? f.relative(r.lastPlayedAt) : t.common.never}</td>
                   </tr>
                 )
               })}

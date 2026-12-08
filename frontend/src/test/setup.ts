@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach } from 'vitest'
+import { resetTitle } from '../lib/documentTitle'
 
 // jsdom has no modal dialogs; enough of <dialog> for our Dialog component.
 if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
@@ -38,4 +39,8 @@ beforeEach(() => {
   }
 })
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  // The tab title is put together from parts kept between renders: start each test from scratch
+  resetTitle()
+})

@@ -56,15 +56,15 @@ export function ProfilePage() {
             </p>
           </div>
         </div>
-        <div className="flex items-end gap-6 sm:text-right">
-          <div>
+        <div className="grid grid-cols-[auto_auto] justify-start gap-x-6 gap-y-4 sm:flex sm:items-end sm:text-right">
+          <div className="col-span-2">
             <p className="text-[0.8125rem] text-muted">{p.rank ? pr.rank(p.rank) : pr.provisional}</p>
             <p className="font-display text-[3.25rem] leading-none font-bold tracking-[-0.04em]">
               <Rating value={p.rating} provisional={p.provisional} />
             </p>
             <p className="mt-1 text-[0.8125rem] text-faint">{pr.deviation(p.rd)}</p>
           </div>
-          <div className="border-l border-line pl-6">
+          <div className="sm:border-l sm:border-line sm:pl-6">
             <p className="text-[0.8125rem] text-muted">{pr.peak}</p>
             <p className="font-display text-2xl font-semibold text-accent tabular-nums">{s.peakRating}</p>
             <p className="mt-1 text-[0.8125rem] text-faint">{pr.low(s.lowestRating)}</p>
@@ -311,7 +311,7 @@ function HeadToHeadPanel({ stats: s }: { stats: Stats }) {
           <tr className="text-left text-[0.8125rem] text-muted">
             <th scope="col" className="px-5 py-2 font-medium">{pr.opponent}</th>
             <th scope="col" className="px-3 py-2 text-right font-medium">{pr.games}</th>
-            <th scope="col" className="hidden px-3 py-2 text-right font-medium sm:table-cell">{t.leaderboard.wdl}</th>
+            <th scope="col" className="hidden px-3 py-2 text-right font-medium whitespace-nowrap sm:table-cell">{t.leaderboard.wdl}</th>
             <th scope="col" className="px-5 py-2 text-right font-medium sm:text-left">{pr.score}</th>
           </tr>
         </thead>
@@ -322,18 +322,18 @@ function HeadToHeadPanel({ stats: s }: { stats: Stats }) {
                 <Link
                   to={`/rivalry/${encodeURIComponent(s.player.username)}/${encodeURIComponent(h.opponent.username)}`}
                   title={pr.rivalryHint(h.opponent.realName)}
-                  className="flex items-center gap-2.5 hover:text-accent"
+                  className="flex min-w-[8rem] items-center gap-2.5 hover:text-accent"
                 >
                   <Avatar name={h.opponent.realName} seed={h.opponent.username} size="sm" />
                   <span className="min-w-0 break-words">{h.opponent.realName}</span>
                 </Link>
               </td>
               <td className="px-3 py-2.5 text-right tabular-nums">{h.games}</td>
-              <td className="hidden px-3 py-2.5 text-right text-muted tabular-nums sm:table-cell">
+              <td className="hidden px-3 py-2.5 text-right text-muted tabular-nums whitespace-nowrap sm:table-cell">
                 {h.wins} / {h.draws} / {h.losses}
               </td>
-              <td className="px-5 py-2.5 sm:w-44">
-                <div className="flex items-center gap-2">
+              <td className="px-5 py-2.5">
+                <div className="flex items-center gap-2 sm:w-40">
                   <div className="relative hidden h-1.5 flex-1 overflow-hidden rounded-full bg-raised sm:block">
                     <span
                       className={cn('absolute inset-y-0 left-0 rounded-full', h.scorePct > 0.5 ? 'bg-win' : h.scorePct < 0.5 ? 'bg-loss' : 'bg-draw')}

@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock, Swords } from 'lucide-react'
 import { LOBBY_KEY } from '../api/lobbyCache'
+import { YourMoveRow } from '../components/play/YourMoves'
+import { useNow } from '../lib/useNow'
 import { onlineApi, usersApi } from '../api/endpoints'
 import type { Challenge, ChallengeColour, ClockKind, Lobby, OnlineGame } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
@@ -39,7 +41,7 @@ export function PlayPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={p.title} description={p.description} />
+      <PageHeader icon={<Swords />} title={p.title} description={p.description} />
       {q.isPending ? (
         <Panel>
           <SkeletonRows rows={5} />
@@ -58,28 +60,42 @@ export function PlayPage() {
 function LobbyView({ lobby }: { lobby: Lobby }) {
   const p = useI18n().t.play
   const others = lobby.playing.filter((g) => g.myColour === null)
+  // Your move and challenges to you come first, in one place; the rest of your games wait for the opponent
+  const notMyTurn = lobby.myGames.filter((g) => !lobby.myTurn.some((m) => m.id === g.id))
+  const now = useNow(lobby.myTurn.length > 0, 60_000)
   return (
     <>
-      {lobby.challengesToMe.length > 0 && (
-        <Panel title={p.challengesToMe}>
+      {(lobby.myTurn.length > 0 || lobby.challengesToMe.length > 0) && (
+        <section aria-label={p.waitingForYouTitle} className="overflow-hidden rounded-panel border-2 border-brand bg-surface shadow-sm">
+          <h2 className="flex flex-wrap items-center gap-x-2.5 bg-brand px-5 py-3 font-display text-lg font-semibold text-on-accent">
+            <span aria-hidden className="relative flex size-2.5">
+              <span className="absolute inline-flex size-full rounded-full bg-on-accent/70 motion-safe:animate-ping" />
+              <span className="relative inline-flex size-2.5 rounded-full bg-on-accent" />
+            </span>
+            {p.waitingForYouTitle}
+            <span className="basis-full pl-5 text-[0.9375rem] font-normal text-on-accent/85 sm:ml-auto sm:basis-auto sm:pl-0">{p.waitingSummary(lobby.myTurn.length, lobby.challengesToMe.length)}</span>
+          </h2>
           <ul className="divide-y divide-line">
+            {lobby.myTurn.map((g) => (
+              <YourMoveRow key={`g${g.id}`} game={g} now={now} />
+            ))}
             {lobby.challengesToMe.map((c) => (
               <ChallengeRow key={c.id} challenge={c} kind="toMe" />
             ))}
           </ul>
-        </Panel>
+        </section>
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_24rem]">
         <Panel title={p.myGames}>
-          {lobby.myGames.length === 0 ? (
+          {notMyTurn.length === 0 ? (
             <p className="flex items-start gap-3 px-5 pt-1 pb-5 text-[0.9375rem] text-muted">
               <Swords aria-hidden className="mt-0.5 size-5 shrink-0 text-faint" />
               {p.noGames}
             </p>
           ) : (
             <ul className="divide-y divide-line">
-              {[...lobby.myTurn, ...lobby.myGames.filter((g) => !lobby.myTurn.some((m) => m.id === g.id))].map((g) => (
+              {notMyTurn.map((g) => (
                 <GameRowItem key={g.id} game={g} />
               ))}
             </ul>
@@ -209,9 +225,10 @@ function ChallengeRow({ challenge: c, kind }: { challenge: Challenge; kind: 'toM
         : p.youPlay(p.colours[c.colour === 'WHITE' ? 'BLACK' : 'WHITE'])
 
   return (
-    <li className="flex flex-wrap items-center gap-3 px-5 py-3">
+    // Phones: the buttons go under the text, lined up with it, so neither gets squeezed
+    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 px-5 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
       {who ? <Avatar name={who.realName} seed={who.username} size="sm" /> : <Swords aria-hidden className="size-5 text-muted" />}
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0">
         <span className="block font-medium break-words">
           {kind === 'toMe' ? p.challengedYou(c.createdBy.realName) : kind === 'open' ? p.openBy(c.createdBy.realName) : who ? p.waitingFor(who.realName) : p.openToAnyone}
           {who && (
@@ -224,7 +241,7 @@ function ChallengeRow({ challenge: c, kind }: { challenge: Challenge; kind: 'toM
           {summary(p, c.timeControl, c.rated)} · {colourText}
         </span>
       </span>
-      <span className="flex gap-2">
+      <span className="col-start-2 flex flex-wrap gap-2 sm:col-start-auto">
         {kind === 'mine' ? (
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => onlineApi.cancel(c.id))}>
             {p.withdraw}

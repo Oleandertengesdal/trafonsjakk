@@ -33,7 +33,7 @@ class YearReviewCalculatorTest {
         rating.put(white, wa);
         rating.put(black, ba);
         GameRow g = new GameRow(nextId++, d.atTime(18, 0).toInstant(ZoneOffset.UTC), d, white, black, whiteScore, opening,
-                wb, wa, bb, ba, exp, kudos, comments, moves, false);
+                wb, wa, bb, ba, exp, kudos, comments, moves ? 40 : 0, false);
         games.add(g);
         return g;
     }
@@ -95,6 +95,7 @@ class YearReviewCalculatorTest {
         assertThat(p.biggestUpset().gameId()).isEqualTo(big.id());
         assertThat(p.biggestUpset().expected()).isCloseTo(0.2, within(1e-9));
         assertThat(p.biggestUpset().loserId()).isEqualTo(3);
+        assertThat(p.biggestUpset().winnerWhite()).as("1 won with black").isFalse();
         assertThat(YearReviewCalculator.player(4, games, List.of()).biggestUpset()).as("a win as favourite still counts")
                 .isNotNull();
     }
@@ -208,7 +209,7 @@ class YearReviewCalculatorTest {
     private void playOnline(String date, long white, long black, double whiteScore) {
         LocalDate d = LocalDate.parse(date);
         games.add(new GameRow(nextId++, d.atTime(20, 0).toInstant(ZoneOffset.UTC), d, white, black, whiteScore, null,
-                1800, 1800 + 30 * whiteScore, 1800, 1800 - 30 * whiteScore, 0.5, 0, 0, true, true));
+                1800, 1800 + 30 * whiteScore, 1800, 1800 - 30 * whiteScore, 0.5, 0, 0, 40, true));
     }
 
     @Test
@@ -243,5 +244,94 @@ class YearReviewCalculatorTest {
         assertThat(y.topRivalry()).isNull();
         assertThat(y.busiestMonth()).isNull();
         assertThat(y.mostGames()).isEmpty();
+    }
+
+    /** A game with {@code plies} half-moves recorded. */
+    private GameRow playMoves(String date, long white, long black, double whiteScore, double exp, int plies, String opening) {
+        GameRow g = play(date, white, black, whiteScore, exp, opening, 0, 0, plies > 0);
+        GameRow withPlies = new GameRow(g.id(), g.playedAt(), g.date(), g.whiteId(), g.blackId(), g.whiteScore(), g.opening(),
+                g.whiteBefore(), g.whiteAfter(), g.blackBefore(), g.blackAfter(), g.whiteExpected(), g.kudos(), g.comments(),
+                plies, g.online());
+        games.set(games.size() - 1, withPlies);
+        return withPlies;
+    }
+
+    @Test
+    void howYouPlayedUnderdogWinsQuickWinsBounceBacksAndMoves() {
+        playMoves("2026-01-01", 1, 2, 1, 0.5, 30, null);   // a quick win: 15 moves
+        play("2026-01-02", 1, 3, 0, 0.5);                  // a loss…
+        playMoves("2026-01-03", 2, 1, 0, 0.7, 80, null);   // …and straight back with a win as the underdog (0.3)
+        play("2026-01-04", 2, 1, 1, 0.5);                  // a loss…
+        play("2026-01-05", 1, 3, 0.5, 0.5);                // …followed by a draw: no bounce
+        playMoves("2026-01-06", 1, 2, 1, 0.42, 120, null); // underdog again, but a long game
+        playOnline("2026-01-07", 1, 4, 1);                 // 40 plies, as white
+        PlayerYear p = YearReviewCalculator.player(1, games, List.of());
+        assertThat(p.wins()).isEqualTo(4);
+        assertThat(p.underdogWins()).as("won with under 45 %").isEqualTo(2);
+        assertThat(p.quickWins()).as("won in 25 moves or fewer: the first game and the online one").isEqualTo(2);
+        assertThat(p.bounceBacks()).isEqualTo(1);
+        assertThat(p.onlineGames()).isEqualTo(1);
+        assertThat(p.movesPlayed()).as("own moves: 15 + 40 + 60 + 20").isEqualTo(135);
+        assertThat(p.averageGameLength()).as("full moves per game with moves: (15 + 40 + 60 + 20) / 4")
+                .isCloseTo(33.75, within(1e-9));
+
+        games.clear();
+        play("2026-01-01", 1, 2, 1, 0.5);
+        PlayerYear none = YearReviewCalculator.player(1, games, List.of());
+        assertThat(none.averageGameLength()).as("no moves recorded").isNull();
+        assertThat(none.movesPlayed()).isZero();
+        assertThat(none.onlineGames()).isZero();
+    }
+
+    @Test
+    void theGroupCountsOnlineGamesMovesAndTheMostPlayedOpening() {
+        playMoves("2026-01-01", 1, 2, 1, 0.5, 30, "Italian Game");
+        playMoves("2026-01-02", 2, 3, 0, 0.5, 50, "italian game");
+        playMoves("2026-01-03", 3, 1, 0.5, 0.5, 0, "Sicilian");
+        playOnline("2026-01-04", 1, 2, 1);
+        GroupYear y = YearReviewCalculator.group(games, List.of());
+        assertThat(y.onlineGames()).isEqualTo(1);
+        assertThat(y.plies()).isEqualTo(30 + 50 + 40);
+        assertThat(y.topOpening().name()).isEqualTo("Italian Game");
+        assertThat(y.topOpening().games()).isEqualTo(2);
+        assertThat(y.topOpening().scorePct()).as("white's score: 1 and 0").isCloseTo(0.5, within(1e-9));
+        assertThat(y.giantKiller()).isNull();
+
+        games.clear();
+        play("2026-01-01", 1, 2, 1, 0.5);
+        assertThat(YearReviewCalculator.group(games, List.of()).topOpening()).isNull();
+    }
+
+    private static YearReviewCalculator.AccuracyRow analysed(long id, long white, long black, double whiteScore, int plies,
+                                                             double whiteAcc, double blackAcc) {
+        return new YearReviewCalculator.AccuracyRow(id, Instant.parse("2026-03-01T18:00:00Z"), white, black, whiteScore, plies,
+                whiteAcc, blackAcc);
+    }
+
+    @Test
+    void theMostAccurateGameNeedsTenMovesOfYourOwn() {
+        List<YearReviewCalculator.AccuracyRow> rows = List.of(
+                analysed(1, 1, 2, 1, 40, 88.5, 70),    // 20 moves each
+                analysed(2, 2, 1, 1, 60, 95, 91.25),   // 1 is black: 91.25
+                analysed(3, 1, 3, 1, 9, 99, 40),       // only 5 moves: too short to count as best
+                analysed(4, 2, 3, 0.5, 60, 80, 80));   // not 1's game
+        YearReviewCalculator.Accuracy a = YearReviewCalculator.accuracy(1, rows);
+        assertThat(a.games()).isEqualTo(3);
+        assertThat(a.average()).isCloseTo((88.5 + 91.25 + 99) / 3, within(1e-9));
+        assertThat(a.best().gameId()).isEqualTo(2);
+        assertThat(a.best().accuracy()).isEqualTo(91.25);
+        assertThat(a.best().opponentId()).isEqualTo(2);
+        assertThat(a.best().score()).as("1 lost that one").isEqualTo(0);
+
+        assertThat(YearReviewCalculator.accuracy(5, rows)).as("nothing analysed").isNull();
+        YearReviewCalculator.Accuracy shortOnly = YearReviewCalculator.accuracy(1, List.of(rows.get(2)));
+        assertThat(shortOnly.games()).isEqualTo(1);
+        assertThat(shortOnly.best()).isNull();
+
+        YearReviewCalculator.AccuracyGame groupBest = YearReviewCalculator.bestAccuracy(rows);
+        assertThat(groupBest.gameId()).isEqualTo(2);
+        assertThat(groupBest.userId()).isEqualTo(2);
+        assertThat(groupBest.accuracy()).isEqualTo(95);
+        assertThat(YearReviewCalculator.bestAccuracy(List.of())).isNull();
     }
 }

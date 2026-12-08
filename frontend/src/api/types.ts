@@ -145,6 +145,18 @@ export interface YearUpset {
   expected: number
   winnerRating: number
   loserRating: number
+  winnerWhite: boolean
+  /** The final position when the moves were recorded (and play out), and the move that led to it ("h5f7"). */
+  fen: string | null
+  lastMove: string | null
+}
+
+/** Puzzles tried in the year: `rating` after the last rated one, `rushBest` the year's best Puzzle Rush run. */
+export interface YearPuzzles {
+  attempted: number
+  solved: number
+  rating: number | null
+  rushBest: { mode: RushMode; score: number } | null
 }
 
 export interface YearStreak {
@@ -188,6 +200,25 @@ export interface PlayerYear {
   rankByGames: number | null
   players: number
   awards: { month: string; kind: AwardKind }[]
+  onlineGames: number
+  /** Wins with an expected score of 45 % or less. */
+  underdogWins: number
+  /** Wins in 25 moves or fewer (games with the moves recorded). */
+  quickWins: number
+  /** Losses followed straight away by a win. */
+  bounceBacks: number
+  /** Own moves in the games with moves recorded. */
+  movesPlayed: number
+  /** Moves per game, over the games with moves recorded. */
+  averageGameLength: number | null
+  /** From the saved engine analyses. `score` is the player's (1, 0.5, 0). */
+  accuracy: {
+    games: number
+    average: number
+    best: { gameId: number; playedAt: string; opponent: PlayerRef; accuracy: number; score: number } | null
+  } | null
+  /** Can be there even with no games. */
+  puzzles: YearPuzzles | null
 }
 
 export interface GroupYear {
@@ -211,6 +242,14 @@ export interface GroupYear {
   longestWinStreak: YearStreak | null
   /** `a` has at least as many wins as `b`. */
   topRivalry: { a: PlayerRef; b: PlayerRef; games: number; aWins: number; draws: number; bWins: number } | null
+  onlineGames: number
+  /** Half-moves recorded in the year's games. */
+  plies: number
+  /** `scorePct` is white's score with it. */
+  topOpening: { name: string; games: number; scorePct: number } | null
+  bestAccuracy: { gameId: number; playedAt: string; player: PlayerRef; opponent: PlayerRef; accuracy: number } | null
+  puzzlesSolved: number
+  topSolver: { player: PlayerRef; games: number } | null
 }
 
 export type AwardKind = 'PLAYER_OF_MONTH' | 'MOST_ACTIVE' | 'MOST_ACCURATE'

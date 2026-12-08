@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Crown, Play, UserMinus, UserPlus, XCircle } from 'lucide-react'
+import { Crown, Play, Trophy, UserMinus, UserPlus, XCircle } from 'lucide-react'
 import { tournamentsApi } from '../api/endpoints'
 import { invalidateResults } from '../api/queryClient'
 import type { Match, TournamentDetail } from '../api/types'
@@ -57,6 +57,7 @@ export function TournamentDetailPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
+        icon={<Trophy />}
         title={s.name}
         description={
           <>
@@ -223,7 +224,7 @@ function SwissView({ detail: d }: { detail: TournamentDetail }) {
                 <th scope="col" className="w-9 px-3 py-2 font-medium sm:w-12 sm:px-5">#</th>
                 <th scope="col" className="py-2 font-medium">{td.player}</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">{td.points}</th>
-                <th scope="col" className="hidden px-3 py-2 text-right font-medium sm:table-cell">{t.leaderboard.wdl}</th>
+                <th scope="col" className="hidden px-3 py-2 text-right font-medium whitespace-nowrap sm:table-cell">{t.leaderboard.wdl}</th>
                 <th scope="col" aria-label={td.buchholz} className="px-3 py-2 text-right font-medium sm:px-5" title={td.buchholzHint}>
                   {/* Phones: the full word takes the room the names need */}
                   <span className="sm:hidden">{td.buchholzShort}</span>
@@ -236,13 +237,13 @@ function SwissView({ detail: d }: { detail: TournamentDetail }) {
                 <tr key={s.player.id} className="border-t border-line">
                   <td className={cn('px-3 py-2.5 font-display font-semibold tabular-nums sm:px-5', s.rank === 1 ? 'text-gold' : 'text-faint')}>{s.rank}</td>
                   <td className="w-full max-w-0 py-2.5">
-                    <Link to={`/players/${s.player.username}`} className="flex items-center gap-2.5 hover:text-accent">
+                    <Link to={`/players/${s.player.username}`} className="flex min-w-[8rem] items-center gap-2.5 hover:text-accent">
                       <Avatar name={s.player.realName} seed={s.player.username} size="sm" />
                       <span className="min-w-0 break-words">{s.player.realName}</span>
                     </Link>
                   </td>
                   <td className="px-3 py-2.5 text-right font-medium tabular-nums">{f.decimal1(s.points).replace(/[.,]0$/, '')}</td>
-                  <td className="hidden px-3 py-2.5 text-right text-muted tabular-nums sm:table-cell">
+                  <td className="hidden px-3 py-2.5 text-right text-muted tabular-nums whitespace-nowrap sm:table-cell">
                     {s.wins} / {s.draws} / {s.losses}
                     {s.byes > 0 && <span className="ml-1.5 text-faint">{td.byes(s.byes)}</span>}
                   </td>

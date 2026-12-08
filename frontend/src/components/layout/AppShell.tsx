@@ -14,8 +14,12 @@ import { LanguageSwitch } from '../ui/LanguageSwitch'
 import { useOnline } from '../../hooks/useOnline'
 import { CrashPage } from '../errors/CrashPage'
 import { ErrorBoundary } from '../errors/ErrorBoundary'
+import { WaitingBar } from '../play/WaitingBar'
+import { waitingFor } from '../play/waiting'
+import { setWaitingCount } from '../../lib/documentTitle'
+import { useNow } from '../../lib/useNow'
 
-type NavItem = { to: string; label: string; icon: typeof House; end?: boolean; badge?: number }
+type NavItem = { to: string; label: string; icon: typeof House; end?: boolean; badge?: number; urgent?: boolean }
 
 export function AppShell() {
   const { me, logout } = useAuth()
@@ -26,6 +30,14 @@ export function AppShell() {
   const lobby = useQuery({ queryKey: LOBBY_KEY, queryFn: onlineApi.lobby, refetchInterval: 30_000 })
   const playCount = (lobby.data?.challengesToMe.length ?? 0) + (lobby.data?.myTurn.length ?? 0)
   const { pathname } = useLocation()
+  const now = useNow(true, 60_000)
+  const waiting = waitingFor(lobby.data, pathname, now)
+  // A clock is running on one of your games: make the Play badge hard to miss
+  const clockRunning = lobby.data?.myTurn.some((g) => g.timeControl.kind === 'LIVE') ?? false
+  useEffect(() => {
+    setWaitingCount(playCount)
+    return () => setWaitingCount(0)
+  }, [playCount])
   const online = useOnline()
   useEffect(() => {
     window.scrollTo({ top: 0 })
@@ -34,7 +46,7 @@ export function AppShell() {
 
   const primaryNav: NavItem[] = [
     { to: '/', label: t.nav.home, icon: House, end: true, badge: pendingCount },
-    { to: '/play', label: t.nav.play, icon: Swords, badge: playCount },
+    { to: '/play', label: t.nav.play, icon: Swords, badge: playCount, urgent: clockRunning },
     { to: '/games', label: t.nav.games, icon: ListOrdered },
     { to: '/leaderboard', label: t.nav.ratings, icon: TrendingUp },
     { to: '/tournaments', label: t.nav.tournaments, icon: Trophy },
@@ -132,13 +144,19 @@ export function AppShell() {
         </AccountMenu>
       </header>
 
-      <main id="main" className="min-w-0 px-4 pt-5 pb-28 sm:px-6 md:px-10 md:pt-9 md:pb-16">
+      <main id="main" className="relative isolate min-w-0 px-4 pt-5 pb-28 sm:px-6 md:px-10 md:pt-9 md:pb-16">
+        <div aria-hidden className="page-backdrop" />
         <div className="mx-auto max-w-[68rem]">
           {!online && (
             <p role="status" className="mb-5 flex items-center gap-2.5 rounded-control border border-line bg-surface px-4 py-3 text-[0.9375rem] text-muted">
               <WifiOff aria-hidden className="size-4.5 shrink-0 text-accent" />
               {t.errors.offlineBanner}
             </p>
+          )}
+          {waiting && (
+            <div className="mb-5">
+              <WaitingBar waiting={waiting} />
+            </div>
           )}
           {/* A crash takes down this page only; the navigation stays, and moving on resets it */}
           <ErrorBoundary resetKey={pathname} fallback={(crash) => <CrashPage {...crash} />}>
@@ -167,7 +185,7 @@ export function AppShell() {
   )
 }
 
-function SideLink({ to, label, icon: Icon, end, badge = 0, badgeLabel }: NavItem & { badgeLabel: (n: number) => string }) {
+function SideLink({ to, label, icon: Icon, end, badge = 0, urgent = false, badgeLabel }: NavItem & { badgeLabel: (n: number) => string }) {
   return (
     <NavLink
       to={to}
@@ -182,7 +200,10 @@ function SideLink({ to, label, icon: Icon, end, badge = 0, badgeLabel }: NavItem
       <Icon aria-hidden className="size-4.5" />
       <span className="flex-1">{label}</span>
       {badge > 0 && (
-        <span className="rounded-full bg-[#8a6416] px-1.5 text-xs font-semibold text-[#fff9f2]" aria-label={badgeLabel(badge)}>
+        <span
+          className={cn('min-w-5 rounded-full bg-brand px-1.5 text-center text-xs leading-5 font-semibold text-on-accent', urgent && 'motion-safe:animate-pulse')}
+          aria-label={badgeLabel(badge)}
+        >
           {badge}
         </span>
       )}
@@ -190,7 +211,7 @@ function SideLink({ to, label, icon: Icon, end, badge = 0, badgeLabel }: NavItem
   )
 }
 
-function TabLink({ to, label, icon: Icon, end, badge = 0, badgeLabel }: NavItem & { badgeLabel: (n: number) => string }) {
+function TabLink({ to, label, icon: Icon, end, badge = 0, urgent = false, badgeLabel }: NavItem & { badgeLabel: (n: number) => string }) {
   return (
     <NavLink
       to={to}
@@ -199,7 +220,17 @@ function TabLink({ to, label, icon: Icon, end, badge = 0, badgeLabel }: NavItem 
     >
       <Icon aria-hidden className="size-5.5" />
       <span className="max-w-full text-center leading-tight">{label}</span>
-      {badge > 0 && <span role="img" className="absolute top-0.5 right-[calc(50%-1rem)] size-2 rounded-full bg-[#b8862a]" aria-label={badgeLabel(badge)} />}
+      {badge > 0 && (
+        <span
+          aria-label={badgeLabel(badge)}
+          className={cn(
+            'absolute -top-0.5 left-[calc(50%+0.25rem)] min-w-4.5 rounded-full border-2 border-surface bg-brand px-1 text-center text-[0.6875rem] leading-[1.05rem] font-bold text-on-accent',
+            urgent && 'motion-safe:animate-pulse',
+          )}
+        >
+          {badge}
+        </span>
+      )}
     </NavLink>
   )
 }

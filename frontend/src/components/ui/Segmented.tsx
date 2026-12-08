@@ -17,15 +17,23 @@ export function Segmented<T extends string>({
   options: { value: T; label: ReactNode; hint?: string }[]
 }) {
   const name = useId()
+  // Three or more choices with a line of explanation each don't fit side by side on a phone: stack them
+  const stack = options.length > 2 && options.some((o) => o.hint)
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className={cn('mb-1.5 text-sm font-medium', hideLabel && 'sr-only')}>{label}</legend>
-      <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-control border border-line bg-surface p-1">
+      <div
+        className={cn(
+          'grid gap-1 rounded-control border border-line bg-surface p-1',
+          stack ? 'grid-cols-1 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none' : 'auto-cols-fr grid-flow-col',
+        )}
+      >
         {options.map((o) => (
           <label
             key={o.value}
             className={cn(
-              'flex cursor-pointer flex-col items-center justify-center rounded-[7px] px-2 py-2 text-center transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent',
+              'flex min-w-0 cursor-pointer flex-col justify-center rounded-[7px] px-2 py-2 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent',
+              stack ? 'items-start px-3 text-left sm:items-center sm:px-2 sm:text-center' : 'items-center text-center',
               value === o.value ? 'bg-brand text-on-accent' : 'text-muted hover:text-ink',
             )}
           >

@@ -25,7 +25,7 @@ export function TournamentsPage() {
 
   return (
     <>
-      <PageHeader title={t.tournaments.title} description={t.tournaments.description} action={newButton} />
+      <PageHeader icon={<Trophy />} title={t.tournaments.title} description={t.tournaments.description} action={newButton} />
       {q.isPending ? (
         <Panel>
           <SkeletonRows rows={4} />
@@ -54,7 +54,10 @@ function Section({ title, items }: { title: string; items: TournamentSummary[] }
   const { t, f } = useI18n()
   return (
     <section>
-      <h2 className="mb-3 font-display text-lg font-semibold">{title}</h2>
+      <h2 className="mb-3 flex items-center gap-2 font-display text-lg font-semibold">
+        {title}
+        <span className="rounded-full bg-raised px-2 text-[0.8125rem] leading-6 font-medium text-muted tabular-nums">{items.length}</span>
+      </h2>
       <Panel>
         <ul className="divide-y divide-line">
           {items.map((x) => (

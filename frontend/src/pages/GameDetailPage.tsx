@@ -47,7 +47,7 @@ export function GameDetailPage() {
         <span className={cn('font-medium', statusTone)}>{t.gameStatus[g.status]}</span>
       </div>
 
-      <section className="rounded-t-[2.5rem] rounded-b-panel border border-line bg-surface px-5 py-8 sm:px-8">
+      <section className="rounded-t-[2.5rem] rounded-b-panel border border-line bg-surface px-3 py-8 shadow-panel sm:px-8">
         {g.mode === 'ONLINE' && (
           <p className="mb-6 flex items-center justify-center gap-2 text-[0.9375rem] text-muted">
             <Swords aria-hidden className="size-4" /> {t.play.playedOnline(g.timeControl ?? '')}
@@ -58,9 +58,9 @@ export function GameDetailPage() {
             <Trophy aria-hidden className="size-4" /> {d.tournamentRound(g.tournament.name, g.tournament.round)}
           </Link>
         )}
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
           <PlayerSide player={g.white} colour={t.common.white} delta={g.ratingChange?.white} won={g.result === 'WHITE_WIN'} />
-          <ResultMark result={g.result} className={cn('text-5xl sm:text-6xl', g.status === 'VOIDED' && 'text-faint line-through')} />
+          <ResultMark result={g.result} className={cn('text-4xl sm:text-6xl', g.status === 'VOIDED' && 'text-faint line-through')} />
           <PlayerSide player={g.black} colour={t.common.black} delta={g.ratingChange?.black} won={g.result === 'BLACK_WIN'} />
         </div>
         {ctx.data?.upset && g.status === 'CONFIRMED' && (
@@ -153,7 +153,7 @@ function PlayerSide({ player, colour, delta, won }: { player: PlayerRef; colour:
   return (
     <Link to={`/players/${player.username}`} className="flex min-w-0 flex-col items-center gap-2 text-center hover:text-accent">
       <Avatar name={player.realName} seed={player.username} size="lg" />
-      <span className={cn('font-display text-lg leading-tight break-words sm:text-xl', won ? 'font-bold' : 'font-medium')}>{player.realName}</span>
+      <span className={cn('font-display text-base leading-tight break-words text-balance sm:text-xl', won ? 'font-bold' : 'font-medium')}>{player.realName}</span>
       <span className="text-[0.8125rem] text-muted">{colour}</span>
       {delta && (
         <span className="text-sm text-muted tabular-nums">

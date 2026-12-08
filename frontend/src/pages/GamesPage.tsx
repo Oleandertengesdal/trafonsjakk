@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Swords } from 'lucide-react'
+import { ListOrdered, Swords } from 'lucide-react'
 import { gamesApi, usersApi } from '../api/endpoints'
 import type { GameStatus } from '../api/types'
 import { GameRow } from '../components/chess/GameRow'
@@ -44,8 +44,8 @@ export function GamesPage() {
 
   return (
     <>
-      <PageHeader title={t.games.title} description={t.games.description} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-[16rem_16rem]">
+      <PageHeader icon={<ListOrdered />} title={t.games.title} description={t.games.description} />
+      <div className="mb-4 grid gap-3 sm:grid-cols-[16rem_minmax(0,20rem)]">
         <Select aria-label={t.games.filterPlayer} value={player} onChange={(e) => update('player', e.target.value)}>
           <option value="">{t.games.allPlayers}</option>
           {users.data?.map((u) => (

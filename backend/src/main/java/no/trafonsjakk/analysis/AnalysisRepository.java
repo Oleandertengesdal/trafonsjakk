@@ -80,7 +80,7 @@ public class AnalysisRepository {
 
     /** Analysed, confirmed games played in [from, to). */
     public List<GameRow> playedBetween(Instant from, Instant to) {
-        return jdbc.query(CONFIRMED_GAMES + " and g.played_at >= ? and g.played_at < ?", GAME_ROW,
+        return jdbc.query(CONFIRMED_GAMES + " and g.played_at >= ? and g.played_at < ? order by g.played_at, g.id", GAME_ROW,
                 Timestamp.from(from), Timestamp.from(to));
     }
 

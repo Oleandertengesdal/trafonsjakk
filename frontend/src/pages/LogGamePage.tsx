@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowLeftRight, ListOrdered, Radio, Trophy } from 'lucide-react'
+import { ArrowLeftRight, ListOrdered, NotebookPen, Radio, Trophy } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { gamesApi, tournamentsApi, usersApi } from '../api/endpoints'
 import { invalidateResults } from '../api/queryClient'
@@ -134,7 +134,7 @@ export function LogGamePage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader title={l.title} description={l.description} />
+      <PageHeader icon={<NotebookPen />} title={l.title} description={l.description} />
 
       {matchId === null && (
         <p className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.9375rem] text-muted">

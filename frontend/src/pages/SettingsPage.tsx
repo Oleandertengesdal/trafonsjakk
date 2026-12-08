@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Download, Moon, Sun, Trash2 } from 'lucide-react'
+import { Download, Moon, Settings, Sun, Trash2 } from 'lucide-react'
 import { usersApi } from '../api/endpoints'
 import { invalidateResults } from '../api/queryClient'
 import { useAuth } from '../auth/AuthProvider'
@@ -72,7 +72,7 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
-      <PageHeader title={st.title} />
+      <PageHeader icon={<Settings />} title={st.title} description={st.description} />
 
       <Panel title={st.nameTitle}>
         <form

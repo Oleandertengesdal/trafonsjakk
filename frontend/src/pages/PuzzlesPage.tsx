@@ -1,5 +1,6 @@
 // Puzzles: the rated trainer, the daily puzzle, Puzzle Rush and the group's puzzle leaderboard.
 import { Route, Routes } from 'react-router'
+import { Puzzle } from 'lucide-react'
 import { PageHeader } from '../components/layout/PageHeader'
 import { DailyPuzzle } from '../components/puzzle/DailyPuzzle'
 import { PuzzleLeaderboard } from '../components/puzzle/PuzzleLeaderboard'
@@ -14,7 +15,7 @@ export function PuzzlesPage() {
   return (
     <>
       <div className="-mb-2 sm:-mb-3">
-        <PageHeader title={t.title} action={<PuzzleTabs />} />
+        <PageHeader icon={<Puzzle />} title={t.title} description={t.description} action={<PuzzleTabs />} />
       </div>
       <Routes>
         <Route index element={<PuzzleTrainer />} />

@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Trophy } from 'lucide-react'
+import { Award, Trophy } from 'lucide-react'
 import { awardsApi } from '../../api/endpoints'
 import type { AwardRace, AwardStanding } from '../../api/types'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -24,8 +24,9 @@ export function MonthlyAwardCard() {
   return (
     <Panel
       title={a.title}
+      icon={<Award />}
       action={
-        <Link to="/leaderboard#awards" className="text-sm text-muted hover:text-accent">
+        <Link to="/leaderboard#awards" className="text-sm font-medium text-muted hover:text-accent">
           {a.seeStandings}
         </Link>
       }

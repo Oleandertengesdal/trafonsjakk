@@ -23,11 +23,33 @@ public final class YearReviewCalculator {
      * One confirmed game. {@code date} is the local (Norwegian) date. {@code whiteExpected} is white's expected score
      * before the game (black's is 1 minus it). Ratings are before/after the game, in the game's own pool:
      * {@code online} games have the online rating, so the rating line (start, end, peak, by month, climbers)
-     * leaves them out, unless a player played only online that year.
+     * leaves them out, unless a player played only online that year. {@code plies}: half-moves recorded (0: none).
      */
     public record GameRow(long id, Instant playedAt, LocalDate date, long whiteId, long blackId, double whiteScore,
                           String opening, double whiteBefore, double whiteAfter, double blackBefore, double blackAfter,
-                          double whiteExpected, int kudos, int comments, boolean hasMoves, boolean online) {
+                          double whiteExpected, int kudos, int comments, int plies, boolean online) {
+
+        public boolean hasMoves() {
+            return plies > 0;
+        }
+
+        /** Moves played by one side. */
+        int movesBy(long id) {
+            return id == whiteId ? (plies + 1) / 2 : plies / 2;
+        }
+    }
+
+    /** An analysed game: each side's accuracy (0–100) from the saved engine analysis. */
+    public record AccuracyRow(long gameId, Instant playedAt, long whiteId, long blackId, double whiteScore, int plies,
+                              double whiteAccuracy, double blackAccuracy) {
+    }
+
+    /** One player's most accurate game: {@code score} is theirs (1, ½ or 0). */
+    public record AccuracyGame(long gameId, Instant playedAt, long userId, long opponentId, double accuracy, double score) {
+    }
+
+    /** {@code best} is null when no analysed game had {@value #ACCURACY_MIN_MOVES} moves of the player's own. */
+    public record Accuracy(int games, double average, AccuracyGame best) {
     }
 
     public enum AwardKind { PLAYER_OF_MONTH, MOST_ACTIVE, MOST_ACCURATE }
@@ -42,7 +64,7 @@ public final class YearReviewCalculator {
 
     /** A win against the odds: {@code expected} is the winner's expected score before the game. */
     public record Upset(long gameId, Instant playedAt, long winnerId, long loserId, double expected,
-                        double winnerBefore, double loserBefore) {
+                        double winnerBefore, double loserBefore, boolean winnerWhite) {
     }
 
     public record Rival(long opponentId, int games, int wins, int draws, int losses) {
@@ -68,7 +90,9 @@ public final class YearReviewCalculator {
                              double ratingStart, double ratingEnd, double ratingPeak, List<MonthRating> ratingByMonth,
                              MonthStats bestMonth, Upset biggestUpset, Rival rival, Streak longestWinStreak,
                              OpeningStats favoriteOpening, Weekday busiestWeekday, int monthsActive, KudosGame mostKudos,
-                             int gamesWithMoves, int rankByGames, int players, List<AwardRow> awards) {
+                             int gamesWithMoves, int rankByGames, int players, List<AwardRow> awards,
+                             int onlineGames, int underdogWins, int quickWins, int bounceBacks, int movesPlayed,
+                             Double averageGameLength) {
     }
 
     // ---- group ----
@@ -93,12 +117,18 @@ public final class YearReviewCalculator {
                             int kudos, int comments, MonthCount busiestMonth, Weekday busiestWeekday,
                             KudosGame gameOfTheYear, Upset giantKiller, List<AwardLeader> awardLeaders,
                             List<PlayerCount> mostGames, List<Climber> climbers, Streak longestWinStreak,
-                            Rivalry topRivalry) {
+                            Rivalry topRivalry, int onlineGames, int plies, OpeningStats topOpening) {
     }
 
     /** Climbers need this many games in the year, so one lucky game doesn't top the list. */
     static final int CLIMBER_MIN_GAMES = 3;
     static final int TOP = 3;
+    /** A win with at most this expected score was won as the underdog. */
+    static final double UNDERDOG = 0.45;
+    /** A win in at most this many moves (of each side) is a quick one. */
+    static final int QUICK_WIN_MOVES = 25;
+    /** The most accurate game needs this many moves of the player's own, so a short draw doesn't win. */
+    static final int ACCURACY_MIN_MOVES = 10;
 
     private YearReviewCalculator() {
     }
@@ -130,6 +160,12 @@ public final class YearReviewCalculator {
         Upset upset = null;
         KudosGame kudos = null;
         int withMoves = 0;
+        int online = 0;
+        int underdogWins = 0;
+        int quickWins = 0;
+        int bounceBacks = 0;
+        int movesPlayed = 0;
+        double lastScore = -1;
 
         for (GameRow g : mine) {
             boolean white = g.whiteId() == me;
@@ -172,8 +208,22 @@ public final class YearReviewCalculator {
             }
             weekdays[g.date().getDayOfWeek().getValue()]++;
             if (s == 1 && (upset == null || exp < upset.expected())) {
-                upset = new Upset(g.id(), g.playedAt(), me, opp, exp, b, white ? g.blackBefore() : g.whiteBefore());
+                upset = new Upset(g.id(), g.playedAt(), me, opp, exp, b, white ? g.blackBefore() : g.whiteBefore(), white);
             }
+            if (s == 1 && exp <= UNDERDOG) {
+                underdogWins++;
+            }
+            if (s == 1 && g.hasMoves() && g.plies() <= 2 * QUICK_WIN_MOVES) {
+                quickWins++;
+            }
+            if (s == 1 && lastScore == 0) {
+                bounceBacks++;
+            }
+            lastScore = s;
+            if (g.online()) {
+                online++;
+            }
+            movesPlayed += g.movesBy(me);
             if (g.kudos() > 0 && (kudos == null || g.kudos() > kudos.kudos()
                     || (g.kudos() == kudos.kudos() && g.comments() >= kudos.comments()))) {
                 kudos = new KudosGame(g.id(), g.kudos(), g.comments());
@@ -182,6 +232,8 @@ public final class YearReviewCalculator {
                 withMoves++;
             }
         }
+        Double averageLength = withMoves == 0 ? null
+                : mine.stream().filter(GameRow::hasMoves).mapToDouble(g -> g.plies() / 2.0).sum() / withMoves;
 
         // Best month: the best performance among months with at least two games (any month if none has two)
         int minGames = months.values().stream().anyMatch(m -> m[0] >= 2) ? 2 : 1;
@@ -215,9 +267,7 @@ public final class YearReviewCalculator {
         OpeningStats opening = null;
         for (Map.Entry<String, double[]> e : openings.entrySet()) {
             double[] op = e.getValue();
-            String name = openingSpellings.get(e.getKey()).entrySet().stream()
-                    .max(Map.Entry.<String, Integer>comparingByValue().thenComparing(Map.Entry::getKey, Comparator.reverseOrder()))
-                    .orElseThrow().getKey();
+            String name = spelling(openingSpellings.get(e.getKey()));
             OpeningStats os = new OpeningStats(name, (int) op[0], op[1] / op[0]);
             if (opening == null || os.games() > opening.games() || (os.games() == opening.games() && os.scorePct() > opening.scorePct())) {
                 opening = os;
@@ -234,7 +284,8 @@ public final class YearReviewCalculator {
         return new PlayerYear(me, myGames, wins, draws, losses, points,
                 before(line.getFirst(), me), after(line.getLast(), me), peak, byMonth, best, upset, rival,
                 longestWinStreaks(games).getOrDefault(me, null), opening, busiest(weekdays), months.size(), kudos,
-                withMoves, rank, counts.size(), awards.stream().filter(a -> a.userId() == me).toList());
+                withMoves, rank, counts.size(), awards.stream().filter(a -> a.userId() == me).toList(),
+                online, underdogWins, quickWins, bounceBacks, movesPlayed, averageLength);
     }
 
     public static GroupYear group(List<GameRow> games, List<AwardRow> awards) {
@@ -252,8 +303,24 @@ public final class YearReviewCalculator {
         Map<String, Instant> pairLast = new HashMap<>();
         Map<Long, Double> start = new HashMap<>();
         Map<Long, Double> end = new HashMap<>();
+        int online = 0;
+        int plies = 0;
+        Map<String, double[]> openings = new LinkedHashMap<>(); // games, white's points
+        Map<String, Map<String, Integer>> openingSpellings = new HashMap<>();
 
         for (GameRow g : games) {
+            if (g.online()) {
+                online++;
+            }
+            plies += g.plies();
+            if (g.opening() != null && !g.opening().isBlank()) {
+                String name = g.opening().trim();
+                String key = name.toLowerCase(Locale.ROOT);
+                double[] op = openings.computeIfAbsent(key, k -> new double[2]);
+                op[0]++;
+                op[1] += g.whiteScore();
+                openingSpellings.computeIfAbsent(key, k -> new HashMap<>()).merge(name, 1, Integer::sum);
+            }
             if (g.whiteScore() == 1) {
                 whiteWins++;
             } else if (g.whiteScore() == 0) {
@@ -280,7 +347,7 @@ public final class YearReviewCalculator {
                 if (exp < 0.5 && (killer == null || exp < killer.expected())) {
                     killer = new Upset(g.id(), g.playedAt(), whiteWon ? g.whiteId() : g.blackId(),
                             whiteWon ? g.blackId() : g.whiteId(), exp,
-                            whiteWon ? g.whiteBefore() : g.blackBefore(), whiteWon ? g.blackBefore() : g.whiteBefore());
+                            whiteWon ? g.whiteBefore() : g.blackBefore(), whiteWon ? g.blackBefore() : g.whiteBefore(), whiteWon);
                 }
             }
             long lo = Math.min(g.whiteId(), g.blackId());
@@ -357,8 +424,68 @@ public final class YearReviewCalculator {
                         .thenComparingLong(AwardLeader::userId))
                 .limit(5).toList();
 
+        OpeningStats topOpening = null;
+        for (Map.Entry<String, double[]> e : openings.entrySet()) {
+            double[] op = e.getValue();
+            if (topOpening != null && op[0] <= topOpening.games()) {
+                continue;
+            }
+            topOpening = new OpeningStats(spelling(openingSpellings.get(e.getKey())), (int) op[0], op[1] / op[0]);
+        }
+
         return new GroupYear(games.size(), counts.size(), whiteWins, draws, blackWins, withMoves, kudos, comments,
-                busiestMonth, busiest(weekdays), gotY, killer, leaders, mostGames, climbers, longest, rivalry);
+                busiestMonth, busiest(weekdays), gotY, killer, leaders, mostGames, climbers, longest, rivalry,
+                online, plies, topOpening);
+    }
+
+    /** The most used way of writing a name, alphabetically first on a tie. */
+    private static String spelling(Map<String, Integer> spellings) {
+        return spellings.entrySet().stream()
+                .max(Map.Entry.<String, Integer>comparingByValue().thenComparing(Map.Entry::getKey, Comparator.reverseOrder()))
+                .orElseThrow().getKey();
+    }
+
+    /** One player's analysed games: how many, the average accuracy and the most accurate. Null with none. */
+    public static Accuracy accuracy(long me, List<AccuracyRow> rows) {
+        int n = 0;
+        double sum = 0;
+        AccuracyGame best = null;
+        for (AccuracyRow r : rows) {
+            if (r.whiteId() != me && r.blackId() != me) {
+                continue;
+            }
+            AccuracyGame g = side(r, r.whiteId() == me);
+            n++;
+            sum += g.accuracy();
+            if (ownMoves(r, r.whiteId() == me) >= ACCURACY_MIN_MOVES && (best == null || g.accuracy() > best.accuracy())) {
+                best = g;
+            }
+        }
+        return n == 0 ? null : new Accuracy(n, sum / n, best);
+    }
+
+    /** The most accurate game anyone played in the year (with enough moves of their own), or null. */
+    public static AccuracyGame bestAccuracy(List<AccuracyRow> rows) {
+        AccuracyGame best = null;
+        for (AccuracyRow r : rows) {
+            for (boolean white : new boolean[] {true, false}) {
+                AccuracyGame g = side(r, white);
+                if (ownMoves(r, white) >= ACCURACY_MIN_MOVES && (best == null || g.accuracy() > best.accuracy())) {
+                    best = g;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static AccuracyGame side(AccuracyRow r, boolean white) {
+        return white
+                ? new AccuracyGame(r.gameId(), r.playedAt(), r.whiteId(), r.blackId(), r.whiteAccuracy(), r.whiteScore())
+                : new AccuracyGame(r.gameId(), r.playedAt(), r.blackId(), r.whiteId(), r.blackAccuracy(), 1 - r.whiteScore());
+    }
+
+    private static int ownMoves(AccuracyRow r, boolean white) {
+        return white ? (r.plies() + 1) / 2 : r.plies() / 2;
     }
 
     /** Longest run of consecutive wins per player (games in order; a draw or loss ends a run). */

@@ -54,18 +54,18 @@ function Ratings({ rows }: { rows: Board['ratings'] }) {
       <caption className="sr-only">{p.ratingsCaption}</caption>
       <thead>
         <tr className="text-left text-[0.8125rem] text-muted">
-          <th scope="col" className="w-12 px-5 py-3 font-medium">#</th>
+          <th scope="col" className="w-10 px-3 py-3 font-medium sm:w-12 sm:px-5">#</th>
           <th scope="col" className="py-3 font-medium">{p.player}</th>
           <th scope="col" className="px-3 py-3 text-right font-medium">{t.leaderboard.rating}</th>
-          <th scope="col" className="px-5 py-3 text-right font-medium">{p.solvedShort}</th>
+          <th scope="col" className="px-3 py-3 text-right font-medium sm:px-5">{p.solvedShort}</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((r, i) => (
           <tr key={r.player.id} className={cn('border-t border-line', r.player.id === me?.id && 'bg-accent-soft/50')}>
-            <td className={cn('px-5 py-3 font-display font-semibold tabular-nums', i === 0 ? 'text-accent' : 'text-faint')}>{i + 1}</td>
+            <td className={cn('px-3 py-3 font-display font-semibold tabular-nums sm:px-5', i === 0 ? 'text-accent' : 'text-faint')}>{i + 1}</td>
             <td className="w-full max-w-0 py-3">
-              <Link to={`/players/${r.player.username}`} className="flex items-center gap-3 hover:text-accent">
+              <Link to={`/players/${r.player.username}`} className="flex min-w-[8rem] items-center gap-3 hover:text-accent">
                 <Avatar name={r.player.realName} seed={r.player.username} size="sm" />
                 <span className="min-w-0 font-medium break-words">{r.player.realName}</span>
               </Link>
@@ -74,7 +74,7 @@ function Ratings({ rows }: { rows: Board['ratings'] }) {
               <Rating value={r.rating} provisional={r.provisional} className="font-display text-lg font-semibold" />
               <span className="block text-[0.75rem] text-faint tabular-nums">±{r.rd}</span>
             </td>
-            <td className="px-5 py-3 text-right text-muted tabular-nums">
+            <td className="px-3 py-3 text-right text-muted tabular-nums sm:px-5">
               {r.attempts > 0 ? f.pct(r.solved / r.attempts) : '–'}
               <span className="block text-[0.75rem] text-faint">
                 {r.solved}/{r.attempts}

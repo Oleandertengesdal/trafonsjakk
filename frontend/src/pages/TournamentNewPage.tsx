@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Check } from 'lucide-react'
+import { Check, Trophy } from 'lucide-react'
 import { tournamentsApi, usersApi } from '../api/endpoints'
 import { invalidateResults } from '../api/queryClient'
 import type { TournamentFormat } from '../api/types'
@@ -85,7 +85,7 @@ export function TournamentNewPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader title={tn.title} description={tn.description} />
+      <PageHeader icon={<Trophy />} title={tn.title} description={tn.description} />
       <form onSubmit={submit} noValidate className="flex flex-col gap-6">
         <Panel className="flex flex-col gap-6 p-5 sm:p-6">
           <Field label={tn.name} error={nameError}>

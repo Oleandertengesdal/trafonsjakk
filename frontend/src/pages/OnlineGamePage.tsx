@@ -5,6 +5,7 @@ import { Flag, Handshake, Loader2, RotateCcw, Telescope, Volume2, VolumeX, X } f
 import { ApiError, isNotFound } from '../api/client'
 import { gamesApi, onlineApi } from '../api/endpoints'
 import { LOBBY_KEY, syncLobby } from '../api/lobbyCache'
+import { setTitlePrefix } from '../lib/documentTitle'
 import { useNow } from '../lib/useNow'
 import { invalidateResults } from '../api/queryClient'
 import type { ChatMessage, Colour, OnlineGame, PlayerRef } from '../api/types'
@@ -249,11 +250,8 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
   // Your move: say so in the tab, for when the page is in the background
   useEffect(() => {
     if (!active || mine === null || g.turn !== mine) return
-    const before = document.title
-    document.title = `${p.yourMove} · ${before}`
-    return () => {
-      document.title = before
-    }
+    setTitlePrefix(p.yourMove)
+    return () => setTitlePrefix(null)
   }, [active, mine, g.turn, p.yourMove])
 
   // Premoves: lined up while the opponent thinks (also while our own move is on its way), shown on the
@@ -355,7 +353,7 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
       {/* On a phone the board comes first: just a line above it */}
       <div className="hidden lg:block">{header}</div>
       <div className="-mb-3 flex items-baseline justify-between gap-3 lg:hidden">
-        <h1 className="min-w-0 truncate font-display text-[1.0625rem] font-semibold">
+        <h1 className="min-w-0 font-display text-[1.0625rem] leading-snug font-semibold break-words text-balance">
           {g.white.realName} <span className="font-normal text-muted">{p.vs}</span> {g.black.realName}
         </h1>
         <span className="shrink-0 text-sm text-muted">{g.timeControl.kind === 'DAILY' ? p.days(g.timeControl.daysPerMove) : g.timeControl.label}</span>

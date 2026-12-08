@@ -3,7 +3,7 @@
 // own. Games without an analysis can be analysed right here, so their mistakes turn up too.
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Cpu, Sparkles, Swords } from 'lucide-react'
+import { Cpu, GraduationCap, Sparkles, Swords } from 'lucide-react'
 import { improveApi } from '../api/endpoints'
 import type { ImproveOverview, Mistake } from '../api/types'
 import { AnalysePanel } from '../components/improve/AnalysePanel'
@@ -58,7 +58,7 @@ export function ImprovePage() {
     void analyser.start(games.map((g) => g.gameId))
   }
 
-  const header = <PageHeader title={i.title} description={i.description} />
+  const header = <PageHeader icon={<GraduationCap />} title={i.title} description={i.description} />
 
   if (session) {
     const mistake = session.queue[session.index]

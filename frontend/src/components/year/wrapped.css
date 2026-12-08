@@ -1,0 +1,112 @@
+/*
+ * "Årets sjakk" posters. Fixed colours (not theme tokens): a card looks the same in light and dark mode and in
+ * the shared image. They are the Trafon building's own: brick, slate roof, window-trim cream, lamplight in the
+ * windows and the green door. Every card is a small stage with a chessboard floor.
+ */
+
+/* Bricolage with its width axis, for the condensed giant numbers. Only downloaded on these pages. */
+@font-face {
+  font-family: 'Wrapped Display';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  font-stretch: 75% 100%;
+  src: url('@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wdth-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+.wr-poster {
+  --wr-bg: #c23a2e;
+  --wr-deep: #a32f25;
+  --wr-fg: #fff8ee;
+  --wr-hi: #f3cf86;
+  --wr-on-hi: #23252a;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  container-type: inline-size;
+  background: var(--wr-bg);
+  color: var(--wr-fg);
+  font-family: var(--font-sans);
+}
+.wr-poster[data-tone='brick'] { --wr-bg: #c23a2e; --wr-deep: #a32f25; --wr-fg: #fff8ee; --wr-hi: #f3cf86; --wr-on-hi: #23252a; }
+.wr-poster[data-tone='night'] { --wr-bg: #2e333a; --wr-deep: #22262b; --wr-fg: #fbf6ec; --wr-hi: #f3cf86; --wr-on-hi: #23252a; }
+.wr-poster[data-tone='cream'] { --wr-bg: #fbf6ec; --wr-deep: #eee2cc; --wr-fg: #23252a; --wr-hi: #c23a2e; --wr-on-hi: #fff8ee; }
+.wr-poster[data-tone='lamp'] { --wr-bg: #f3cf86; --wr-deep: #e6b75c; --wr-fg: #23252a; --wr-hi: #a32f25; --wr-on-hi: #fff8ee; }
+.wr-poster[data-tone='green'] { --wr-bg: #2b6a4b; --wr-deep: #20543a; --wr-fg: #fbf6ec; --wr-hi: #f3cf86; --wr-on-hi: #23252a; }
+
+/* Lamplight: a soft glow from the top corner. */
+.wr-poster::before {
+  content: '';
+  position: absolute;
+  inset: -20% -30% auto auto;
+  width: 110cqw;
+  height: 110cqw;
+  z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--wr-hi) 34%, transparent), transparent);
+  pointer-events: none;
+}
+
+/* The chessboard floor, seen from the front, fading out at the horizon. */
+.wr-floor {
+  position: absolute;
+  inset: auto -40% 0 -40%;
+  height: 38%;
+  z-index: -1;
+  perspective: 70cqw;
+  perspective-origin: 50% 0%;
+  mask-image: linear-gradient(to top, #000 35%, transparent 100%);
+  pointer-events: none;
+}
+.wr-floor > div {
+  position: absolute;
+  inset: 0 0 -60% 0;
+  transform: rotateX(62deg);
+  transform-origin: 50% 0%;
+  background: repeating-conic-gradient(var(--wr-deep) 0 25%, color-mix(in oklab, var(--wr-fg) 9%, var(--wr-bg)) 0 50%) 50% 0 / 28cqw 28cqw;
+}
+
+.wr-display {
+  font-family: 'Wrapped Display', var(--font-display);
+  font-stretch: 75%;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 0.86;
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+}
+
+.wr-kicker { font-family: var(--font-display); font-weight: 600; font-size: max(15px, 4.6cqw); line-height: 1.2; }
+.wr-lede { font-family: var(--font-display); font-weight: 600; font-size: max(19px, 6.4cqw); line-height: 1.12; letter-spacing: -0.015em; text-wrap: balance; }
+.wr-note { font-size: max(14px, 4.1cqw); line-height: 1.4; text-wrap: pretty; }
+.wr-hi { color: var(--wr-hi); }
+
+/* ---------- motion: one orchestrated entrance per card ---------- */
+/* Keyframes only say where things come from, so with the animation off (reduced motion, or while the card is
+   made into an image) everything is simply in place. */
+@keyframes wr-rise { from { opacity: 0; transform: translateY(14cqw); } }
+@keyframes wr-fade { from { opacity: 0; } }
+@keyframes wr-pop { from { opacity: 0; transform: scale(0.3); } 70% { opacity: 1; transform: scale(1.12); } }
+@keyframes wr-slide-left { from { opacity: 0; transform: translateX(-60cqw); } }
+@keyframes wr-slide-right { from { opacity: 0; transform: translateX(60cqw); } }
+@keyframes wr-drop { from { opacity: 0; transform: translateY(-70cqw) rotate(-14deg); } 70% { transform: translateY(2cqw); } }
+@keyframes wr-grow { from { transform: scaleY(0); } }
+@keyframes wr-draw { from { stroke-dashoffset: 1; } }
+@keyframes wr-topple { from { transform: rotate(-90deg); } 45% { transform: rotate(-97deg); animation-timing-function: cubic-bezier(.5,0,.9,.4); } }
+@keyframes wr-push { from { transform: translateY(50px); } }
+@keyframes wr-light { from { opacity: 0; } 50% { opacity: 0.2; } 60% { opacity: 0; } }
+
+.wr-a {
+  animation: var(--wr-anim, wr-rise) var(--wr-dur, 800ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+.wr-grow { transform-origin: 50% 100%; }
+.wr-path { stroke-dasharray: 1; stroke-dashoffset: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wr-a, .wr-poster *, .wr-poster *::before, .wr-poster *::after { animation: none !important; }
+}
+/* While a card is drawn into an image: no animation, so nothing is caught halfway. */
+.wr-still, .wr-still * { animation: none !important; transition: none !important; }
+
+/* Rotated, floating label on the personality card. */
+.wr-stamp { transform: rotate(-4deg); }

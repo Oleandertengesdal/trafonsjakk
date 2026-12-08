@@ -31,6 +31,9 @@
   --radius-panel: 16px;
   --radius-control: 10px;
 
+  --shadow-panel: var(--c-shadow-panel);
+  --shadow-lift: var(--c-shadow-lift);
+
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -61,6 +64,11 @@
   --c-plinth: #5f5c57;
   --c-step: #9d978d;
   --c-lit: #f3cf86;
+  /* Warm, low shadows: a sheet of paper on a table, not a floating card */
+  --c-shadow-panel: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 1px 2px rgb(74 48 24 / 0.05), 0 10px 28px -18px rgb(74 48 24 / 0.22);
+  --c-shadow-lift: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 2px 4px rgb(74 48 24 / 0.06), 0 16px 34px -18px rgb(74 48 24 / 0.32);
+  --c-backdrop-square: rgb(120 82 44 / 0.032);
+  --c-backdrop-glow: rgb(243 207 134 / 0.32);
 }
 
 :root[data-theme='dark'] {
@@ -88,6 +96,10 @@
   --c-plinth: #3c3d40;
   --c-step: #5a5a5c;
   --c-lit: #e6b65e;
+  --c-shadow-panel: 0 1px 0 rgb(255 255 255 / 0.035) inset, 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 30px -20px rgb(0 0 0 / 0.7);
+  --c-shadow-lift: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 2px 4px rgb(0 0 0 / 0.35), 0 18px 36px -18px rgb(0 0 0 / 0.8);
+  --c-backdrop-square: rgb(255 240 215 / 0.022);
+  --c-backdrop-glow: rgb(230 182 94 / 0.07);
 }
 
 html {
@@ -113,6 +125,23 @@ body {
 
 ::selection {
   background: color-mix(in oklab, var(--c-accent) 28%, transparent);
+}
+
+/*
+ * Behind every page: a faint chequer that fades out down the page, under the warm light of a lit window.
+ * Sits behind the content (the parent is `isolate`), never catches a click.
+ */
+.page-backdrop {
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 30rem;
+  z-index: -1;
+  background:
+    radial-gradient(60% 70% at 78% 0%, var(--c-backdrop-glow), transparent 70%),
+    repeating-conic-gradient(var(--c-backdrop-square) 0 25%, transparent 0 50%) 0 0 / 3.5rem 3.5rem;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.55) 45%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.55) 45%, transparent 100%);
 }
 
 /* Painted brick courses, used on the red "facade" surfaces. */

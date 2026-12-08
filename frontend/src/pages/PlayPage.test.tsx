@@ -55,7 +55,9 @@ const onlineGame = (over: Partial<OnlineGame> = {}): OnlineGame =>
     plies: 0,
     turn: 'WHITE',
     myColour: 'WHITE',
-    fen: 'x',
+    fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    lastMove: null,
+    clock: { whiteMs: 300_000, blackMs: 300_000, running: false, toMove: 'WHITE', serverTime: '', firstMoveBy: null, deadline: null },
     result: null,
     ...over,
   }) as OnlineGame
@@ -125,7 +127,9 @@ describe('PlayPage', () => {
     vi.mocked(onlineApi.lobby).mockResolvedValue(lobby({ challengesToMe: [challenge()] }))
     vi.mocked(onlineApi.accept).mockResolvedValue(onlineGame({ id: 12 }))
     renderPage()
-    const row = (await screen.findByText(p.challengedYou(ola.realName))).closest('li')!
+    // First on the page, under "Waiting for you"
+    const waiting = await screen.findByRole('region', { name: p.waitingForYouTitle })
+    const row = within(waiting).getByText(p.challengedYou(ola.realName)).closest('li')!
     // Ola plays white, so Kari (who's looking) gets black
     expect(within(row).getByText(new RegExp(p.youPlay(p.colours.BLACK)))).toBeInTheDocument()
     await userEvent.click(within(row).getByRole('button', { name: p.accept }))
@@ -141,16 +145,27 @@ describe('PlayPage', () => {
     )
     vi.mocked(onlineApi.cancel).mockResolvedValue()
     renderPage()
-    const games = (await screen.findByRole('heading', { name: p.myGames })).closest('section')!
+    // Your move: first, under "Waiting for you", with the position and a Play button
+    const waitingForYou = await screen.findByRole('region', { name: p.waitingForYouTitle })
+    const play = within(waitingForYou).getByRole('link', { name: `${p.playMove}: ${ola.realName}` })
+    expect(play).toHaveAttribute('href', '/play/21')
+    expect(within(waitingForYou).getByRole('img', { name: p.positionOf(ola.realName) })).toBeInTheDocument()
+    // The rest of your games below, waiting for the opponent
+    const games = screen.getByRole('heading', { name: p.myGames }).closest('section')!
     const links = within(games).getAllByRole('link')
-    expect(links[0]).toHaveAttribute('href', '/play/21')
-    expect(within(links[0]).getByText(p.yourTurn)).toBeInTheDocument()
-    expect(links[1]).toHaveAttribute('href', '/play/20')
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/play/20'])
     expect(screen.getByText(p.nobodyPlaying)).toBeInTheDocument()
 
     const row = screen.getByText(p.waitingFor(per.realName)).closest('li')!
     await userEvent.click(within(row).getByRole('button', { name: p.withdraw }))
     expect(onlineApi.cancel).toHaveBeenCalledWith(4)
+  })
+
+  it('has no "waiting for you" when nothing waits', async () => {
+    vi.mocked(onlineApi.lobby).mockResolvedValue(lobby({ myGames: [onlineGame({ id: 20, turn: 'BLACK' })] }))
+    renderPage()
+    await screen.findByRole('heading', { name: p.myGames })
+    expect(screen.queryByRole('region', { name: p.waitingForYouTitle })).not.toBeInTheDocument()
   })
 
   it('goes to the board when someone takes your challenge', async () => {

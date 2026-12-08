@@ -73,8 +73,9 @@ export function FeedbackPage() {
 
       <div className="mt-5 rounded-control border border-line bg-surface px-4 py-3">
         <p className="text-sm text-muted">{f.orSendTo}</p>
-        <div className="mt-1 flex items-center justify-between gap-3">
-          <span className="min-w-0 font-medium break-all select-all">{SUPPORT_EMAIL}</span>
+        {/* The address wraps to its own line before it breaks mid-word */}
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <span className="min-w-0 font-medium break-words select-all">{SUPPORT_EMAIL}</span>
           <button
             type="button"
             onClick={() => void copy()}

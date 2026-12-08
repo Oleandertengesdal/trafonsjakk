@@ -277,7 +277,12 @@ PlayerYear { year, complete, player: PlayerRef, games, wins, draws, losses, poin
              longestWinStreak: Streak | null, favoriteOpening: { name, games, scorePct } | null,
              busiestWeekday: { day /* 1 = Monday */, games } | null, monthsActive,
              mostKudos: BuzzGame | null, gamesWithMoves, rankByGames, players,
-             awards: { month, kind: "PLAYER_OF_MONTH"|"MOST_ACTIVE" }[] }
+             awards: { month, kind: "PLAYER_OF_MONTH"|"MOST_ACTIVE" }[],
+             onlineGames, underdogWins /* wins at an expected score of 0.45 or less */,
+             quickWins /* wins in 25 moves or fewer */, bounceBacks /* wins straight after a loss */,
+             movesPlayed, averageGameLength /* moves per game with moves recorded */ | null,
+             accuracy: { games, average, best: { gameId, playedAt, opponent, accuracy, score } | null } | null,  // saved analyses
+             puzzles: { attempted, solved, rating | null, rushBest: { mode, score } | null } | null }  // distinct puzzles
 GroupYear  { year, complete, games, players, whiteWins, draws, blackWins, gamesWithMoves, kudos, comments,
              busiestMonth: { month, games } | null, busiestWeekday: { day, games } | null,
              gameOfTheYear: BuzzGame | null,                     // most kudos + comments
@@ -285,8 +290,12 @@ GroupYear  { year, complete, games, players, whiteWins, draws, blackWins, gamesW
              awardLeaders: { player, playerOfMonth, mostActive }[],   // top 5
              mostGames: { player, games }[], climbers: { player, change, start, end }[],  // top 3
              longestWinStreak: Streak | null,
-             topRivalry: { a, b, games, aWins, draws, bWins } | null }  // a has at least as many wins as b
-Upset    { gameId, playedAt, winner: PlayerRef, loser: PlayerRef, expected, winnerRating, loserRating }
+             topRivalry: { a, b, games, aWins, draws, bWins } | null,  // a has at least as many wins as b
+             onlineGames, plies, topOpening: { name, games, scorePct } | null,
+             bestAccuracy: { gameId, playedAt, player, opponent, accuracy } | null,
+             puzzlesSolved /* distinct puzzles per player */, topSolver: { player, games /* puzzles */ } | null }
+Upset    { gameId, playedAt, winner: PlayerRef, loser: PlayerRef, expected, winnerRating, loserRating,
+           winnerWhite, fen | null, lastMove | null }  // the final position, when the moves were recorded
 Streak   { player: PlayerRef, length, from, to }
 BuzzGame { game: { id, white, black, result, playedAt }, kudos, comments }
 ```
@@ -298,6 +307,8 @@ How the highlights are chosen:
 - **Favourite opening:** the opening name entered most often (ignoring case and spaces); null if no openings were entered. Openings and moves are optional, so the review never depends on them.
 - **Climbers:** rating gain over the year, for players with at least 3 games that year.
 - **Rivalry of the year:** the pair who met most (at least twice); ties go to the closest record.
+- **Puzzles:** each puzzle counts once however many times it was tried; the top solver is among active players.
+- **Chess personality** (worked out in the browser, `components/year/wrapped.ts`, from 5 games): the first rule that fits of Giant Slayer, Comeback Kid, Attacker, Wall, Marathoner, Online Warrior, Dominator, Regular and All-Rounder.
 
 ## Live games
 

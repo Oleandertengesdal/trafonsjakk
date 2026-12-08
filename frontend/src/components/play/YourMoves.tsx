@@ -6,10 +6,9 @@ import type { Challenge, OnlineGame } from '../../api/types'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
 import { useNow } from '../../lib/useNow'
+import { URGENT_MS } from './waiting'
 import MiniBoard from '../chess/MiniBoard'
 
-/** Less time than this to make a daily move: say it in red. */
-const URGENT_MS = 12 * 3_600_000
 
 export interface YourMovesProps {
   /** Games where it's your move. */
@@ -19,8 +18,7 @@ export interface YourMovesProps {
 }
 
 export function YourMoves({ games, challenges }: YourMovesProps) {
-  const { t, f } = useI18n()
-  const p = t.play
+  const p = useI18n().t.play
   const now = useNow(games.length > 0, 60_000)
   if (games.length === 0 && challenges.length === 0) return null
   const title = games.length > 0 ? p.yourMovesTitle(games.length) : p.challengesTitle(challenges.length)
@@ -35,42 +33,9 @@ export function YourMoves({ games, challenges }: YourMovesProps) {
         {title}
       </h2>
       <ul className="divide-y divide-line">
-        {games.map((g) => {
-          const opponent = g.myColour === 'WHITE' ? g.black : g.white
-          const deadline = g.clock.deadline
-          const urgent = deadline === null || Date.parse(deadline) - now < URGENT_MS
-          return (
-            <li key={`g${g.id}`}>
-              <Link
-                to={`/play/${g.id}`}
-                aria-label={`${p.playMove}: ${opponent.realName}`}
-                className="group flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-raised"
-              >
-                <MiniBoard
-                  fen={g.fen}
-                  orientation={g.myColour ?? 'WHITE'}
-                  lastMove={g.lastMove}
-                  label={p.positionOf(opponent.realName)}
-                  className="w-16 shrink-0 sm:w-20"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium break-words">{opponent.realName}</span>
-                  <span className="mt-0.5 block text-[0.8125rem] text-muted">
-                    {g.timeControl.kind === 'DAILY' ? p.dailyLabel(g.timeControl.daysPerMove) : g.timeControl.label}
-                    {' · '}
-                    <span data-urgent={urgent} className={cn(urgent && 'font-medium text-loss')}>
-                      {deadline === null ? p.clockRunning : p.moveBy(f.relative(deadline, now))}
-                    </span>
-                  </span>
-                </span>
-                <span className="flex shrink-0 items-center gap-1 rounded-full bg-ink px-3.5 py-1.5 text-[0.875rem] font-medium text-page transition-transform group-hover:translate-x-0.5">
-                  {p.playMove}
-                  <ChevronRight aria-hidden className="size-4" />
-                </span>
-              </Link>
-            </li>
-          )
-        })}
+        {games.map((g) => (
+          <YourMoveRow key={`g${g.id}`} game={g} now={now} />
+        ))}
         {challenges.map((c) => (
           <li key={`c${c.id}`} className="flex items-center gap-4 px-5 py-3.5">
             <Swords aria-hidden className="size-5 shrink-0 text-muted" />
@@ -85,5 +50,45 @@ export function YourMoves({ games, challenges }: YourMovesProps) {
         ))}
       </ul>
     </section>
+  )
+}
+
+/** A game where it's your move: the position from your side, the opponent, how long you have, Play. */
+export function YourMoveRow({ game: g, now }: { game: OnlineGame; now: number }) {
+  const { t, f } = useI18n()
+  const p = t.play
+  const opponent = g.myColour === 'WHITE' ? g.black : g.white
+  const deadline = g.clock.deadline
+  const urgent = deadline === null || Date.parse(deadline) - now < URGENT_MS
+  return (
+    <li>
+      <Link
+        to={`/play/${g.id}`}
+        aria-label={`${p.playMove}: ${opponent.realName}`}
+        className="group flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-raised sm:gap-4 sm:px-5"
+      >
+        <MiniBoard
+          fen={g.fen}
+          orientation={g.myColour ?? 'WHITE'}
+          lastMove={g.lastMove}
+          label={p.positionOf(opponent.realName)}
+          className="w-14 shrink-0 sm:w-20"
+        />
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium break-words">{opponent.realName}</span>
+          <span className="mt-0.5 block text-[0.8125rem] text-muted">
+            {g.timeControl.kind === 'DAILY' ? p.dailyLabel(g.timeControl.daysPerMove) : g.timeControl.label}
+            {' · '}
+            <span data-urgent={urgent} className={cn(urgent && 'font-medium text-loss')}>
+              {deadline === null ? p.clockRunning : p.moveBy(f.relative(deadline, now))}
+            </span>
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1 rounded-full bg-ink px-3.5 py-1.5 text-[0.875rem] font-medium text-page transition-transform group-hover:translate-x-0.5">
+          {p.playMove}
+          <ChevronRight aria-hidden className="size-4" />
+        </span>
+      </Link>
+    </li>
   )
 }

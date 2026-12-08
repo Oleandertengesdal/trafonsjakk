@@ -113,7 +113,7 @@ function Standings({ race, live }: { race: AwardRace; live: boolean }) {
                   {s.qualified ? place : ''}
                 </td>
                 <td className="w-full max-w-0 py-2.5">
-                  <Link to={`/players/${s.player.username}`} className="flex items-center gap-3 hover:text-accent">
+                  <Link to={`/players/${s.player.username}`} className="flex min-w-[8rem] items-center gap-3 hover:text-accent">
                     <Avatar name={s.player.realName} seed={s.player.username} size="sm" />
                     <span className="min-w-0">
                       <span className="flex items-center gap-1.5 font-medium">
@@ -176,7 +176,7 @@ function AccuracyStandings({ race, live }: { race: AwardRace; live: boolean }) {
                     {s.qualified ? place : ''}
                   </td>
                   <td className="w-full max-w-0 py-2.5">
-                    <Link to={`/players/${s.player.username}`} className="flex items-center gap-3 hover:text-accent">
+                    <Link to={`/players/${s.player.username}`} className="flex min-w-[8rem] items-center gap-3 hover:text-accent">
                       <Avatar name={s.player.realName} seed={s.player.username} size="sm" />
                       <span className="min-w-0">
                         <span className="flex items-center gap-1.5 font-medium">

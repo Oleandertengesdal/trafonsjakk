@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { MessageSquare, RefreshCw, ShieldCheck } from 'lucide-react'
+import { MessageSquare, RefreshCw, Shield, ShieldCheck } from 'lucide-react'
 import { adminApi } from '../api/endpoints'
 import { invalidateResults, queryClient } from '../api/queryClient'
 import type { Game, Role } from '../api/types'
@@ -49,6 +49,7 @@ export function AdminPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
+        icon={<Shield />}
         title={a.title}
         description={a.description}
         action={

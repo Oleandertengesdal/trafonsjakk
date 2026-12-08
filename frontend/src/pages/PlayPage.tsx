@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock, Swords } from 'lucide-react'
+import { LOBBY_KEY } from '../api/lobbyCache'
 import { onlineApi, usersApi } from '../api/endpoints'
 import type { Challenge, ChallengeColour, ClockKind, Lobby, OnlineGame } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
@@ -19,7 +20,6 @@ import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
 import { DAILY_PRESETS, LIVE_PRESETS, presetLabel } from '../lib/onlineClock'
 
-const LOBBY_KEY = ['online', 'lobby']
 
 /** Online play: challenges to and from you, your games, and games to watch. */
 export function PlayPage() {

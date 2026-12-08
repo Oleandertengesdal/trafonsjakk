@@ -4,6 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Flag, Handshake, Loader2, RotateCcw, Telescope, Volume2, VolumeX, X } from 'lucide-react'
 import { ApiError, isNotFound } from '../api/client'
 import { gamesApi, onlineApi } from '../api/endpoints'
+import { LOBBY_KEY, syncLobby } from '../api/lobbyCache'
+import { useNow } from '../lib/useNow'
 import { invalidateResults } from '../api/queryClient'
 import type { ChatMessage, Colour, OnlineGame, PlayerRef } from '../api/types'
 import { Avatar } from '../components/chess/Avatar'
@@ -55,17 +57,6 @@ function pollEvery(g: OnlineGame | undefined): number | false {
   if (g.timeControl.kind === 'DAILY') return 15_000
   if (!g.myColour) return 1_500
   return g.turn === g.myColour ? 1_500 : 500
-}
-
-/** The time, updated every {@code ms} while {@code on} (for the clocks). */
-function useNow(on: boolean, ms: number) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!on) return
-    const timer = window.setInterval(() => setNow(Date.now()), ms)
-    return () => window.clearInterval(timer)
-  }, [on, ms])
-  return now
 }
 
 /**
@@ -139,6 +130,9 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
 
   const publish = useCallback((res: OnlineGame) => qc.setQueryData(['online', g.id], stamp(res)), [qc, g.id])
 
+  // Home, Play and the badge on Play read the lobby: tell it whose move it is now, not in 30 s
+  useEffect(() => syncLobby(qc, g), [qc, g])
+
   const onEnded = useCallback(
     (res: OnlineGame) => {
       if (res.status !== 'ACTIVE' && res.gameId) void invalidateResults()
@@ -192,7 +186,7 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
     try {
       await onlineApi.rematch(g.id)
       toast(p.rematchSent)
-      void qc.invalidateQueries({ queryKey: ['online', 'lobby'] })
+      void qc.invalidateQueries({ queryKey: LOBBY_KEY })
       navigate('/play')
     } catch (e) {
       toast(errorText(e), 'error')

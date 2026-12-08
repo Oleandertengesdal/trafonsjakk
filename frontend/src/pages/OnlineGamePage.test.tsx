@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { gamesApi, onlineApi } from '../api/endpoints'
 import { queryClient } from '../api/queryClient'
-import type { OnlineGame } from '../api/types'
+import { LOBBY_KEY } from '../api/lobbyCache'
+import type { Lobby, OnlineGame } from '../api/types'
 import { ToastProvider } from '../components/ui/Toast'
 import { en } from '../i18n/en'
 import { I18nProvider } from '../i18n/I18nProvider'
@@ -121,6 +122,31 @@ describe('OnlineGamePage', () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       x: 0, y: 0, top: 0, left: 0, bottom: 40, right: 40, width: 40, height: 40, toJSON: () => ({}),
     } as DOMRect)
+  })
+
+  it('takes the game off "your move" everywhere (home, Play, the badge) as soon as you have moved', async () => {
+    // Regression: those read the lobby, fetched every 30 s, so "your move" stayed up long after the move
+    vi.mocked(onlineApi.get).mockResolvedValue(game())
+    vi.mocked(onlineApi.move).mockResolvedValue(game({ plies: 1, turn: 'BLACK', version: 1, lastMove: 'e2e4' }))
+    const r = renderPage()
+    const lobby = { challengesToMe: [], myChallenges: [], openChallenges: [], myGames: [game()], myTurn: [game()], playing: [game()], recent: [] }
+    queryClient.setQueryData(LOBBY_KEY, lobby)
+    await screen.findByText(p.yourMove)
+    await waitFor(() => r.square('e2'))
+    r.tap('e2', 'e4')
+    await waitFor(() => expect(queryClient.getQueryData<Lobby>(LOBBY_KEY)?.myTurn).toEqual([]))
+    expect(queryClient.getQueryData<Lobby>(LOBBY_KEY)?.myGames[0].turn).toBe('BLACK')
+  })
+
+  it('puts the game on "your move" everywhere as soon as the page sees the opponent move', async () => {
+    const waitingGame = game({ plies: 1, turn: 'BLACK', lastMove: 'e2e4', version: 1 })
+    vi.mocked(onlineApi.get).mockResolvedValue(waitingGame)
+    renderPage()
+    queryClient.setQueryData(LOBBY_KEY, { challengesToMe: [], myChallenges: [], openChallenges: [], myGames: [waitingGame], myTurn: [], playing: [], recent: [] })
+    await screen.findByText(p.waitingForMove(ola.realName))
+    vi.mocked(onlineApi.get).mockResolvedValue(game({ plies: 2, version: 2 }))
+    await act(() => queryClient.refetchQueries({ queryKey: ['online', 9] }))
+    await waitFor(() => expect(queryClient.getQueryData<Lobby>(LOBBY_KEY)?.myTurn.map((g) => g.id)).toEqual([9]))
   })
 
   it('sends a move with the ply it was made on and how long it took, and shows it straight away', async () => {

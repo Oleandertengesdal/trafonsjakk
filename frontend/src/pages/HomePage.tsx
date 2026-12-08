@@ -1,5 +1,7 @@
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
+import { LOBBY_KEY } from '../api/lobbyCache'
+import { YourMoves } from '../components/play/YourMoves'
 import { Clock, Swords, Trophy } from 'lucide-react'
 import { gamesApi, leaderboardApi, liveApi, onlineApi, tournamentsApi, usersApi } from '../api/endpoints'
 import { useAuth } from '../auth/AuthProvider'
@@ -32,22 +34,16 @@ export function HomePage() {
   const board = useQuery({ queryKey: ['leaderboard'], queryFn: () => leaderboardApi.get() })
   const recent = useQuery({ queryKey: ['games', 'recent'], queryFn: () => gamesApi.list({ size: 8 }) })
   const live = useQuery({ queryKey: ['live'], queryFn: liveApi.running, refetchInterval: 30_000 })
-  const lobby = useQuery({ queryKey: ['online', 'lobby'], queryFn: onlineApi.lobby, refetchInterval: 30_000 })
-  const onlineWaiting = [
-    ...(lobby.data?.challengesToMe ?? []).map((c) => ({ key: `c${c.id}`, to: '/play', text: t.play.challengedYou(c.createdBy.realName), detail: c.timeControl.label })),
-    ...(lobby.data?.myTurn ?? []).map((g) => ({
-      key: `g${g.id}`,
-      to: `/play/${g.id}`,
-      text: `${t.play.yourMove}: ${g.white.realName} ${t.play.vs} ${g.black.realName}`,
-      detail: g.timeControl.label,
-    })),
-  ]
+  const lobby = useQuery({ queryKey: LOBBY_KEY, queryFn: onlineApi.lobby, refetchInterval: 30_000 })
 
   const firstName = me!.realName.split(' ')[0]
   const s = stats.data
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Online games waiting for your move come first: a daily game is easy to forget */}
+      <YourMoves games={lobby.data?.myTurn ?? []} challenges={lobby.data?.challengesToMe ?? []} />
+
       {/* Rating hero: the facade */}
       <section className="brick relative overflow-hidden rounded-t-[2.5rem] rounded-b-panel text-on-accent">
         <TrafonFacade variant="line" className="pointer-events-none absolute right-[-1.5rem] bottom-[-1.25rem] hidden w-[23rem] text-on-accent/25 sm:block" />
@@ -124,21 +120,6 @@ export function HomePage() {
         </Panel>
       )}
 
-      {onlineWaiting.length > 0 && (
-        <Panel title={t.play.title} className="border-gold/50">
-          <ul className="divide-y divide-line">
-            {onlineWaiting.map((w) => (
-              <li key={w.key}>
-                <Link to={w.to} className="flex items-center gap-3 px-5 py-3 font-medium hover:text-accent">
-                  <Swords aria-hidden className="size-4 shrink-0 text-muted" />
-                  <span className="min-w-0 flex-1 break-words">{w.text}</span>
-                  <span className="text-[0.8125rem] font-normal text-muted tabular-nums">{w.detail}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
 
       {(myMatches.data?.length ?? 0) > 0 && (
         <Panel title={t.home.toPlayTitle}>

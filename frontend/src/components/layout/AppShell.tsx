@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
+import { LOBBY_KEY } from '../../api/lobbyCache'
 import { BookOpen, GraduationCap, House, ListOrdered, LogOut, MessageSquareWarning, Plus, Puzzle, Radio, Settings, Shield, Swords, Ticket, TrendingUp, Trophy, UserRound, WifiOff } from 'lucide-react'
 import { gamesApi, onlineApi } from '../../api/endpoints'
 import { useAuth } from '../../auth/AuthProvider'
@@ -22,7 +23,7 @@ export function AppShell() {
   const pending = useQuery({ queryKey: ['pending'], queryFn: gamesApi.pending, refetchInterval: 60_000 })
   const pendingCount = pending.data?.length ?? 0
   // Challenges waiting for an answer, and games where it's your move
-  const lobby = useQuery({ queryKey: ['online', 'lobby'], queryFn: onlineApi.lobby, refetchInterval: 30_000 })
+  const lobby = useQuery({ queryKey: LOBBY_KEY, queryFn: onlineApi.lobby, refetchInterval: 30_000 })
   const playCount = (lobby.data?.challengesToMe.length ?? 0) + (lobby.data?.myTurn.length ?? 0)
   const { pathname } = useLocation()
   const online = useOnline()

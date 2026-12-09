@@ -10,6 +10,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
 import { Avatar } from '../chess/Avatar'
 import { Rating } from '../chess/PlayerLink'
+import { PlayerName } from '../chess/PlayerName'
 import { EmptyState } from '../ui/EmptyState'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { Panel } from '../ui/Panel'
@@ -31,7 +32,7 @@ export function PuzzleLeaderboard() {
       <Panel title={p.ratingsTitle}>{q.data ? <Ratings rows={q.data.ratings} /> : <SkeletonRows rows={6} />}</Panel>
       <Panel title={p.rushBests}>
         {q.data ? (
-          <div className="grid gap-px bg-line sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-px bg-line sm:grid-cols-3">
             {RUSH_MODES.map((mode) => (
               <RushBests key={mode} mode={mode} entries={q.data.rush.find((r) => r.mode === mode)?.entries ?? []} />
             ))}
@@ -67,7 +68,7 @@ function Ratings({ rows }: { rows: Board['ratings'] }) {
             <td className="w-full max-w-0 py-3">
               <Link to={`/players/${r.player.username}`} className="flex min-w-[8rem] items-center gap-3 hover:text-accent">
                 <Avatar name={r.player.realName} seed={r.player.username} size="sm" />
-                <span className="min-w-0 font-medium break-words">{r.player.realName}</span>
+                <PlayerName name={r.player.realName} fit="clamp" nickname="below" className="font-medium" />
               </Link>
             </td>
             <td className="px-3 py-3 text-right">
@@ -104,8 +105,8 @@ function RushBests({ mode, entries }: { mode: RushMode; entries: Board['rush'][n
             <li key={e.player.id} className={cn('-mx-2 flex items-center gap-2.5 rounded-control px-2 py-1.5', e.player.id === me?.id && 'bg-accent-soft/50')}>
               <span className={cn('w-4 text-right font-display text-sm font-semibold tabular-nums', i === 0 ? 'text-accent' : 'text-faint')}>{i + 1}</span>
               <Avatar name={e.player.realName} seed={e.player.username} size="sm" />
-              <span className="min-w-0 flex-1 break-words">{e.player.realName}</span>
-              <span className="font-display text-lg font-semibold tabular-nums">{e.score}</span>
+              <PlayerName name={e.player.realName} fit="line" nickname="hide" className="flex-1" />
+              <span className="shrink-0 font-display text-lg font-semibold tabular-nums">{e.score}</span>
             </li>
           ))}
         </ol>

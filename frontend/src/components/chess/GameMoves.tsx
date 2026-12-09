@@ -114,7 +114,7 @@ function MoveList({ rows, label }: { rows: MovePair[]; label: string }) {
   return (
     <ol
       aria-label={label}
-      className="grid max-h-80 grid-cols-[auto_1fr_1fr] content-start gap-x-4 gap-y-0.5 overflow-y-auto rounded-control bg-page px-3 py-2.5 font-mono text-sm tabular-nums sm:grid-cols-[auto_1fr_1fr_auto_1fr_1fr]"
+      className="grid max-h-80 grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] content-start gap-x-4 gap-y-0.5 overflow-y-auto rounded-control bg-page px-3 py-2.5 font-mono text-sm tabular-nums sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto_minmax(0,1fr)_minmax(0,1fr)]"
     >
       {rows.map((r) => (
         <li key={r.n} className="col-span-3 grid grid-cols-subgrid">

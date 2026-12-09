@@ -8,6 +8,8 @@ import { cn } from '../../lib/cn'
 import { useNow } from '../../lib/useNow'
 import { URGENT_MS } from './waiting'
 import MiniBoard from '../chess/MiniBoard'
+import { PlayerName } from '../chess/PlayerName'
+import { plainName } from '../../lib/names'
 
 
 export interface YourMovesProps {
@@ -40,7 +42,7 @@ export function YourMoves({ games, challenges }: YourMovesProps) {
           <li key={`c${c.id}`} className="flex items-center gap-4 px-5 py-3.5">
             <Swords aria-hidden className="size-5 shrink-0 text-muted" />
             <span className="min-w-0 flex-1">
-              <span className="block font-medium break-words">{p.challengedYou(c.createdBy.realName)}</span>
+              <span className="block font-medium [overflow-wrap:anywhere]">{p.challengedYou(plainName(c.createdBy.realName))}</span>
               <span className="mt-0.5 block text-[0.8125rem] text-muted">{c.timeControl.kind === 'DAILY' ? p.dailyLabel(c.timeControl.daysPerMove) : c.timeControl.label}</span>
             </span>
             <Link to="/play" className="shrink-0 rounded-full border border-line px-3.5 py-1.5 text-[0.875rem] font-medium hover:border-accent/50">
@@ -75,7 +77,7 @@ export function YourMoveRow({ game: g, now }: { game: OnlineGame; now: number })
           className="w-14 shrink-0 sm:w-20"
         />
         <span className="min-w-0 flex-1">
-          <span className="block font-medium break-words">{opponent.realName}</span>
+          <PlayerName name={opponent.realName} fit="clamp" nickname="below" className="font-medium" />
           <span className="mt-0.5 block text-[0.8125rem] text-muted">
             {g.timeControl.kind === 'DAILY' ? p.dailyLabel(g.timeControl.daysPerMove) : g.timeControl.label}
             {' · '}

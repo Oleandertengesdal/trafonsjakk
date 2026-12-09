@@ -136,7 +136,7 @@ Moves of over-the-board games are checked for legality in the app (chess.js) bef
 
 ## Leaderboard
 
-`GET /leaderboard?pool=` → `{ rank, player: PlayerRef, games, wins, draws, losses, lastPlayedAt, trend }[]`. `trend` is the rating change over the player's last 5 games. Provisional players are listed after ranked ones, with `rank: null`. `pool` is `OTB` (default: over the board, counting only those games) or `ONLINE` (the online rating and online games; only players who have played a rated online game). Anything else is `request.malformed`.
+`GET /leaderboard?pool=` → `{ rank, player: PlayerRef, games, wins, draws, losses, lastPlayedAt, trend }[]`. `trend` is the rating change over the player's last 5 games. Players with at least 5 games in the pool are ranked by rating, even while their rating is still provisional (`?`); players with fewer games are listed after them, with `rank: null`. Profiles show the same rank. `pool` is `OTB` (default: over the board, counting only those games) or `ONLINE` (the online rating and online games; only players who have played a rated online game). Anything else is `request.malformed`.
 
 Profiles (`GET /users/{username}`) add `online: { rating, rd, provisional, games, peak, rank }`; statistics add `onlineRatingHistory` (the same points as `ratingHistory`, for the online rating) and `onlineStartRating` (where that line starts). `ratingHistory`, `peakRating` and `lowestRating` are over the board.
 
@@ -174,8 +174,8 @@ Stockfish runs in the browser. The first person to analyse a game saves the eval
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/games/{id}/analysis` | → `Analysis`. 404 `analysis.not_found` if nobody has analysed it (or its moves have changed since). |
-| POST | `/games/{id}/analysis` | `{ depth, evals: Eval[] }` → `Analysis`. Saves it unless the game already has one, and returns the one that's kept (the first wins; 200 either way). `evals` needs one entry per position (the start and after every move, counted from the move text as the website reads it): 400 `analysis.wrong_length`. Each score is either `{cp}` (±100 000) or `{mate: 0–500, by: "w"|"b"}`, `best` is a UCI move or null, `depth` 1–99: otherwise 400 `analysis.invalid`. No moves: 409 `analysis.no_moves`. The server computes the accuracies itself. |
+| GET | `/games/{id}/analysis` | → `Analysis`. 404 `analysis.not_found` if nobody has analysed it (or its moves have changed since). The evaluation of a position an online game being played is in is left out (`null` in its place; see Fair play under Online play). |
+| POST | `/games/{id}/analysis` | `{ depth, evals: Eval[] }` → `Analysis`. Saves it unless the game already has one, and returns the one that's kept (the first wins; 200 either way). `evals` needs one entry per position (the start and after every move, counted from the move text as the website reads it): 400 `analysis.wrong_length`. Each score is either `{cp}` (±100 000) or `{mate: 0–500, by: "w"|"b"}`, `best` is a UCI move or null, `depth` 1–99: otherwise 400 `analysis.invalid`. No moves: 409 `analysis.no_moves`. A game that goes through a position an online game being played is in: 409 `analysis.position_in_play` (a browser that plays fair can't have evaluated it; save once that game is over). The server computes the accuracies itself. |
 | GET | `/users/{username}/accuracy` | → `PlayerAccuracy`: confirmed, analysed games where the player made at least 10 moves. |
 | GET | `/analysis/calibration` | → `Calibration`: "played like" fitted to the group's own ratings. |
 | DELETE | `/admin/games/{id}/analysis` | Admin: forget a game's analysis (the next person to analyse it saves a new one) → 204. |
@@ -183,7 +183,7 @@ Stockfish runs in the browser. The first person to analyse a game saves the eval
 ```ts
 Eval            { score: { cp } | { mate, by: "w"|"b" },   // from White's side; only the fields that apply
                   best: "e2e4" | null }                    // the engine's move in that position
-Analysis        { gameId, depth, evals: Eval[], white: { moves, accuracy }, black: { moves, accuracy }, analysedAt }
+Analysis        { gameId, depth, evals: (Eval | null)[], white: { moves, accuracy }, black: { moves, accuracy }, analysedAt }  // null: withheld (fair play)
 PlayerAccuracy  { games, average: number | null, best: GameAccuracy | null, recent: GameAccuracy[] }  // recent: last 30, oldest first
 GameAccuracy    { gameId, accuracy, colour: "WHITE"|"BLACK", result, opponent: PlayerRef, playedAt }
 Calibration     { samples, minSamples: 30, intercept: number | null, slope: number | null, low: number | null, high: number | null }
@@ -193,7 +193,7 @@ Accuracy is lichess's *game accuracy* (0–100), the same formula as the website
 
 ## Improve your game
 
-The caller's own mistakes and blunders in their confirmed games that have an analysis (for the moves as they are now), as positions to find the engine's move in. Judged exactly as the website's game review: the mover's winning chance drops by 30+ points (blunder) or 20+ (mistake); allowing a forced mate is a blunder; losing a forced mate is at least a mistake unless still 90 %+ winning; the engine's own move never counts. Inaccuracies and positions without an engine move are left out.
+The caller's own mistakes and blunders in their confirmed games that have an analysis (for the moves as they are now), as positions to find the engine's move in. Judged exactly as the website's game review: the mover's winning chance drops by 30+ points (blunder) or 20+ (mistake); allowing a forced mate is a blunder; losing a forced mate is at least a mistake unless still 90 %+ winning; the engine's own move never counts. Inaccuracies and positions without an engine move are left out, and so, while it's being played, is a mistake made in or into a position an online game is in (fair play).
 
 | Method | Path | Notes |
 |---|---|---|
@@ -248,7 +248,7 @@ The website builds the move tree and names the openings itself (chess.js and the
 
 ## Push notifications
 
-Optional: on when the server has a VAPID key pair (`PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY`). When a game is logged and waits for confirmation, the players who have to confirm it get a notification on every browser they turned notifications on in (the tag `confirm-<id>`, tapping it opens `/games/<id>`). Online play adds two: a member who is challenged (`challenge-<id>`, opens `/play`), and in daily games the player whose move it is (`move-<id>`, opens `/play/<id>`; a newer move replaces it). Clock games send none per move: they're played with the page open.
+Optional: on when the server has a VAPID key pair (`PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY`). When a game is logged and waits for confirmation, the players who have to confirm it get a notification on every browser they turned notifications on in (the tag `confirm-<id>`, tapping it opens `/games/<id>`). Online play adds two: a member who is challenged (`challenge-<id>`, opens `/play`), and in daily games the player whose move it is (`move-<id>`, opens `/play/<id>`; a newer move replaces it), and the same player again when they have less than 6 hours left ("Under 6 timer igjen på trekket mot …", same tag, sent by the server's minute sweep; see DEPLOYMENT.md, *Daily-game reminders*). Clock games send none per move: they're played with the page open.
 
 | Method | Path | Notes |
 |---|---|---|
@@ -344,6 +344,8 @@ Games played on the website, with the server as arbiter: it checks every move ag
 | POST | `/online/challenges/{id}/accept` | → 201 `OnlineGameDto`. Not your own (`online.own_challenge`, 400), not someone else's (`online.not_for_you`, 403), only while open (`online.challenge_closed`, 409). Nobody plays two clock games at once (`online.already_playing`, 409); daily games, as many as you like. |
 | POST | `/online/challenges/{id}/decline` | The person challenged → 204 (`online.not_for_you`, 403) |
 | POST | `/online/challenges/{id}/cancel` | The creator (or an admin) → 204 (`online.not_yours`, 403) |
+| GET | `/online/locked-positions` | Fair play: the positions the engine is off for, for any member → `{ version, keys: string[] }` (sorted). Each active online game locks its current position and the two before it, from the 8th half-move on. A key is the SHA-256, in hex and cut to 16 bytes (32 characters), of the position's piece placement and side to move as in a FEN (`"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b"`): castling rights, en passant and the move counters are left out, so a shuffle or another move order is the same position. `version` changes with the keys and is the `ETag` (`If-None-Match` → 304); `Cache-Control: private, max-age=10`. |
+| GET | `/online/watch?since=` | The games being played, for the Watch page (any member): `{ version, live: WatchGameDto[], daily: WatchGameDto[] }`. `live` are the clock games, the strongest pair (sum of online ratings) first; `daily` the daily games, latest move first. Also ends games whose time is up. With `since` (the `version` the page has): 204 while no game has started, ended or changed. |
 | GET | `/online/games/{id}?since=` | `OnlineGameDto` (`online.not_found`, 404). Anyone may watch. With `since` (the `version` the page has): 204 if it's still current (see Polling). |
 | POST | `/online/games/{id}/moves` | `{ uci: "e2e4"\|"e7e8q", ply, thinkMs? }` → the game. `ply` is the number of half-moves the board had: a stale or repeated move is `online.out_of_date` (409). Then `online.not_your_turn` (409), `online.illegal_move` (400). A move that arrives after the flag fell ends the game on time and answers `online.game_over`. |
 | POST | `/online/games/{id}/resign` | → the game. Before both have moved this just cancels it. |
@@ -356,6 +358,10 @@ Games played on the website, with the server as arbiter: it checks every move ag
 The moves, resign, abort and draw commands are for the players only (`online.not_a_player`, 403) and answer `online.game_over` (409) once the game has ended. An unknown challenge is `online.challenge_not_found` (404).
 
 `OnlineGameDto`: `{ id, white, black, rated, timeControl: { kind, initialSeconds, incrementSeconds, daysPerMove, label }, status: ACTIVE|FINISHED|ABORTED, result, endReason, moves, plies, lastMove, fen, turn, clock: { whiteMs, blackMs, running, toMove, serverTime, firstMoveBy, deadline }, drawOfferBy, myColour, canAbort, gameId, ratingChange, stakes, chat, startedAt, endedAt, version }`. Times are as of `serverTime`; the page counts down from when the answer arrived. `myColour` is null for a spectator. Players carry their online rating. Two fields are only filled on a single game, for its players: `stakes: { win, draw, loss }`, how the caller's online rating would change with each result if the game ended now (rated games being played; otherwise null), and `chat: { id, authorId, text, sentAt }[]`, the players' latest 100 messages, oldest first (empty for spectators and in lists). `version` changes whenever anything does, chat included.
+
+`WatchGameDto`: `{ id, white, black, rated, timeControl, plies, lastMove, fen, turn, clock, myColour, startedAt, lastMoveAt }`: the position and the clock as in `OnlineGameDto` (players with their online rating, `lastMoveAt` null before the first move), and nothing else: no move list, chat, draw offer or rating stakes. The page polls it every 2 s while a clock game is on and every 15 s otherwise, not while the tab is hidden; the clocks count down in the browser between answers.
+
+**Fair play.** No engine in the app on a position an online game being played is in, for the players or anyone watching. The online game itself has no engine until it has ended (it becomes a game, `gameId`, only then). Its position can still turn up elsewhere: in a game logged or recorded over the board, or in a line of your own on a game's review. So the website asks `GET /online/locked-positions` before it starts Stockfish and every 15 s while an engine view is open, and its engine refuses a locked position before Stockfish sees it (and evaluates nothing until the first answer has come, or while it can't be fetched). The server never hands out an engine verdict on one either: saved analyses leave them out, "Improve your game" leaves out mistakes in or into them, and an analysis can't be saved through one (`analysis.position_in_play`). Logging, recording, finishing and correcting games is never refused: two members can play the same opening over the board. Before the 8th half-move a position is an opening many games share, and isn't locked. (No website can stop someone from running a chess program on the side.)
 
 `ChallengeDto`: `{ id, createdBy, opponent /* null: open */, colour /* the creator's */, rated, timeControl, createdAt, expiresAt }`.
 

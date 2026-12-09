@@ -18,6 +18,7 @@ import { useToast } from '../components/ui/Toast'
 import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
 import { cn } from '../lib/cn'
+import { PlayerName } from '../components/chess/PlayerName'
 
 const MAX_PLAYERS = 32
 
@@ -148,9 +149,9 @@ export function TournamentNewPage() {
                       className={cn('flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left transition-colors', on ? 'bg-accent-soft text-ink' : 'text-muted hover:bg-raised')}
                     >
                       <Avatar name={u.realName} seed={u.username} size="sm" />
-                      <span className="min-w-0 flex-1 break-words">{u.realName}</span>
-                      <span className="text-[0.8125rem] text-faint tabular-nums">{u.rating}</span>
-                      <span className={cn('flex size-5 items-center justify-center rounded-md border', on ? 'border-brand bg-brand text-on-accent' : 'border-line bg-surface')}>
+                      <PlayerName name={u.realName} fit="clamp" nickname="below" className="flex-1" />
+                      <span className="shrink-0 text-[0.8125rem] text-faint tabular-nums">{u.rating}</span>
+                      <span className={cn('flex size-5 shrink-0 items-center justify-center rounded-md border', on ? 'border-brand bg-brand text-on-accent' : 'border-line bg-surface')}>
                         {on && <Check aria-hidden className="size-3.5" />}
                       </span>
                     </button>

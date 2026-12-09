@@ -94,6 +94,28 @@ public final class OnlineDtos {
     }
 
     /**
+     * A game being played, as the "Watch" page shows it: the position, whose move it is and the clock, and
+     * nothing more. No move list, chat, draw offers or rating stakes. {@code myColour}: the caller's colour,
+     * or null. {@code lastMoveAt}: null before the first move.
+     */
+    public record WatchGameDto(long id, PlayerRef white, PlayerRef black, boolean rated, TimeControlDto timeControl,
+                               int plies, String lastMove, String fen, Color turn, ClockDto clock, Color myColour,
+                               Instant startedAt, Instant lastMoveAt) {
+    }
+
+    /**
+     * The games being played. {@code live}: clock games, the strongest pair first. {@code daily}: the latest
+     * move first. {@code version} changes whenever any of them does (or one starts or ends): a page that polls
+     * sends it back as {@code since} and gets 204 while it's current.
+     */
+    /** The positions the engine is off for, as keys (see {@link FairPlay}), sorted; {@code version} changes with them. */
+    public record LockedPositions(String version, List<String> keys) {
+    }
+
+    public record Watch(String version, List<WatchGameDto> live, List<WatchGameDto> daily) {
+    }
+
+    /**
      * Everything for the "Play" page. {@code myTurn}: my games where it's my move (daily games first
      * need this). {@code playing}: every game being played, for watching. {@code recent}: my last games.
      */

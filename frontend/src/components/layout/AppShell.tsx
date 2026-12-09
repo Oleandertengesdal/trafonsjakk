@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { LOBBY_KEY } from '../../api/lobbyCache'
-import { BookOpen, GraduationCap, House, ListOrdered, LogOut, MessageSquareWarning, Plus, Puzzle, Radio, Settings, Shield, Swords, Ticket, TrendingUp, Trophy, UserRound, WifiOff } from 'lucide-react'
+import { BookOpen, Eye, GraduationCap, House, ListOrdered, LogOut, MessageSquareWarning, Plus, Puzzle, Radio, Settings, Shield, Swords, Ticket, TrendingUp, Trophy, UserRound, WifiOff } from 'lucide-react'
 import { gamesApi, onlineApi } from '../../api/endpoints'
 import { useAuth } from '../../auth/AuthProvider'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -10,6 +10,7 @@ import { cn } from '../../lib/cn'
 import { LogoMark, Wordmark } from '../brand/LogoMark'
 import { Avatar } from '../chess/Avatar'
 import { Rating } from '../chess/PlayerLink'
+import { PlayerName } from '../chess/PlayerName'
 import { LanguageSwitch } from '../ui/LanguageSwitch'
 import { useOnline } from '../../hooks/useOnline'
 import { CrashPage } from '../errors/CrashPage'
@@ -51,6 +52,7 @@ export function AppShell() {
     { to: '/leaderboard', label: t.nav.ratings, icon: TrendingUp },
     { to: '/tournaments', label: t.nav.tournaments, icon: Trophy },
     { to: '/live', label: t.nav.live, icon: Radio },
+    { to: '/watch', label: t.nav.watch, icon: Eye },
     { to: '/puzzles', label: t.nav.puzzles, icon: Puzzle },
     { to: '/improve', label: t.nav.improve, icon: GraduationCap },
     { to: '/openings', label: t.nav.openings, icon: BookOpen },
@@ -64,7 +66,7 @@ export function AppShell() {
   ]
 
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[16rem_1fr]">
+    <div className="min-h-dvh md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-control focus:bg-surface focus:px-3 focus:py-2">
         {t.nav.skipToContent}
       </a>
@@ -101,7 +103,7 @@ export function AppShell() {
             <div className="flex items-center gap-3 rounded-control px-1 py-1">
               <Avatar name={me.realName} seed={me.username} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{me.realName}</p>
+                <PlayerName name={me.realName} fit="line" nickname="hide" className="text-sm font-medium" />
                 <p className="text-[0.8125rem] text-muted">
                   <Rating value={me.rating} provisional={me.provisional} />
                 </p>

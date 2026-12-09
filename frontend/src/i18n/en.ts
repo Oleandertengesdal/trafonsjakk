@@ -33,6 +33,7 @@ export const en = {
     tournaments: 'Tournaments',
     live: 'Live',
     play: 'Play',
+    watch: 'Watch',
     openings: 'Openings',
     puzzles: 'Puzzles',
     improve: 'Improve',
@@ -92,7 +93,7 @@ export const en = {
     quarterfinals: 'Quarterfinals',
   },
   rating: {
-    provisionalHint: 'Provisional: the rating settles after a few more games',
+    provisionalHint: 'Uncertain: the rating can still move a lot, and settles after more games',
     change: (signed: string) => `Rating change ${signed}`,
   },
   splash: 'Setting up the board…',
@@ -146,7 +147,7 @@ export const en = {
       `${n} ${type === 'WIN' ? plural(n, 'win', 'wins') : type === 'LOSS' ? plural(n, 'loss', 'losses') : plural(n, 'draw', 'draws')} in a row`,
     noStreak: 'No run yet',
     ranked: (rank: number) => `Ranked #${rank} in the group`,
-    provisional: 'Provisional until your rating settles',
+    provisional: (n: number) => `On the list after ${n} games`,
     ratedGames: (n: number) => `${n} rated ${plural(n, 'game', 'games')}`,
     seeStats: 'See your statistics',
     waitingTitle: 'Waiting for your confirmation',
@@ -325,7 +326,8 @@ export const en = {
   leaderboard: {
     title: 'Ratings',
     description:
-      "Glicko-2 ratings, updated after every confirmed game. A ? means the rating is still provisional: it settles once you've played a few games.",
+(n: number) =>
+      `Glicko-2 ratings, updated after every confirmed game. You get a place on the list after ${n} games. A ? means the rating is still uncertain and can move a lot.`,
     caption: 'Leaderboard',
     empty: 'No players yet',
     player: 'Player',
@@ -338,8 +340,10 @@ export const en = {
     pool: 'Which rating',
     pools: { OTB: 'Over the board', ONLINE: 'Online' },
     onlineDescription:
-      'The online rating, from games played here with a clock or a few days per move. It started from each player’s over-the-board rating.',
+(n: number) =>
+      `The online rating, from games played here with a clock or a few days per move. It started from each player’s over-the-board rating; a place on the list after ${n} online games.`,
     onlineEmpty: 'Nobody has played a rated online game yet',
+    unranked: (n: number) => `Fewer than ${n} games: no place on the list yet`,
   },
 
   awards: {
@@ -564,7 +568,7 @@ export const en = {
     graphPool: 'Which rating to show',
     memberSince: (username: string, date: string) => `${username}, member since ${date}`,
     rank: (n: number) => `Rank #${n}`,
-    provisional: 'Provisional',
+    provisional: 'Not on the list yet',
     deviation: (rd: number) => `±${rd} deviation`,
     peak: 'Peak',
     low: (n: number) => `Low ${n}`,
@@ -833,7 +837,7 @@ export const en = {
     copyLink: 'Copy link',
     done: 'Done',
     chat: 'Google Chat',
-    chatOn: 'A message goes to your Google Chat space when a live game starts and when a game is logged.',
+    chatOn: 'A message goes to your Google Chat space when a live game starts, when a game is logged, and when someone has under 6 hours left to move in a daily game (never at night).',
     chatOff:
       'Not set up. To get messages in a Google Chat space, put the space’s webhook link in GOOGLE_CHAT_WEBHOOK_URL on the server (see docs/DEPLOYMENT.md).',
     chatTest: 'Send a test message',
@@ -967,6 +971,9 @@ export const en = {
     missedMate: (n: number) => `missed mate in ${n}`,
     better: (move: string) => `Better was ${move}.`,
     best: "The engine's first choice.",
+    notAnalysed: 'Not analysed: the position is in an online game being played now.',
+    withheld: (n: number) =>
+      `${n} ${plural(n, 'position isn’t', 'positions aren’t')} analysed: ${plural(n, 'it’s', 'they’re')} in an online game being played now. No accuracy until that game is over.`,
     evalBar: (score: string) => `Evaluation ${score}, from White's side`,
     graph: 'Evaluation through the game. White is ahead above the middle line.',
     credit: 'Stockfish 18, free software (GPLv3)',
@@ -1011,6 +1018,7 @@ export const en = {
     sameAsGame: 'That’s the move from the game.',
     notBest: (move: string) => `${move} isn’t the engine’s move.`,
     engineOff: 'The engine couldn’t start in this browser, so only the engine’s move counts.',
+    engineWithheld: 'The engine is off for the position after your move (it’s in an online game being played now), so only the engine’s move counts.',
     tryAgain: 'Try again',
     showAnswer: 'Show the answer',
     answer: (best: string, win: string) => `The engine’s move was ${best}, keeping your winning chance at ${win}.`,
@@ -1029,6 +1037,7 @@ export const en = {
     analysed: (n: number) => `${n} ${plural(n, 'game', 'games')} analysed.`,
     stopped: (n: number) => `Stopped after ${n} ${plural(n, 'game', 'games')}.`,
     failed: (n: number) => `${n} couldn’t be analysed (no moves recorded, or no connection).`,
+    withheld: (n: number) => `${n} ${plural(n, 'waits', 'wait')}: ${plural(n, 'it goes', 'they go')} through a position from an online game being played now.`,
 
     noGamesTitle: 'No games yet',
     noGamesBody: 'Once you have played games with the moves recorded, your mistakes show up here as exercises.',
@@ -1153,7 +1162,7 @@ export const en = {
     countsOnline: 'It counts for the online rating and is in the game list like any other game.',
     casualBody: 'A casual game: it doesn’t count anywhere.',
     spectating: 'You’re watching. The board updates by itself.',
-    fairPlay: 'No engine for the players during the game. When it’s over, the review opens right here.',
+    fairPlay: 'While the game is on, the app’s engine is off for the position it’s in, for everyone. When it’s over, the review opens right here.',
     soundOn: 'Turn sound on',
     soundOff: 'Turn sound off',
     premovesSet: (n: number) =>
@@ -1397,6 +1406,8 @@ export const en = {
     lines: 'The engine’s best moves',
     depth: (depth: number, max: number) => (depth >= max ? `depth ${depth}` : `depth ${depth}/${max}`),
     gameOver: 'The game is over in this position.',
+    withheld: 'The engine is off for this position: it’s in an online game being played now.',
+    withheldUnknown: 'The engine is off until the app can check which online games are being played. Check your connection.',
     play: (move: string) => `Play ${move} on the board`,
     tryMoves: 'Drag a piece, or tap one and then a square, to try your own move. Tap a line to play it.',
     variation: (from: string) => `Your own line, from ${from}`,
@@ -1417,6 +1428,38 @@ export const en = {
     toMove: (side: string) => `${side} to move`,
     beat: (winner: string, loser: string) => `${winner} beat ${loser}`,
     drew: (a: string, b: string) => `${a} and ${b} drew`,
+    online: (tc: string) => `Online · ${tc}`,
+  },
+
+  watch: {
+    title: 'Watch',
+    description: 'Online games being played right now. Games with a clock update as they’re played.',
+    live: 'With a clock',
+    liveHint: 'Blitz and rapid, move by move, with both clocks running',
+    noLive: 'No games with a clock right now.',
+    daily: 'Daily games',
+    dailyHint: 'Where they stand, and when the next move is due',
+    emptyTitle: 'Nothing is being played right now',
+    emptyBody: 'When someone starts a game online, you can follow it here, move by move, with both clocks.',
+    challenge: 'Challenge someone',
+    open: (white: string, black: string, tc: string, toMove: string) => `Watch ${white} vs. ${black}, ${tc}. ${toMove} to move.`,
+    board: (white: string, black: string) => `The position in ${white} vs. ${black}`,
+    yours: 'Your game',
+    move: (n: number) => `Move ${n}`,
+    notStarted: 'Waiting for the first moves',
+    toMove: (name: string) => `${name} to move`,
+    moveBy: (when: string) => `due ${when}`,
+    showAll: (n: number) => `Show all ${n}`,
+    showFewer: 'Show fewer',
+    speeds: { BULLET: 'Bullet', BLITZ: 'Blitz', RAPID: 'Rapid', CLASSICAL: 'Classical' },
+    rated: 'rated',
+    casual: 'casual',
+    fairPlay: 'The app’s engine is off for the positions of online games being played, for players and spectators alike. The review opens when the game is over.',
+  },
+
+  podium: {
+    label: 'The top three',
+    place: (n: number): string => (n === 1 ? 'First place' : n === 2 ? 'Second place' : 'Third place'),
   },
 
   feedback: {
@@ -1528,6 +1571,7 @@ export const en = {
       'analysis.not_found': 'This game hasn’t been analysed yet.',
       'analysis.no_moves': 'This game has no moves to analyse.',
       'analysis.wrong_length': 'The analysis doesn’t match the game’s moves.',
+      'analysis.position_in_play': 'This game goes through a position from an online game being played. The analysis can be saved once that game is over.',
       'analysis.invalid': 'The analysis couldn’t be read.',
       'rivalry.same_player': 'Pick two different players.',
       'push.not_configured': 'Notifications aren’t set up on the server.',

@@ -8,7 +8,7 @@ import { Skeleton } from '../ui/Skeleton'
  */
 export function PuzzleGrid({ children, side }: { children: ReactNode; side?: ReactNode }) {
   return (
-    <div className="grid items-start gap-x-6 gap-y-5 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+    <div className="grid grid-cols-1 items-start gap-x-6 gap-y-5 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
       {children}
       {side && <div className="flex min-w-0 flex-col gap-5 lg:col-start-2">{side}</div>}
     </div>

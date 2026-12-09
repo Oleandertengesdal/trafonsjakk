@@ -45,7 +45,7 @@ export function GamesPage() {
   return (
     <>
       <PageHeader icon={<ListOrdered />} title={t.games.title} description={t.games.description} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-[16rem_minmax(0,20rem)]">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-[16rem_minmax(0,20rem)]">
         <Select aria-label={t.games.filterPlayer} value={player} onChange={(e) => update('player', e.target.value)}>
           <option value="">{t.games.allPlayers}</option>
           {users.data?.map((u) => (
@@ -81,7 +81,7 @@ export function GamesPage() {
           <>
             <ul className={cn('divide-y divide-line py-1 transition-opacity', games.isPlaceholderData && 'opacity-60')}>
               {games.data.content.map((g) => (
-                <GameRow key={g.id} game={g} />
+                <GameRow key={g.id} game={g} perspective={player || undefined} />
               ))}
             </ul>
             {games.data.totalPages > 1 && (

@@ -52,7 +52,7 @@ export default function LiveSpectator({ game }: { game: LiveGame }) {
       aria-label={v.title}
       tabIndex={0}
       onKeyDown={onKeyDown}
-      className="grid gap-6 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent lg:grid-cols-[minmax(0,34rem)_1fr]"
+      className="grid grid-cols-1 gap-6 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]"
     >
       <div className="flex min-w-0 flex-col gap-3">
         <AnalysisBoard

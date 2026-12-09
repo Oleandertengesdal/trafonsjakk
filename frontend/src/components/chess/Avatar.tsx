@@ -1,4 +1,5 @@
 import { cn } from '../../lib/cn'
+import { plainName } from '../../lib/names'
 
 // Arched-window avatars in the facade palette.
 // Fixed, theme-independent tones so cream initials always have enough contrast.
@@ -17,7 +18,8 @@ function hash(s: string) {
 }
 
 function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
+  // Initials of the name itself, not of a nickname in quotes
+  const parts = plainName(name).split(/\s+/).filter(Boolean)
   if (parts.length === 0) return '?'
   const first = parts[0][0] ?? ''
   const last = parts.length > 1 ? (parts[parts.length - 1][0] ?? '') : ''
@@ -25,7 +27,7 @@ function initials(name: string) {
 }
 
 /** Initials in an arched window. */
-export function Avatar({ name, seed, size = 'md' }: { name: string; seed: string; size?: 'sm' | 'md' | 'lg' }) {
+export function Avatar({ name, seed, size = 'md', className }: { name: string; seed: string; size?: 'sm' | 'md' | 'lg' | 'xl'; className?: string }) {
   return (
     <span
       aria-hidden
@@ -35,6 +37,8 @@ export function Avatar({ name, seed, size = 'md' }: { name: string; seed: string
         size === 'sm' && 'h-8 w-7 pb-1.5 text-[0.6875rem]',
         size === 'md' && 'h-10 w-9 pb-2 text-[0.8125rem]',
         size === 'lg' && 'h-[4.75rem] w-16 rounded-b-[8px] pb-3.5 text-xl',
+        size === 'xl' && 'h-24 w-20 rounded-b-[9px] pb-4 text-2xl',
+        className,
       )}
     >
       {initials(name)}

@@ -134,7 +134,7 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
       />
 
       {mode === 'board' ? (
-        <div className="grid gap-4 sm:grid-cols-[minmax(0,22rem)_1fr]">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
           <div className="relative">
             <div className="overflow-hidden rounded-control border border-line">
               <Chessboard
@@ -185,7 +185,7 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
             {sans.length === 0 ? (
               <p className="text-sm text-muted">{m.none}</p>
             ) : (
-              <ol ref={listRef} aria-label={m.list} className="grid max-h-64 grid-cols-[auto_1fr_1fr] content-start gap-x-3 gap-y-0.5 overflow-y-auto font-mono text-sm tabular-nums">
+              <ol ref={listRef} aria-label={m.list} className="grid max-h-64 grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] content-start gap-x-3 gap-y-0.5 overflow-y-auto font-mono text-sm tabular-nums">
                 {rows.map((r) => (
                   <li key={r.n} className="col-span-3 grid grid-cols-subgrid">
                     <span className="text-faint">{r.n}.</span>

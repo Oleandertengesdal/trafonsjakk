@@ -78,7 +78,7 @@ export function LivePage() {
           }}
         >
           <p className="text-[0.9375rem] text-muted">{l.startHint}</p>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label={l.white}>
               {(p) => <PlayerSelect {...p} players={players.data ?? []} value={white} onChange={setWhite} exclude={black} placeholder={l.choosePlayer} />}
             </Field>

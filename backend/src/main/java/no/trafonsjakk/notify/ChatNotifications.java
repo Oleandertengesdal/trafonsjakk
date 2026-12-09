@@ -7,6 +7,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import no.trafonsjakk.config.AppProperties;
 import no.trafonsjakk.live.LiveGameRepository;
+import no.trafonsjakk.notify.ChatEvents.DeadlineSoon;
 import no.trafonsjakk.notify.ChatEvents.GameLogged;
 import no.trafonsjakk.notify.ChatEvents.LiveGameStarted;
 import org.springframework.stereotype.Component;
@@ -15,7 +16,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 /**
  * Tells the Google Chat space when a live game starts and when a game is logged, once the change has been
  * saved (nothing is announced for a request that fails). A finished live game's result lands in the same
- * thread as its start.
+ * thread as its start. Also when someone is about to run out of time in a daily game (one thread per game).
  */
 @Component
 public class ChatNotifications {
@@ -47,6 +48,13 @@ public class ChatNotifications {
         }
         String thread = live.findIdByGameId(e.gameId()).map(id -> "live-" + id).orElse("game-" + e.gameId());
         chat.post(ChatMessages.gameLogged(e, site), thread);
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    public void deadlineSoon(DeadlineSoon e) {
+        if (chat.configured()) {
+            chat.post(ChatMessages.deadlineSoon(e, site), "online-" + e.onlineGameId());
+        }
     }
 
     /** For the admin page's "send a test message": waits for Chat's answer. Null if it arrived, else why not. */

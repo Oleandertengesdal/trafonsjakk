@@ -22,7 +22,7 @@ export function AuthLayout({
   const { t } = useI18n()
   const { pathname } = useLocation()
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
+    <div className="grid grid-cols-1 min-h-dvh lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <div className="relative hidden flex-col justify-between overflow-hidden border-r border-line bg-accent-soft p-12 lg:flex">
         <div className="flex items-center gap-3">
           <LogoMark className="size-9" />

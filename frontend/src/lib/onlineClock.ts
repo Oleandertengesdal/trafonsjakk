@@ -1,7 +1,7 @@
 // The clock of an online game, as the page shows it. The server keeps the real clock; between answers
 // the page counts down by itself from the moment the answer arrived (not the server's timestamp, so a
 // wrong clock on the phone doesn't matter).
-import type { Colour, OnlineClock } from '../api/types'
+import type { Colour, OnlineClock, TimeControl } from '../api/types'
 
 export interface LivePreset {
   initialSeconds: number
@@ -53,4 +53,15 @@ export function formatClock(ms: number): string {
 /** Time to hurry: under a tenth of the starting time, or 20 seconds, whichever is less. */
 export function isLow(ms: number, initialSeconds: number): boolean {
   return ms < Math.min(20_000, initialSeconds * 100)
+}
+
+export type Speed = 'BULLET' | 'BLITZ' | 'RAPID' | 'CLASSICAL'
+
+/**
+ * How fast a clock game is, the way Lichess counts it: the starting time plus 40 increments (a game of
+ * about 40 moves) under 3 minutes is bullet, under 8 blitz, under 25 rapid, and longer is classical.
+ */
+export function speedOf(tc: Pick<TimeControl, 'initialSeconds' | 'incrementSeconds'>): Speed {
+  const estimate = tc.initialSeconds + 40 * tc.incrementSeconds
+  return estimate < 180 ? 'BULLET' : estimate < 480 ? 'BLITZ' : estimate < 1500 ? 'RAPID' : 'CLASSICAL'
 }

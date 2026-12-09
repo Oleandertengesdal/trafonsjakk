@@ -31,6 +31,8 @@ import { legalPremove, MAX_PREMOVES, premovePosition, type Premove } from '../ch
 import { formatClock, isLow, remainingMs } from '../lib/onlineClock'
 import { playLowTime, playMove, setSoundOn, soundOn, unlockSound } from '../lib/sounds'
 import { NotFoundPage } from './NotFoundPage'
+import { PlayerName } from '../components/chess/PlayerName'
+import { plainName } from '../lib/names'
 
 const PlayBoard = lazy(() => import('../components/chess/PlayBoard'))
 const GameViewer = lazy(() => import('../components/chess/GameViewer'))
@@ -201,7 +203,7 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
   const seenMessage = useRef(lastMessage?.id ?? 0)
   const popUp = useEffectEvent((m: ChatMessage) => {
     const wide = window.matchMedia?.('(min-width: 1024px)').matches ?? true
-    if (!wide && mine !== null && m.authorId !== player(mine).id) toast(`${player(opponentColour).realName}: ${m.text}`)
+    if (!wide && mine !== null && m.authorId !== player(mine).id) toast(`${plainName(player(opponentColour).realName)}: ${m.text}`)
   })
   useEffect(() => {
     if (!lastMessage || lastMessage.id <= seenMessage.current) return
@@ -286,7 +288,7 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
     <PageHeader
       title={
         <>
-          {g.white.realName} <span className="font-normal text-muted">{p.vs}</span> {g.black.realName}
+          <PlayerName name={g.white.realName} nickname="hide" /> <span className="font-normal text-muted">{p.vs}</span> <PlayerName name={g.black.realName} nickname="hide" />
         </>
       }
       description={`${g.timeControl.kind === 'DAILY' ? p.dailySummary(g.timeControl.daysPerMove, g.rated) : p.challengeSummary(g.timeControl.label, g.rated)}`}
@@ -338,7 +340,7 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
         )}
 
         {(chat || g.gameId) && (
-          <div className="grid items-start gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
             {chat}
             {g.gameId && <AfterGameSocial gameId={g.gameId} />}
           </div>
@@ -353,13 +355,13 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
       {/* On a phone the board comes first: just a line above it */}
       <div className="hidden lg:block">{header}</div>
       <div className="-mb-3 flex items-baseline justify-between gap-3 lg:hidden">
-        <h1 className="min-w-0 font-display text-[1.0625rem] leading-snug font-semibold break-words text-balance">
-          {g.white.realName} <span className="font-normal text-muted">{p.vs}</span> {g.black.realName}
+        <h1 className="min-w-0 font-display text-[1.0625rem] leading-snug font-semibold text-balance">
+          <PlayerName name={g.white.realName} nickname="hide" /> <span className="font-normal text-muted">{p.vs}</span> <PlayerName name={g.black.realName} nickname="hide" />
         </h1>
         <span className="shrink-0 text-sm text-muted">{g.timeControl.kind === 'DAILY' ? p.days(g.timeControl.daysPerMove) : g.timeControl.label}</span>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-2">
           <PlayerBar player={player(top)} colour={top} ms={clockMs(top)} game={g} />
           {exploring ? (
@@ -403,7 +405,7 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
 
               {drawFromOpponent && (
                 <div className="flex flex-wrap items-center gap-3 rounded-control bg-accent-soft px-3 py-2.5">
-                  <span className="text-[0.9375rem]">{p.drawOfferedToYou(player(opponentColour).realName)}</span>
+                  <span className="min-w-0 text-[0.9375rem] [overflow-wrap:anywhere]">{p.drawOfferedToYou(plainName(player(opponentColour).realName))}</span>
                   <span className="ml-auto flex gap-2">
                     <Button size="sm" onClick={() => void act(() => onlineApi.acceptDraw(g.id))} disabled={busy}>
                       {p.acceptDraw}
@@ -545,8 +547,9 @@ function PlayerBar({ player, colour, ms, game }: { player: PlayerRef; colour: Co
     <div className={cn('flex items-center gap-3 rounded-control border px-3 py-2', toMove ? 'border-accent/50 bg-surface' : 'border-line bg-raised/50')}>
       <Avatar name={player.realName} seed={player.username} size="sm" />
       <span className="min-w-0 flex-1">
-        <span className="block font-medium break-words">{player.realName}</span>
-        <span className="text-[0.8125rem] text-muted">
+        {/* One line next to the clock, so the bar keeps its height through the game */}
+        <PlayerName name={player.realName} fit="line" nickname="hide" className="font-medium" />
+        <span className="block text-[0.8125rem] text-muted">
           <Rating value={player.rating} provisional={player.provisional} />
         </span>
       </span>
@@ -555,7 +558,7 @@ function PlayerBar({ player, colour, ms, game }: { player: PlayerRef; colour: Co
           role="timer"
           aria-label={p.clockOf(player.realName)}
           className={cn(
-            'rounded-md px-2.5 py-1 font-display text-2xl font-semibold tabular-nums',
+            'shrink-0 rounded-md px-2.5 py-1 font-display text-2xl font-semibold tabular-nums',
             toMove ? 'bg-ink text-page' : 'text-muted',
             low && 'bg-loss text-on-accent',
           )}
@@ -575,11 +578,11 @@ function Status({ game: g, now, myTurn, waiting }: { game: Received; now: number
   const firstMoveLeft = live && g.clock.firstMoveBy ? Math.max(0, Math.ceil((Date.parse(g.clock.firstMoveBy) - Date.parse(g.clock.serverTime) - (now - g.receivedAt)) / 1000)) : null
   return (
     <div className="flex flex-col gap-1">
-      <p className="font-display text-xl font-semibold" aria-live="polite">
-        {waiting ? <Loader2 aria-hidden className="inline size-5 motion-safe:animate-spin" /> : myTurn ? p.yourMove : g.myColour ? p.waitingForMove(toMove.realName) : p.moveTo(toMove.realName)}
+      <p className="font-display text-xl font-semibold [overflow-wrap:anywhere]" aria-live="polite">
+        {waiting ? <Loader2 aria-hidden className="inline size-5 motion-safe:animate-spin" /> : myTurn ? p.yourMove : g.myColour ? p.waitingForMove(plainName(toMove.realName)) : p.moveTo(plainName(toMove.realName))}
       </p>
       {firstMoveLeft !== null && (
-        <p className="text-[0.9375rem] text-muted">{myTurn ? p.firstMove(firstMoveLeft) : p.firstMoveOpponent(toMove.realName, firstMoveLeft)}</p>
+        <p className="text-[0.9375rem] text-muted [overflow-wrap:anywhere]">{myTurn ? p.firstMove(firstMoveLeft) : p.firstMoveOpponent(plainName(toMove.realName), firstMoveLeft)}</p>
       )}
       {!live && g.clock.deadline && <p className="text-[0.9375rem] text-muted">{p.moveBy(f.relative(g.clock.deadline))}</p>}
     </div>
@@ -596,10 +599,10 @@ function Result({ game: g }: { game: Received }) {
       </div>
     )
   }
-  const headline = g.result === 'DRAW' ? p.outcome.DRAW : g.result === 'WHITE_WIN' ? p.outcome.WHITE_WIN(g.white.realName) : p.outcome.BLACK_WIN(g.black.realName)
+  const headline = g.result === 'DRAW' ? p.outcome.DRAW : g.result === 'WHITE_WIN' ? p.outcome.WHITE_WIN(plainName(g.white.realName)) : p.outcome.BLACK_WIN(plainName(g.black.realName))
   return (
     <div className="flex flex-col gap-2">
-      <p className="font-display text-xl font-semibold">
+      <p className="font-display text-xl font-semibold [overflow-wrap:anywhere]">
         <span className="mr-2 tabular-nums">{g.result === 'WHITE_WIN' ? '1–0' : g.result === 'BLACK_WIN' ? '0–1' : '½–½'}</span>
         {headline}
       </p>
@@ -608,8 +611,8 @@ function Result({ game: g }: { game: Received }) {
         <ul className="flex flex-col gap-1 text-[0.9375rem]">
           {([['WHITE', g.white, g.ratingChange.white], ['BLACK', g.black, g.ratingChange.black]] as const).map(([c, who, d]) => (
             <li key={c} className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 break-words">{who.realName}</span>
-              <span className="tabular-nums">{d.after}</span>
+              <PlayerName name={who.realName} fit="line" nickname="hide" className="flex-1" />
+              <span className="shrink-0 tabular-nums">{d.after}</span>
               <RatingDelta before={d.before} after={d.after} />
             </li>
           ))}
@@ -627,7 +630,7 @@ function MoveList({ moves }: { moves: string | null }) {
   const rows: { n: number; white: string; black: string | null }[] = []
   for (let i = 0; i < sans.length; i += 2) rows.push({ n: i / 2 + 1, white: sans[i], black: sans[i + 1] ?? null })
   return (
-    <ol className="grid max-h-72 grid-cols-[auto_1fr_1fr] content-start gap-x-3 gap-y-0.5 overflow-y-auto px-5 pt-1 pb-5 font-mono text-sm tabular-nums">
+    <ol className="grid max-h-72 grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] content-start gap-x-3 gap-y-0.5 overflow-y-auto px-5 pt-1 pb-5 font-mono text-sm tabular-nums">
       {rows.map((r) => (
         <li key={r.n} className="col-span-3 grid grid-cols-subgrid">
           <span className="text-faint">{r.n}.</span>

@@ -1,7 +1,11 @@
 package no.trafonsjakk.notify;
 
+import java.time.Duration;
+import no.trafonsjakk.notify.ChatEvents.DeadlineSoon;
 import no.trafonsjakk.notify.ChatEvents.GameLogged;
 import no.trafonsjakk.notify.ChatEvents.LiveGameStarted;
+import no.trafonsjakk.online.DeadlineText;
+import no.trafonsjakk.online.ReminderSchedule;
 
 /**
  * The text of the chat messages, in Norwegian (the group's language). Google Chat formatting: {@code *bold*},
@@ -27,8 +31,16 @@ final class ChatMessages {
         return "🏁 " + what + where + "." + link(site, "/games/" + e.gameId(), "Se partiet");
     }
 
+    static String deadlineSoon(DeadlineSoon e, String site) {
+        String left = DeadlineText.timeLeft(Duration.between(e.at(), e.deadline()));
+        return "⏳ " + bold(e.player()) + " har " + left + " på seg i dagspartiet mot " + bold(e.opponent()) + " – trekk innen "
+                + DeadlineText.due(e.deadline(), ReminderSchedule.ZONE) + ", ellers taper " + escape(e.player()) + " på tid."
+                + link(site, "/play/" + e.onlineGameId(), "Til partiet");
+    }
+
     static String test() {
-        return "✅ Trafonsjakk er koblet til denne chatten. Her kommer beskjed når et parti starter direkte eller blir registrert.";
+        return "✅ Trafonsjakk er koblet til denne chatten. Her kommer beskjed når et parti starter direkte eller blir registrert, "
+                + "og når noen snart går tom for tid i et dagsparti.";
     }
 
     private static String bold(String s) {

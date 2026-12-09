@@ -13,6 +13,8 @@ import { Textarea } from '../ui/Field'
 import { Skeleton } from '../ui/Skeleton'
 import { useToast } from '../ui/Toast'
 import { Avatar } from './Avatar'
+import { PlayerName } from './PlayerName'
+import { plainName } from '../../lib/names'
 
 const MAX = 1000
 
@@ -181,7 +183,7 @@ function ReplyForm({
   const errorText = useErrorText()
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
-  const label = to.author ? s.replyTo(to.author.realName) : s.writeReply
+  const label = to.author ? s.replyTo(plainName(to.author.realName)) : s.writeReply
 
   // Opening a reply (or switching who you answer) puts the cursor in the box.
   useEffect(() => box.current?.focus(), [to.id])
@@ -277,10 +279,10 @@ function CommentItem({ comment: c, thread, ctx, small }: { comment: GameComment;
       </Link>
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <Link to={`/players/${author.username}`} className="font-medium hover:text-accent">
-            {author.realName}
+          <Link to={`/players/${author.username}`} className="min-w-0 font-medium hover:text-accent">
+            <PlayerName name={author.realName} />
           </Link>
-          {c.replyTo && <span className="text-muted">{s.replyingTo(c.replyTo.realName)}</span>}
+          {c.replyTo && <span className="min-w-0 text-muted [overflow-wrap:anywhere]">{s.replyingTo(plainName(c.replyTo.realName))}</span>}
           <span className="text-faint">
             {f.relative(c.createdAt)}
             {c.editedAt && ` (${s.edited})`}

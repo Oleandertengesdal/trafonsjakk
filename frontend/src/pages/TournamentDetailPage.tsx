@@ -24,6 +24,8 @@ import { useErrorText } from '../i18n/useErrorText'
 import { cn } from '../lib/cn'
 import { isNotFound } from '../api/client'
 import { NotFoundPage } from './NotFoundPage'
+import { PlayerName } from '../components/chess/PlayerName'
+import { plainName } from '../lib/names'
 
 type Action = 'join' | 'leave' | 'start' | 'cancel'
 
@@ -61,7 +63,7 @@ export function TournamentDetailPage() {
         title={s.name}
         description={
           <>
-            {td.meta(formatLabel, t.common.players(s.participantCount), s.createdBy.realName)}{' '}
+            {td.meta(formatLabel, t.common.players(s.participantCount), plainName(s.createdBy.realName))}{' '}
             <span className={cn(s.status === 'IN_PROGRESS' && 'text-win', s.status === 'REGISTRATION' && 'text-gold')}>
               {t.tournamentStatus[s.status]}
               {s.status === 'IN_PROGRESS' &&
@@ -77,10 +79,10 @@ export function TournamentDetailPage() {
       {s.winner && (
         <div className="brick flex items-center gap-4 rounded-t-[2rem] rounded-b-panel px-6 py-5 text-on-accent">
           <Crown aria-hidden className="size-8 shrink-0" />
-          <div>
+          <div className="min-w-0">
             <p className="text-[0.8125rem] text-on-accent/80">{td.champion}</p>
-            <Link to={`/players/${s.winner.username}`} className="font-display text-2xl font-bold hover:underline">
-              {s.winner.realName}
+            <Link to={`/players/${s.winner.username}`} className="block font-display text-2xl font-bold hover:underline">
+              <PlayerName name={s.winner.realName} />
             </Link>
           </div>
         </div>
@@ -95,10 +97,10 @@ export function TournamentDetailPage() {
               {d.participants.map(({ player }) => (
                 <li key={player.id} className="flex items-center gap-3 rounded-control px-3 py-2.5">
                   <Avatar name={player.realName} seed={player.username} size="sm" />
-                  <Link to={`/players/${player.username}`} className="min-w-0 flex-1 break-words hover:text-accent">
-                    {player.realName}
+                  <Link to={`/players/${player.username}`} className="min-w-0 flex-1 hover:text-accent">
+                    <PlayerName name={player.realName} fit="clamp" nickname="below" />
                   </Link>
-                  <Rating value={player.rating} provisional={player.provisional} className="text-sm text-muted" />
+                  <Rating value={player.rating} provisional={player.provisional} className="shrink-0 text-sm text-muted" />
                 </li>
               ))}
             </ul>
@@ -184,7 +186,7 @@ function RoundRobinView({ detail: d }: { detail: TournamentDetail }) {
         </div>
       </Panel>
       <Panel title={td.pairings}>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {d.rounds.map((r) => (
             <section key={r.number} className="border-t border-line px-5 py-4">
               <h3 className={cn('mb-2 text-sm font-medium', r.number === d.currentRound ? 'text-accent' : 'text-muted')}>
@@ -239,7 +241,7 @@ function SwissView({ detail: d }: { detail: TournamentDetail }) {
                   <td className="w-full max-w-0 py-2.5">
                     <Link to={`/players/${s.player.username}`} className="flex min-w-[8rem] items-center gap-2.5 hover:text-accent">
                       <Avatar name={s.player.realName} seed={s.player.username} size="sm" />
-                      <span className="min-w-0 break-words">{s.player.realName}</span>
+                      <PlayerName name={s.player.realName} fit="clamp" nickname="hide" />
                     </Link>
                   </td>
                   <td className="px-3 py-2.5 text-right font-medium tabular-nums">{f.decimal1(s.points).replace(/[.,]0$/, '')}</td>
@@ -255,7 +257,7 @@ function SwissView({ detail: d }: { detail: TournamentDetail }) {
         </div>
       </Panel>
       <Panel title={td.pairings}>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {[...d.rounds].reverse().map((r) => (
             <section key={r.number} className="border-t border-line px-5 py-4">
               <h3 className={cn('mb-2 text-sm font-medium', r.number === d.currentRound ? 'text-accent' : 'text-muted')}>
@@ -265,8 +267,8 @@ function SwissView({ detail: d }: { detail: TournamentDetail }) {
               <ul className="flex flex-col gap-1.5">
                 {r.matches.map((m) =>
                   m.status === 'BYE' && m.white ? (
-                    <li key={m.id} className="text-center text-[0.9375rem] text-muted">
-                      {td.bye(m.white.realName)}
+                    <li key={m.id} className="text-center text-[0.9375rem] text-muted [overflow-wrap:anywhere]">
+                      {td.bye(plainName(m.white.realName))}
                     </li>
                   ) : (
                     <PairingLine key={m.id} match={m} />
@@ -288,7 +290,7 @@ function PairingLine({ match: m }: { match: Match }) {
   const mine = m.white.id === me!.id || m.black.id === me!.id
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_4.5rem_minmax(0,1fr)] items-center gap-2 text-[0.9375rem]">
-      <span className={cn('text-right break-words', m.result === 'WHITE_WIN' && 'font-semibold')}>{m.white.realName}</span>
+      <PlayerName name={m.white.realName} fit="clamp" nickname="hide" className={cn('text-right', m.result === 'WHITE_WIN' && 'font-semibold')} />
       <span className="text-center">
         {m.result ? (
           <ResultMark result={m.result} />
@@ -304,7 +306,7 @@ function PairingLine({ match: m }: { match: Match }) {
           <span className="text-faint">–</span>
         )}
       </span>
-      <span className={cn('break-words', m.result === 'BLACK_WIN' && 'font-semibold')}>{m.black.realName}</span>
+      <PlayerName name={m.black.realName} fit="clamp" nickname="hide" className={cn(m.result === 'BLACK_WIN' && 'font-semibold')} />
     </li>
   )
 }

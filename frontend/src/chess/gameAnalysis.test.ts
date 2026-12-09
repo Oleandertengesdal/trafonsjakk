@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { positions, type PositionEval } from './analysis'
+import { positionKey, readyLocks, setLocks } from './fairPlay'
 import { analyseGame, cacheKey } from './gameAnalysis'
 
 const SANS = ['f3', 'e5', 'g4', 'Qh4#']
@@ -10,7 +11,10 @@ function fakeEngine() {
 }
 
 describe('analyseGame', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => {
+    localStorage.clear()
+    setLocks(readyLocks('none', []))
+  })
 
   it('evaluates every position once (a finished game needs no engine for the last one), reporting progress', async () => {
     const engine = fakeEngine()
@@ -38,5 +42,22 @@ describe('analyseGame', () => {
     expect(evals).toBeNull()
     expect(engine.evaluate).toHaveBeenCalledTimes(2)
     expect(localStorage.getItem(cacheKey(SANS))).toBeNull()
+  })
+
+  it('leaves out positions the engine is off for, without asking the engine, and keeps nothing on this device', async () => {
+    setLocks(readyLocks('v1', [positionKey(fens[1]), positionKey(fens[2])]))
+    const engine = fakeEngine()
+    const evals = await analyseGame(engine, SANS)
+    expect(evals).toEqual([{ score: { cp: 0 }, best: 'e2e4' }, null, null, { score: { cp: 30 }, best: 'e2e4' }, { score: { mate: 0, by: 'b' }, best: null }])
+    expect(engine.evaluate.mock.calls.map(([fen]) => fen)).toEqual([fens[0], fens[3]])
+    expect(localStorage.getItem(cacheKey(SANS))).toBeNull()
+
+    // Once free, only the gaps are evaluated, and then it's remembered
+    setLocks(readyLocks('v2', []))
+    const again = fakeEngine()
+    const filled = await analyseGame(again, SANS, { known: evals })
+    expect(again.evaluate.mock.calls.map(([fen]) => fen)).toEqual([fens[1], fens[2]])
+    expect(filled!.every((e) => e !== null)).toBe(true)
+    expect(localStorage.getItem(cacheKey(SANS))).not.toBeNull()
   })
 })

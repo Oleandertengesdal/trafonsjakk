@@ -20,6 +20,7 @@ import { useWakeLock } from '../hooks/useWakeLock'
 import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
 import { NotFoundPage } from './NotFoundPage'
+import { PlayerName } from '../components/chess/PlayerName'
 
 const MoveRecorder = lazy(() => import('../components/chess/MoveRecorder'))
 const LiveSpectator = lazy(() => import('../components/chess/LiveSpectator'))
@@ -55,7 +56,7 @@ export function LiveGamePage() {
       <PageHeader
         title={
           <>
-            {g.white.realName} <span className="font-normal text-muted">{t.live.vs}</span> {g.black.realName}
+            <PlayerName name={g.white.realName} nickname="hide" /> <span className="font-normal text-muted">{t.live.vs}</span> <PlayerName name={g.black.realName} nickname="hide" />
           </>
         }
         action={g.status === 'LIVE' ? <LiveDot label={t.live.liveBadge} /> : undefined}
@@ -215,7 +216,7 @@ function Recorder({ game }: { game: LiveGame }) {
     ) : null
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,34rem)_1fr]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
       <Panel>
         <div className="flex flex-col gap-3 p-4 sm:p-5">
           <p className="text-[0.9375rem] text-muted">{l.youRecord}</p>

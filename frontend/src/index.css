@@ -115,6 +115,8 @@ body {
   margin: 0;
   min-height: 100dvh;
   background: var(--c-page);
+  /* A safety net for long unbroken words (names, chat): break them rather than widen the page */
+  overflow-wrap: break-word;
 }
 
 :focus-visible {
@@ -165,6 +167,13 @@ body {
   to { opacity: 1; transform: none; }
 }
 .rise { animation: rise 420ms var(--ease-out-quint) both; }
+
+/* The leaderboard podium's stone steps rise once, when the page opens */
+@keyframes podium-rise {
+  from { transform: scaleY(0.3); opacity: 0.5; }
+  to { transform: none; opacity: 1; }
+}
+.podium-step { transform-origin: bottom; animation: podium-rise 560ms var(--ease-out-quint) both; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

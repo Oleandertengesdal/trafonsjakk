@@ -3,6 +3,7 @@ import type { ImproveOverview } from '../../api/types'
 import { useI18n } from '../../i18n/I18nProvider'
 import { Button } from '../ui/Button'
 import type { AnalyseRun } from './useAnalyseGames'
+import { plainName } from '../../lib/names'
 
 type Unanalysed = ImproveOverview['unanalysed'][number]
 
@@ -42,9 +43,9 @@ export function AnalysePanel({
       <div aria-live="polite" className="flex flex-col gap-2 empty:hidden">
         {running && (
           <>
-            <p className="text-[0.875rem]">
+            <p className="text-[0.875rem] [overflow-wrap:anywhere]">
               {i.analysing(run.index + 1, run.total)}
-              {current && <span className="text-muted"> · {i.against(current.opponent.realName)}</span>}
+              {current && <span className="text-muted"> · {i.against(plainName(current.opponent.realName))}</span>}
             </p>
             {run.positions && (
               <div
@@ -65,6 +66,7 @@ export function AnalysePanel({
           <p className="text-[0.875rem]">
             {run.status === 'done' ? i.analysed(run.analysed) : i.stopped(run.analysed)}
             {run.failed > 0 && <span className="text-muted"> {i.failed(run.failed)}</span>}
+            {run.withheld > 0 && <span className="text-muted"> {i.withheld(run.withheld)}</span>}
           </p>
         )}
         {run.status === 'error' && <p className="text-[0.875rem] text-accent">{t.analysis.failed}</p>}

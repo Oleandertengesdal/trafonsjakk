@@ -17,6 +17,8 @@ import { useToast } from '../components/ui/Toast'
 import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
 import { ResetLinkButton } from '../components/admin/ResetLinkButton'
+import { PlayerName } from '../components/chess/PlayerName'
+import { plainName } from '../lib/names'
 
 export function AdminPage() {
   const { me } = useAuth()
@@ -109,7 +111,7 @@ export function AdminPage() {
                   const pending = updateUser.isPending && updateUser.variables?.id === u.id
                   return (
                     <tr key={u.id} className="border-t border-line">
-                      <td className="w-full max-w-0 px-5 py-3 break-words">
+                      <td className="w-full max-w-0 px-5 py-3 [overflow-wrap:anywhere]">
                         <Link to={`/players/${u.username}`} className="font-medium hover:text-accent">
                           {u.realName}
                         </Link>
@@ -194,9 +196,9 @@ function HeldRow({ game: g }: { game: Game }) {
     <li className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
       <div className="min-w-0">
         <Link to={`/games/${g.id}`} className="flex flex-wrap items-center gap-x-2 font-medium hover:text-accent">
-          {g.white.realName} <ResultMark result={g.result} /> {g.black.realName}
+          <PlayerName name={g.white.realName} /> <ResultMark result={g.result} /> <PlayerName name={g.black.realName} />
         </Link>
-        <p className="text-[0.8125rem] text-muted">{t.admin.heldLine(g.reportedBy.realName, f.date(g.playedAt))}</p>
+        <p className="text-[0.8125rem] text-muted [overflow-wrap:anywhere]">{t.admin.heldLine(plainName(g.reportedBy.realName), f.date(g.playedAt))}</p>
       </div>
       <AdminResolveControls game={g} />
     </li>
@@ -209,9 +211,9 @@ function DisputeRow({ game: g }: { game: Game }) {
     <li className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
       <div className="min-w-0">
         <Link to={`/games/${g.id}`} className="flex flex-wrap items-center gap-x-2 font-medium hover:text-accent">
-          {g.white.realName} <ResultMark result={g.result} /> {g.black.realName}
+          <PlayerName name={g.white.realName} /> <ResultMark result={g.result} /> <PlayerName name={g.black.realName} />
         </Link>
-        <p className="text-[0.8125rem] text-muted">{t.admin.disputeLine(g.reportedBy.realName, f.date(g.playedAt), g.disputeReason ?? '')}</p>
+        <p className="text-[0.8125rem] text-muted [overflow-wrap:anywhere]">{t.admin.disputeLine(plainName(g.reportedBy.realName), f.date(g.playedAt), g.disputeReason ?? '')}</p>
       </div>
       <AdminResolveControls game={g} />
     </li>

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { EngineLine, PositionEval } from './analysis'
+import { positions, type EngineLine } from './analysis'
 import { Engine } from './engine'
-import { analyseGame, cachedEvals, cacheKey } from './gameAnalysis'
+import { engineAccess, EngineWithheld, withheldEvals, type EngineAccess } from './fairPlay'
+import { analyseGame, cachedEvals, cacheKey, type ReviewEvals } from './gameAnalysis'
+import { useLockedPositions } from './useLockedPositions'
 
 /** What the engine is doing for the board. */
 export type StockfishState =
@@ -12,6 +14,11 @@ export type StockfishState =
   | { status: 'reviewing'; done: number; total: number }
   /** Thinking about the position on the board; `lines` is empty until its first thought. */
   | { status: 'ready'; depth: number; lines: EngineLine[] }
+  /**
+   * Not looking at the position on the board (fair play): it's in an online game being played (`locked`), or
+   * the list of those positions couldn't be fetched (`unavailable`).
+   */
+  | { status: 'withheld'; reason: Exclude<EngineAccess, 'open' | 'checking'> }
 
 /** Below this depth the engine's first choice still jumps around: no arrow yet, so the board stays calm. */
 export const ARROW_DEPTH = 8
@@ -31,17 +38,28 @@ function signature(depth: number, lines: EngineLine[]) {
  * position once, remembered on this device), then thinks about `fen`, the position on the board, reporting
  * its best lines as it looks deeper. A new position (a move, stepping back, your own move) starts over.
  * One engine does both, so the device never runs two at once; it rests while the page is hidden.
+ * <p>
+ * Fair play (chess/fairPlay.ts): while enabled it keeps the list of positions the engine is off for up to date,
+ * evaluates nothing until that list has come, never looks at a position on it (`withheld`), and the review's
+ * evaluations of such positions are null. Once they're free again the review fills them in.
  */
 export function useStockfish({ enabled, fen, review }: { enabled: boolean; fen: string | null; review?: string[] }) {
   const engine = useRef<Engine | null>(null)
   const [loaded, setLoaded] = useState(0)
   const [failed, setFailed] = useState(false)
+  const locks = useLockedPositions(enabled)
+  const access: EngineAccess = fen ? engineAccess(fen, locks) : 'open'
+  const lockVersion = locks.status === 'ready' ? locks.version : null
 
   const key = review ? cacheKey(review) : null
+  const fens = useMemo(() => (review ? positions(review).map((p) => p.fen) : null), [review])
   const cached = useMemo(() => (key && review ? cachedEvals(review) : null), [key, review])
-  const [computed, setComputed] = useState<{ key: string; evals: PositionEval[] } | null>(null)
-  const evals = cached ?? (computed && computed.key === key ? computed.evals : null)
-  const needsReview = !!review && !evals
+  const [computed, setComputed] = useState<{ key: string; evals: ReviewEvals } | null>(null)
+  const raw = cached ?? (computed && computed.key === key ? computed.evals : null)
+  // Gaps the engine may now fill (their positions are free again) send the review back to work on them
+  const gapsToFill = !!raw && !!fens && locks.status === 'ready' && raw.some((e, i) => e === null && engineAccess(fens[i], locks) === 'open')
+  const needsReview = !!review && (!raw || gapsToFill)
+  const evals = useMemo(() => (raw && fens ? withheldEvals(raw, fens, locks) : null), [raw, fens, locks])
   const [progress, setProgress] = useState<{ key: string; done: number } | null>(null)
   const [result, setResult] = useState<{ fen: string; depth: number; lines: EngineLine[] } | null>(null)
 
@@ -65,26 +83,30 @@ export function useStockfish({ enabled, fen, review }: { enabled: boolean; fen: 
     }
   }, [enabled])
 
-  // The review: every position of the game, once
+  // The review: every position of the game, once (not before the list of locked positions is known)
   useEffect(() => {
     const e = engine.current
-    if (!enabled || !e || !needsReview || !review || !key) return
+    if (!enabled || !e || !needsReview || !review || !key || lockVersion === null) return
     let cancelled = false
     ;(async () => {
       await Promise.resolve()
-      const out = await analyseGame(e, review, { onProgress: (done) => setProgress({ key, done }), cancelled: () => cancelled })
+      const out = await analyseGame(e, review, {
+        onProgress: (done) => setProgress({ key, done }),
+        cancelled: () => cancelled,
+        known: raw,
+      })
       if (cancelled || !out) return
       setComputed({ key, evals: out })
     })().catch(() => !cancelled && setFailed(true))
     return () => {
       cancelled = true
     }
-  }, [enabled, loaded, needsReview, review, key])
+  }, [enabled, loaded, needsReview, review, key, lockVersion, raw])
 
-  // Thinking about the position on the board, once the review is done
+  // Thinking about the position on the board, once the review is done, if the engine may look at it
   useEffect(() => {
     const e = engine.current
-    if (!enabled || !e || !fen || needsReview) return
+    if (!enabled || !e || !fen || needsReview || access !== 'open') return
     let current = true
     let shown = ''
     const best = new Map<number, EngineLine>()
@@ -106,7 +128,7 @@ export function useStockfish({ enabled, fen, review }: { enabled: boolean; fen: 
         if (!current) return
         best.set(line.rank, line)
         flushTimer ??= window.setTimeout(flush, REFRESH_MS)
-      }).catch(() => current && setFailed(true))
+      }).catch((err) => current && !(err instanceof EngineWithheld) && setFailed(true))
     }
     const settle = window.setTimeout(search, SETTLE_MS)
     // Rest while the page is hidden, and carry on when it's back
@@ -119,15 +141,17 @@ export function useStockfish({ enabled, fen, review }: { enabled: boolean; fen: 
       document.removeEventListener('visibilitychange', onVisibility)
       void e.halt()
     }
-  }, [enabled, loaded, fen, needsReview])
+  }, [enabled, loaded, fen, needsReview, access])
 
   let state: StockfishState
   if (!enabled) state = { status: 'off' }
   else if (failed) state = { status: 'error' }
-  else if (!loaded) state = { status: 'loading' }
+  else if (locks.status === 'unavailable') state = { status: 'withheld', reason: 'unavailable' }
+  else if (!loaded || locks.status === 'checking') state = { status: 'loading' }
   else if (needsReview && review) state = { status: 'reviewing', done: progress?.key === key ? progress.done : 0, total: review.length + 1 }
+  else if (access === 'locked') state = { status: 'withheld', reason: 'locked' }
   else state = result && result.fen === fen ? { status: 'ready', depth: result.depth, lines: result.lines } : { status: 'ready', depth: 0, lines: [] }
-  return { state, evals }
+  return { state, evals, locks }
 }
 
 const MODE_KEY = 'tf-analysis-mode'

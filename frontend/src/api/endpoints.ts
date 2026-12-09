@@ -23,6 +23,7 @@ import type {
   LeaderboardRow,
   LiveGame,
   Lobby,
+  LockedPositions,
   Me,
   Mistake,
   MyMatch,
@@ -49,6 +50,7 @@ import type {
   TournamentDetail,
   TournamentFormat,
   TournamentSummary,
+  Watch,
 } from './types'
 
 export const authApi = {
@@ -231,6 +233,11 @@ export const liveApi = {
 
 export const onlineApi = {
   lobby: () => api<Lobby>('/api/online'),
+  /** The games being played. With {@code since} (the version the page has): undefined if nothing has changed. */
+  watch: (since?: string) =>
+    api<Watch | undefined>(since === undefined ? '/api/online/watch' : `/api/online/watch?since=${encodeURIComponent(since)}`),
+  /** The positions the engine is off for (fair play), as keys; see chess/fairPlay.ts. */
+  lockedPositions: () => api<LockedPositions>('/api/online/locked-positions'),
   challenge: (req: ChallengeRequest) => api<Challenge>('/api/online/challenges', { method: 'POST', body: json(req) }),
   accept: (id: number) => api<OnlineGame>(`/api/online/challenges/${id}/accept`, { method: 'POST' }),
   decline: (id: number) => api<void>(`/api/online/challenges/${id}/decline`, { method: 'POST' }),

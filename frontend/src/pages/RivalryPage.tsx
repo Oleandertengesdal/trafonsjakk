@@ -18,6 +18,8 @@ import { Panel } from '../components/ui/Panel'
 import { Skeleton } from '../components/ui/Skeleton'
 import { useI18n } from '../i18n/I18nProvider'
 import { NotFoundPage } from './NotFoundPage'
+import { PlayerName } from '../components/chess/PlayerName'
+import { firstName, plainName } from '../lib/names'
 
 export function RivalryPage() {
   const { a = '', b = '' } = useParams()
@@ -39,7 +41,7 @@ export function RivalryPage() {
     )
   }
   const d = q.data
-  const first = (p: PlayerRef) => p.realName.split(' ')[0]
+  const first = (p: PlayerRef) => firstName(p.realName)
   const side = (s: 'A' | 'B' | null) => (s === 'A' ? first(d.a) : s === 'B' ? first(d.b) : null)
   const o = d.overall
 
@@ -47,7 +49,7 @@ export function RivalryPage() {
     <div className="flex flex-col gap-6">
       <section aria-label={r.title(d.a.realName, d.b.realName)} className="flex flex-col gap-5">
         <h1 className="sr-only">{r.title(d.a.realName, d.b.realName)}</h1>
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-6">
           <PlayerSide player={d.a} />
           <div className="text-center">
             <p className="font-display text-[2.5rem] leading-none font-bold tracking-[-0.03em] tabular-nums sm:text-[3.25rem]">
@@ -60,10 +62,10 @@ export function RivalryPage() {
           <PlayerSide player={d.b} end />
         </div>
         {o.games > 0 && <SplitBar record={o} a={first(d.a)} b={first(d.b)} />}
-        <label className="flex flex-wrap items-center gap-2 text-sm text-muted">
+        <label className="flex flex-wrap items-center gap-2 text-sm text-muted [overflow-wrap:anywhere]">
           {r.compareWith(first(d.a))}
           <Select
-            className="w-auto"
+            className="w-auto max-w-full"
             value={d.b.username}
             onChange={(e) => navigate(`/rivalry/${encodeURIComponent(d.a.username)}/${encodeURIComponent(e.target.value)}`)}
           >
@@ -108,8 +110,8 @@ export function RivalryPage() {
             <div className="px-2 pt-2 pb-4 sm:px-4">
               {sa.data && sb.data ? (
                 <RivalryChart
-                  a={{ name: d.a.realName, since: sa.data.player.memberSince, history: sa.data.ratingHistory }}
-                  b={{ name: d.b.realName, since: sb.data.player.memberSince, history: sb.data.ratingHistory }}
+                  a={{ name: plainName(d.a.realName), since: sa.data.player.memberSince, history: sa.data.ratingHistory }}
+                  b={{ name: plainName(d.b.realName), since: sb.data.player.memberSince, history: sb.data.ratingHistory }}
                 />
               ) : sa.isError || sb.isError ? (
                 <ErrorNotice error={sa.error ?? sb.error} onRetry={() => void Promise.all([sa.refetch(), sb.refetch()])} />
@@ -141,7 +143,7 @@ export function RivalryPage() {
           <Panel title={r.allGames(o.games)}>
             <ul className="divide-y divide-line pb-2">
               {d.games.map((g) => (
-                <GameRow key={g.id} game={g} />
+                <GameRow key={g.id} game={g} perspective={d.a.username} />
               ))}
             </ul>
           </Panel>
@@ -162,8 +164,8 @@ function PlayerSide({ player, end }: { player: PlayerRef; end?: boolean }) {
       className={`flex min-w-0 flex-col items-center gap-2 hover:text-accent sm:flex-row ${end ? 'sm:flex-row-reverse sm:text-right' : ''}`}
     >
       <Avatar name={player.realName} seed={player.username} size="lg" />
-      <span className="min-w-0 text-center sm:text-inherit">
-        <span className="block font-display text-lg leading-tight font-semibold break-words sm:text-xl">{player.realName}</span>
+      <span className="max-w-full min-w-0 text-center sm:text-inherit">
+        <PlayerName name={player.realName} fit="clamp" nickname="below" className="font-display text-lg leading-tight font-semibold sm:text-xl" />
         <span className="text-sm text-muted">
           <Rating value={player.rating} provisional={player.provisional} />
         </span>
@@ -184,9 +186,9 @@ function SplitBar({ record, a, b }: { record: RivalryRecord; a: string; b: strin
         {record.bWins > 0 && <span className="bg-ink" style={{ width: w(record.bWins) }} />}
       </div>
       <p className="mt-2 flex justify-between gap-3 text-[0.8125rem] text-muted tabular-nums">
-        <span>{r.wins(a, record.aWins)}</span>
-        <span>{r.draws(record.draws)}</span>
-        <span>{r.wins(b, record.bWins)}</span>
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{r.wins(a, record.aWins)}</span>
+        <span className="shrink-0">{r.draws(record.draws)}</span>
+        <span className="min-w-0 flex-1 text-right [overflow-wrap:anywhere]">{r.wins(b, record.bWins)}</span>
       </p>
     </div>
   )
@@ -196,7 +198,7 @@ function Fact({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col-reverse rounded-panel border border-line bg-surface px-4 py-3.5">
       <dt className="mt-1 text-[0.8125rem] text-muted">{label}</dt>
-      <dd className="font-display text-[1.0625rem] leading-snug font-semibold">{value}</dd>
+      <dd className="font-display text-[1.0625rem] leading-snug font-semibold [overflow-wrap:anywhere]">{value}</dd>
     </div>
   )
 }

@@ -5,12 +5,15 @@ import { Clock, Swords } from 'lucide-react'
 import { LOBBY_KEY } from '../api/lobbyCache'
 import { YourMoveRow } from '../components/play/YourMoves'
 import { useNow } from '../lib/useNow'
+import { cn } from '../lib/cn'
+import { plainName } from '../lib/names'
 import { onlineApi, usersApi } from '../api/endpoints'
 import type { Challenge, ChallengeColour, ClockKind, Lobby, OnlineGame } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { Avatar } from '../components/chess/Avatar'
 import { PlayerSelect } from '../components/chess/PlayerSelect'
 import { Rating } from '../components/chess/PlayerLink'
+import { PlayerName } from '../components/chess/PlayerName'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Button } from '../components/ui/Button'
 import { ErrorNotice } from '../components/ui/ErrorNotice'
@@ -58,7 +61,8 @@ export function PlayPage() {
 }
 
 function LobbyView({ lobby }: { lobby: Lobby }) {
-  const p = useI18n().t.play
+  const { t } = useI18n()
+  const p = t.play
   const others = lobby.playing.filter((g) => g.myColour === null)
   // Your move and challenges to you come first, in one place; the rest of your games wait for the opponent
   const notMyTurn = lobby.myGames.filter((g) => !lobby.myTurn.some((m) => m.id === g.id))
@@ -86,7 +90,7 @@ function LobbyView({ lobby }: { lobby: Lobby }) {
         </section>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[1fr_24rem]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <Panel title={p.myGames}>
           {notMyTurn.length === 0 ? (
             <p className="flex items-start gap-3 px-5 pt-1 pb-5 text-[0.9375rem] text-muted">
@@ -107,7 +111,7 @@ function LobbyView({ lobby }: { lobby: Lobby }) {
       </div>
 
       {(lobby.myChallenges.length > 0 || lobby.openChallenges.length > 0) && (
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {lobby.myChallenges.length > 0 && (
             <Panel title={p.myChallenges}>
               <ul className="divide-y divide-line">
@@ -129,7 +133,14 @@ function LobbyView({ lobby }: { lobby: Lobby }) {
         </div>
       )}
 
-      <Panel title={p.playing}>
+      <Panel
+        title={p.playing}
+        action={
+          <Link to="/watch" className="text-sm font-medium text-accent hover:underline">
+            {t.watch.title}
+          </Link>
+        }
+      >
         {others.length === 0 ? (
           <p className="px-5 pt-1 pb-5 text-[0.9375rem] text-muted">{p.nobodyPlaying}</p>
         ) : (
@@ -167,8 +178,8 @@ function GameRowItem({ game: g }: { game: OnlineGame }) {
     <li>
       <Link to={`/play/${g.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-raised/60">
         <span className="min-w-0 flex-1">
-          <span className="block font-medium break-words">
-            {g.white.realName} <span className="font-normal text-muted">{p.vs}</span> {g.black.realName}
+          <span className="block font-medium [overflow-wrap:anywhere]">
+            <PlayerName name={g.white.realName} nickname="hide" /> <span className="font-normal text-muted">{p.vs}</span> <PlayerName name={g.black.realName} nickname="hide" />
           </span>
           <span className="flex items-center gap-1.5 text-[0.8125rem] text-muted">
             <Clock aria-hidden className="size-3.5" />
@@ -182,7 +193,19 @@ function GameRowItem({ game: g }: { game: OnlineGame }) {
             <span className="text-[0.8125rem] font-medium text-accent">{p.watch}</span>
           ) : null
         ) : (
-          <span className="font-display font-semibold tabular-nums text-muted">{result ?? '–'}</span>
+          <span
+            className={cn(
+              'font-display font-semibold tabular-nums',
+              // Your result in your colours: green for a win, red for a loss
+              !g.result || g.myColour === null || g.result === 'DRAW'
+                ? 'text-muted'
+                : (g.result === 'WHITE_WIN') === (g.myColour === 'WHITE')
+                  ? 'text-win'
+                  : 'text-loss',
+            )}
+          >
+            {result ?? '–'}
+          </span>
         )}
       </Link>
     </li>
@@ -229,8 +252,8 @@ function ChallengeRow({ challenge: c, kind }: { challenge: Challenge; kind: 'toM
     <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 px-5 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
       {who ? <Avatar name={who.realName} seed={who.username} size="sm" /> : <Swords aria-hidden className="size-5 text-muted" />}
       <span className="min-w-0">
-        <span className="block font-medium break-words">
-          {kind === 'toMe' ? p.challengedYou(c.createdBy.realName) : kind === 'open' ? p.openBy(c.createdBy.realName) : who ? p.waitingFor(who.realName) : p.openToAnyone}
+        <span className="block font-medium [overflow-wrap:anywhere]">
+          {kind === 'toMe' ? p.challengedYou(plainName(c.createdBy.realName)) : kind === 'open' ? p.openBy(plainName(c.createdBy.realName)) : who ? p.waitingFor(plainName(who.realName)) : p.openToAnyone}
           {who && (
             <span className="ml-1.5 text-[0.8125rem] font-normal text-muted">
               <Rating value={who.rating} provisional={who.provisional} />

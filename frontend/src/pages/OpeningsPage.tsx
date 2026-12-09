@@ -22,6 +22,7 @@ import { Skeleton, SkeletonRows } from '../components/ui/Skeleton'
 import { useI18n } from '../i18n/I18nProvider'
 import { cn } from '../lib/cn'
 import { NotFoundPage } from './NotFoundPage'
+import { firstName, plainName } from '../lib/names'
 
 const SCORE = { WHITE_WIN: '1–0', BLACK_WIN: '0–1', DRAW: '½–½' } as const
 type Colour = 'both' | 'white' | 'black'
@@ -85,7 +86,7 @@ export function OpeningsPage() {
   return (
     <>
       <PageHeader icon={<BookOpen />} title={o.title} description={o.description} />
-      <div className="mb-5 grid gap-3 sm:grid-cols-[16rem_18rem] sm:items-center">
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-[16rem_18rem] sm:items-center">
         <Select aria-label={o.filterPlayer} value={player} onChange={(e) => update({ player: e.target.value || null, colour: null })}>
           <option value="">{o.everyone}</option>
           {users.data?.map((u) => (
@@ -112,7 +113,7 @@ export function OpeningsPage() {
       </div>
 
       {games.isPending || book.isPending ? (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,30rem)_1fr]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
           <Skeleton className="aspect-square w-full" />
           <SkeletonRows rows={6} />
         </div>
@@ -129,7 +130,7 @@ export function OpeningsPage() {
       ) : (
         explorer && (
           <div className="flex flex-col gap-6">
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,30rem)_1fr]">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
               <div className="flex min-w-0 flex-col gap-3">
                 <AnalysisBoard
                   id="opening-explorer"
@@ -174,7 +175,7 @@ export function OpeningsPage() {
                         <tr className="text-left text-[0.8125rem] text-muted">
                           <th scope="col" className="px-5 py-2 font-medium">{o.move}</th>
                           <th scope="col" className="px-3 py-2 text-right font-medium">{o.games}</th>
-                          <th scope="col" className="hidden w-2/5 px-3 py-2 font-medium sm:table-cell">{me ? o.resultsFor(me.realName.split(' ')[0]) : o.results}</th>
+                          <th scope="col" className="hidden w-2/5 px-3 py-2 font-medium sm:table-cell">{me ? o.resultsFor(firstName(me.realName)) : o.results}</th>
                           <th scope="col" className="px-5 py-2 text-right font-medium">{me ? o.score : o.whiteScore}</th>
                         </tr>
                       </thead>
@@ -210,8 +211,8 @@ export function OpeningsPage() {
                       {node.games.slice(0, 8).map((g) => (
                         <li key={g.id}>
                           <Link to={`/games/${g.id}`} className="flex items-baseline justify-between gap-3 px-5 py-2.5 text-[0.9375rem] hover:bg-raised/60">
-                            <span className="min-w-0 truncate">
-                              {g.white.realName} – {g.black.realName}
+                            <span className="min-w-0 truncate" title={`${g.white.realName} – ${g.black.realName}`}>
+                              {plainName(g.white.realName)} – {plainName(g.black.realName)}
                             </span>
                             <span className="shrink-0 text-muted tabular-nums">
                               {SCORE[g.result]}, {f.date(g.playedAt)}
@@ -235,7 +236,7 @@ export function OpeningsPage() {
                     <tr className="text-left text-[0.8125rem] text-muted">
                       <th scope="col" className="px-5 py-2 font-medium">{o.opening}</th>
                       <th scope="col" className="px-3 py-2 text-right font-medium">{o.games}</th>
-                      <th scope="col" className="hidden w-1/3 px-3 py-2 font-medium sm:table-cell">{me ? o.resultsFor(me.realName.split(' ')[0]) : o.results}</th>
+                      <th scope="col" className="hidden w-1/3 px-3 py-2 font-medium sm:table-cell">{me ? o.resultsFor(firstName(me.realName)) : o.results}</th>
                       <th scope="col" className="px-5 py-2 text-right font-medium">{me ? o.score : o.whiteScore}</th>
                     </tr>
                   </thead>

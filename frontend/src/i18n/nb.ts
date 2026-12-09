@@ -34,6 +34,7 @@ export const nb: Dict = {
     tournaments: 'Turneringer',
     live: 'Direkte',
     play: 'Spill',
+    watch: 'Se på',
     openings: 'Åpninger',
     puzzles: 'Oppgaver',
     improve: 'Bli bedre',
@@ -93,7 +94,7 @@ export const nb: Dict = {
     quarterfinals: 'Kvartfinaler',
   },
   rating: {
-    provisionalHint: 'Foreløpig: ratingen stabiliserer seg etter noen flere partier',
+    provisionalHint: 'Usikker: ratingen kan fortsatt flytte seg mye, og stabiliserer seg etter flere partier',
     change: (signed) => `Ratingendring ${signed}`,
   },
   splash: 'Setter opp brettet …',
@@ -146,7 +147,7 @@ export const nb: Dict = {
     streak: (type, n) => `${n} ${type === 'WIN' ? flertall(n, 'seier', 'seire') : type === 'LOSS' ? 'tap' : 'remis'} på rad`,
     noStreak: 'Ingen rekke ennå',
     ranked: (rank) => `Nummer ${rank} i gjengen`,
-    provisional: 'Foreløpig til ratingen din har stabilisert seg',
+    provisional: (n) => `Du kommer på listen etter ${n} partier`,
     ratedGames: (n) => `${n} ${flertall(n, 'ratet parti', 'ratede partier')}`,
     seeStats: 'Se statistikken din',
     waitingTitle: 'Venter på din bekreftelse',
@@ -324,7 +325,8 @@ export const nb: Dict = {
   leaderboard: {
     title: 'Rating',
     description:
-      'Glicko-2-rating, oppdatert etter hvert bekreftede parti. Et ? betyr at ratingen fortsatt er foreløpig: den stabiliserer seg når du har spilt noen partier.',
+(n) =>
+      `Glicko-2-rating, oppdatert etter hvert bekreftede parti. Du får plass på listen etter ${n} partier. Et ? betyr at ratingen fortsatt er usikker og kan flytte seg mye.`,
     caption: 'Ratingliste',
     empty: 'Ingen spillere ennå',
     player: 'Spiller',
@@ -337,8 +339,10 @@ export const nb: Dict = {
     pool: 'Hvilken rating',
     pools: { OTB: 'På brettet', ONLINE: 'Nett' },
     onlineDescription:
-      'Nettratingen, fra partier spilt her med klokke eller noen dager per trekk. Den startet fra hver spillers rating på brettet.',
+(n) =>
+      `Nettratingen, fra partier spilt her med klokke eller noen dager per trekk. Den startet fra hver spillers rating på brettet; plass på listen etter ${n} nettpartier.`,
     onlineEmpty: 'Ingen har spilt et ratet nettparti ennå',
+    unranked: (n) => `Færre enn ${n} partier: ingen plass på listen ennå`,
   },
 
   awards: {
@@ -559,7 +563,7 @@ export const nb: Dict = {
     graphPool: 'Hvilken rating som vises',
     memberSince: (username, date) => `${username}, medlem siden ${date}`,
     rank: (n) => `Nummer ${n}`,
-    provisional: 'Foreløpig',
+    provisional: 'Ikke på listen ennå',
     deviation: (rd) => `±${rd} usikkerhet`,
     peak: 'Toppnotering',
     low: (n) => `Bunn ${n}`,
@@ -827,7 +831,7 @@ export const nb: Dict = {
     copyLink: 'Kopier lenken',
     done: 'Ferdig',
     chat: 'Google Chat',
-    chatOn: 'Det kommer en melding i Google Chat-rommet deres når et parti starter direkte og når et parti blir registrert.',
+    chatOn: 'Det kommer en melding i Google Chat-rommet deres når et parti starter direkte, når et parti blir registrert, og når noen har under 6 timer igjen på trekket i et dagsparti (aldri om natten).',
     chatOff:
       'Ikke satt opp. For å få meldinger i et Google Chat-rom, legg rommets webhook-lenke i GOOGLE_CHAT_WEBHOOK_URL på serveren (se docs/DEPLOYMENT.md).',
     chatTest: 'Send en testmelding',
@@ -961,6 +965,9 @@ export const nb: Dict = {
     missedMate: (n) => `gikk glipp av matt i ${n}`,
     better: (move) => `Bedre var ${move}.`,
     best: 'Motorens førstevalg.',
+    notAnalysed: 'Ikke analysert: stillingen står i et nettparti som spilles nå.',
+    withheld: (n) =>
+      `${n} ${n === 1 ? 'stilling er' : 'stillinger er'} ikke analysert: ${n === 1 ? 'den' : 'de'} står i et nettparti som spilles nå. Ingen nøyaktighet før det partiet er ferdig.`,
     evalBar: (score) => `Stillingen ${score}, sett fra hvit`,
     graph: 'Stillingen gjennom partiet. Hvit leder over midtlinjen.',
     credit: 'Stockfish 18, fri programvare (GPLv3)',
@@ -1004,6 +1011,7 @@ export const nb: Dict = {
     sameAsGame: 'Det er det samme trekket som i partiet.',
     notBest: (move) => `${move} er ikke motorens trekk.`,
     engineOff: 'Motoren fikk ikke startet i denne nettleseren, så bare motorens trekk teller.',
+    engineWithheld: 'Motoren er av for stillingen etter trekket ditt (den står i et nettparti som spilles nå), så bare motorens trekk teller.',
     tryAgain: 'Prøv igjen',
     showAnswer: 'Vis svaret',
     answer: (best, win) => `Motorens trekk var ${best}, og da er vinnersjansen din ${win}.`,
@@ -1022,6 +1030,7 @@ export const nb: Dict = {
     analysed: (n) => `${n} ${n === 1 ? 'parti' : 'partier'} analysert.`,
     stopped: (n) => `Stoppet etter ${n} ${n === 1 ? 'parti' : 'partier'}.`,
     failed: (n) => `${n} kunne ikke analyseres (ingen trekk ført, eller ingen forbindelse).`,
+    withheld: (n) => `${n} ${n === 1 ? 'parti venter' : 'partier venter'}: ${n === 1 ? 'det går' : 'de går'} gjennom en stilling fra et nettparti som spilles nå.`,
 
     noGamesTitle: 'Ingen partier ennå',
     noGamesBody: 'Når du har spilt partier med trekkene ført, dukker feilene dine opp her som oppgaver.',
@@ -1104,7 +1113,7 @@ export const nb: Dict = {
     watch: 'Se på',
     recent: 'Dine siste partier',
     vs: 'mot',
-    moveTo: (name) => `${name} i trekket`,
+    moveTo: (name) => `${name} skal trekke`,
     yourMove: 'Ditt trekk',
     waitingForMove: (name) => `Venter på ${name}`,
     firstMove: (seconds) => `Gjør første trekk innen ${seconds} sek, ellers avbrytes partiet.`,
@@ -1146,7 +1155,7 @@ export const nb: Dict = {
     countsOnline: 'Det teller på nettratingen og står i partilista som alle andre partier.',
     casualBody: 'Et uratet parti: det teller ingen steder.',
     spectating: 'Du ser på. Brettet oppdateres av seg selv.',
-    fairPlay: 'Ingen motor for spillerne under partiet. Når det er ferdig, åpnes gjennomgangen rett her.',
+    fairPlay: 'Mens partiet spilles, er motoren i appen av for stillingen det står i, for alle. Når det er ferdig, åpnes gjennomgangen rett her.',
     soundOn: 'Slå på lyd',
     soundOff: 'Slå av lyd',
     premovesSet: (n: number) =>
@@ -1382,6 +1391,8 @@ export const nb: Dict = {
     lines: 'Motorens beste trekk',
     depth: (depth: number, max: number) => (depth >= max ? `dybde ${depth}` : `dybde ${depth}/${max}`),
     gameOver: 'Partiet er over i denne stillingen.',
+    withheld: 'Motoren er av for denne stillingen: den står i et nettparti som spilles nå.',
+    withheldUnknown: 'Motoren er av til appen får sjekket hvilke nettpartier som spilles nå. Sjekk nettforbindelsen.',
     play: (move: string) => `Spill ${move} på brettet`,
     tryMoves: 'Dra en brikke, eller trykk på en og så et felt, for å prøve ditt eget trekk. Trykk på en linje for å spille den.',
     variation: (from: string) => `Din egen variant, fra ${from}`,
@@ -1402,6 +1413,38 @@ export const nb: Dict = {
     toMove: (side) => `${side} i trekket`,
     beat: (winner, loser) => `${winner} slo ${loser}`,
     drew: (a, b) => `${a} og ${b} spilte remis`,
+    online: (tc) => `På nett · ${tc}`,
+  },
+
+  watch: {
+    title: 'Se på',
+    description: 'Nettpartier som spilles akkurat nå. Partier med klokke oppdateres mens de spilles.',
+    live: 'Med klokke',
+    liveHint: 'Lyn- og hurtigsjakk, trekk for trekk, med begge klokkene i gang',
+    noLive: 'Ingen partier med klokke akkurat nå.',
+    daily: 'Dagspartier',
+    dailyHint: 'Hvordan det står, og når neste trekk må komme',
+    emptyTitle: 'Ingen spiller akkurat nå',
+    emptyBody: 'Når noen starter et nettparti, kan du følge det her, trekk for trekk, med begge klokkene.',
+    challenge: 'Utfordre noen',
+    open: (white, black, tc, toMove) => `Se ${white} mot ${black}, ${tc}. ${toMove} i trekket.`,
+    board: (white, black) => `Stillingen i ${white} mot ${black}`,
+    yours: 'Ditt parti',
+    move: (n) => `Trekk ${n}`,
+    notStarted: 'Venter på de første trekkene',
+    toMove: (name) => `${name} skal trekke`,
+    moveBy: (when) => `frist ${when}`,
+    showAll: (n) => `Vis alle ${n}`,
+    showFewer: 'Vis færre',
+    speeds: { BULLET: 'Bullet', BLITZ: 'Lynsjakk', RAPID: 'Hurtigsjakk', CLASSICAL: 'Langsjakk' },
+    rated: 'ratet',
+    casual: 'uratet',
+    fairPlay: 'Motoren i appen er av for stillingene i nettpartier som spilles, både for spillerne og for dem som ser på. Gjennomgangen åpner når partiet er ferdig.',
+  },
+
+  podium: {
+    label: 'De tre beste',
+    place: (n) => (n === 1 ? 'Førsteplass' : n === 2 ? 'Andreplass' : 'Tredjeplass'),
   },
 
   feedback: {
@@ -1513,6 +1556,7 @@ export const nb: Dict = {
       'analysis.not_found': 'Dette partiet er ikke analysert ennå.',
       'analysis.no_moves': 'Dette partiet har ingen trekk å analysere.',
       'analysis.wrong_length': 'Analysen passer ikke med trekkene i partiet.',
+      'analysis.position_in_play': 'Partiet går gjennom en stilling fra et nettparti som spilles nå. Analysen kan lagres når det er ferdig.',
       'analysis.invalid': 'Analysen kunne ikke leses.',
       'rivalry.same_player': 'Velg to forskjellige spillere.',
       'push.not_configured': 'Varsler er ikke satt opp på serveren.',

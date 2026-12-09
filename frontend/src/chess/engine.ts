@@ -1,4 +1,7 @@
-// Talks to Stockfish (public/engine, GPLv3) running in a Web Worker, over the UCI text protocol.
+// Talks to Stockfish (public/engine, GPLv3) running in a Web Worker, over the UCI text protocol. Every position
+// goes through the fair-play gate first (chess/fairPlay.ts): one an online game being played is in never
+// reaches Stockfish.
+import { assertEngineAllowed } from './fairPlay'
 import { parseInfoLine, scoreFromInfo, type EngineLine, type PositionEval } from './analysis'
 
 export const ENGINE_URL = '/engine/stockfish-18-lite-single.js'
@@ -48,11 +51,13 @@ export class Engine {
 
   /**
    * Evaluates one position (for the whole-game review); the score comes back from White's side. Waits its
-   * turn behind, and stops, any live search, so one engine can do both.
+   * turn behind, and stops, any live search, so one engine can do both. Fails with EngineWithheld for a
+   * position the engine is off for (fair play).
    */
   evaluate(fen: string): Promise<PositionEval> {
     return this.enqueue(async () => {
       await this.halt()
+      await assertEngineAllowed(fen)
       this.setLines(1)
       const toMove = fen.split(' ')[1] === 'b' ? 'b' : 'w'
       let score: PositionEval['score'] | null = null
@@ -74,11 +79,13 @@ export class Engine {
 
   /**
    * Searches `fen` until `depth`, calling `onLine` every time one of the best `lines` continuations
-   * improves. A new call stops the previous search first, so the newest position always wins.
+   * improves. A new call stops the previous search first, so the newest position always wins. Fails with
+   * EngineWithheld for a position the engine is off for (fair play), after stopping the previous search.
    */
   analyse(fen: string, onLine: (line: EngineLine) => void, { depth = LIVE_DEPTH, lines = LIVE_LINES } = {}): Promise<void> {
     return this.enqueue(async () => {
       await this.halt()
+      await assertEngineAllowed(fen)
       this.setLines(lines)
       const toMove = fen.split(' ')[1] === 'b' ? 'b' : 'w'
       this.worker.postMessage(`position fen ${fen}`)

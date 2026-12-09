@@ -1,14 +1,27 @@
-# Optional: pings the API so the free Render instance doesn't fall asleep during the evening.
-# Disabled by default. To enable, uncomment `schedule`, and set the repository variable
-# API_HEALTH_URL (Settings → Secrets and variables → Actions → Variables), e.g.
-# https://trafonsjakk-api.onrender.com/actuator/health
-# A single free instance running 24/7 uses ~744 of Render's 750 free hours a month.
+# Optional: wakes the free Render API on a schedule. Disabled by default.
+#
+# To enable:
+#   1. Set the repository variable API_HEALTH_URL (Settings → Secrets and variables → Actions → Variables), e.g.
+#      https://trafonsjakk-api.onrender.com/actuator/health
+#   2. Uncomment `schedule:` and ONE of the cron lines below.
+#
+# A) Daily-game reminders: once an hour, 05:07–21:07 UTC (07–22 Norwegian time in winter, 07–23 in summer).
+#    The "under 6 hours" reminders are sent by the API itself, so they only go out while it's awake; with this
+#    they're at most about an hour late, and the 22:00 ones (for deadlines in the night) go out on time. Nothing
+#    is posted to the group chat at night anyway, so there's no need to wake it then.
+#    Cost on an otherwise idle month: ~140 of Render's 750 free instance-hours and ~46 of Neon's 100 free
+#    CU-hours (each wake keeps the API up ~16 min and the database ~21 min). See docs/DEPLOYMENT.md.
+# B) No cold starts on chess night: every 14 min, 15:00–23:59 UTC. ~280 Render hours, ~70 Neon CU-hours.
+#
+# Don't use both, and don't ping around the clock: Neon suspends the database for the rest of the month once
+# its 100 CU-hours are used up, which takes the whole site down.
 name: Keep API warm
 
 on:
   workflow_dispatch:
   # schedule:
-  #   - cron: '*/14 15-23 * * *'   # every 14 min, 15:00–23:59 UTC
+  #   - cron: '7 5-21 * * *'       # A: daily-game reminders, hourly
+  #   - cron: '*/14 15-23 * * *'   # B: chess night
 
 permissions: {}
 
@@ -17,4 +30,5 @@ jobs:
     runs-on: ubuntu-latest
     if: vars.API_HEALTH_URL != ''
     steps:
-      - run: curl -fsS --max-time 90 "${{ vars.API_HEALTH_URL }}"
+      # A sleeping API takes about a minute to start
+      - run: curl -fsS --max-time 120 --retry 2 --retry-delay 10 "${{ vars.API_HEALTH_URL }}"

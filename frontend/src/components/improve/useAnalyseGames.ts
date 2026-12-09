@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { analysisApi, gamesApi } from '../../api/endpoints'
+import { positions, type PositionEval } from '../../chess/analysis'
 import { DEPTH, type Engine } from '../../chess/engine'
+import { settledLocks, withheldEvals } from '../../chess/fairPlay'
 import { analyseGame } from '../../chess/gameAnalysis'
 import { parseMoves } from '../../chess/moves'
 
@@ -9,7 +11,8 @@ export type AnalyseRun =
   | { status: 'idle' }
   /** Game `index` (0-based) of `total`; `positions` once its moves are known. */
   | { status: 'running'; index: number; total: number; positions: { done: number; total: number } | null; stopping: boolean }
-  | { status: 'done' | 'stopped'; analysed: number; failed: number }
+  /** `withheld`: games left for later because they go through a position the engine is off for (fair play). */
+  | { status: 'done' | 'stopped'; analysed: number; failed: number; withheld: number }
   /** The engine didn't start. */
   | { status: 'error' }
 
@@ -18,7 +21,8 @@ export const IMPROVE_KEY = ['improve'] as const
 /**
  * Analyses games one after another in this browser, the same way the game viewer does (every position
  * at the review depth, saved with analysisApi.save), and refreshes the overview after each one, so their
- * mistakes turn up as exercises. Can be stopped between positions.
+ * mistakes turn up as exercises. Can be stopped between positions. A game that goes through a position the
+ * engine is off for (fair play: an online game being played is in it) isn't saved: it waits for later.
  */
 export function useAnalyseGames(getEngine: () => Promise<Engine>) {
   const queryClient = useQueryClient()
@@ -42,6 +46,7 @@ export function useAnalyseGames(getEngine: () => Promise<Engine>) {
       setRun({ status: 'running', index: 0, total, positions: null, stopping: false })
       let analysed = 0
       let failed = 0
+      let withheld = 0
       try {
         let engine: Engine
         try {
@@ -60,14 +65,25 @@ export function useAnalyseGames(getEngine: () => Promise<Engine>) {
               failed++
               continue
             }
-            const positions = parsed.sans.length + 1
+            const total = parsed.sans.length + 1
+            // Fail closed: without the list of locked positions, nothing is analysed
+            if ((await settledLocks()).status !== 'ready') {
+              failed++
+              continue
+            }
             const evals = await analyseGame(engine, parsed.sans, {
               cancelled: () => cancelled.current,
               onProgress: (done) =>
-                setRun((r) => (r.status === 'running' && r.index === index ? { ...r, positions: { done, total: positions } } : r)),
+                setRun((r) => (r.status === 'running' && r.index === index ? { ...r, positions: { done, total } } : r)),
             })
             if (!evals) break
-            const saved = await analysisApi.save(gameId, DEPTH, evals)
+            const fens = positions(parsed.sans).map((p) => p.fen)
+            const shown = withheldEvals(evals, fens)
+            if (shown.some((e) => e === null)) {
+              withheld++
+              continue
+            }
+            const saved = await analysisApi.save(gameId, DEPTH, shown as PositionEval[])
             queryClient.setQueryData(['analysis', gameId], saved)
             analysed++
             void queryClient.invalidateQueries({ queryKey: IMPROVE_KEY })
@@ -75,7 +91,7 @@ export function useAnalyseGames(getEngine: () => Promise<Engine>) {
             failed++
           }
         }
-        setRun({ status: cancelled.current ? 'stopped' : 'done', analysed, failed })
+        setRun({ status: cancelled.current ? 'stopped' : 'done', analysed, failed, withheld })
       } finally {
         running.current = false
       }

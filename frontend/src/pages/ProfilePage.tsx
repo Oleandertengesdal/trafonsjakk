@@ -17,10 +17,14 @@ import { ErrorNotice } from '../components/ui/ErrorNotice'
 import { Panel } from '../components/ui/Panel'
 import { Segmented } from '../components/ui/Segmented'
 import { Skeleton } from '../components/ui/Skeleton'
+import { StatTile } from '../components/ui/StatTile'
+import { Sparkline } from '../components/year/Sparkline'
 import { useI18n } from '../i18n/I18nProvider'
 import { cn } from '../lib/cn'
 import { isNotFound } from '../api/client'
 import { NotFoundPage } from './NotFoundPage'
+import { PlayerName } from '../components/chess/PlayerName'
+import { firstName, plainName } from '../lib/names'
 
 export function ProfilePage() {
   const username = useParams().username ?? ''
@@ -44,40 +48,45 @@ export function ProfilePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Identity + rating */}
-      <section className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex min-w-0 items-end gap-4">
-          <Avatar name={p.realName} seed={p.username} size="lg" />
+      {/* Identity + rating: an arched card under a strip of the brick facade */}
+      <section className="overflow-hidden rounded-t-[2.5rem] rounded-b-panel border border-line bg-surface shadow-panel">
+        <div aria-hidden className="brick h-14 sm:h-20" />
+        <div className="grid grid-cols-1 gap-5 px-5 pb-5 sm:px-7 sm:pb-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:gap-8">
           <div className="min-w-0">
-            <h1 className="font-display text-[1.875rem] leading-tight font-bold tracking-[-0.025em] break-words sm:text-[2.25rem]">{p.realName}</h1>
-            <p className="text-[0.9375rem] text-muted">
+            <Avatar name={p.realName} seed={p.username} size="xl" className="-mt-12 ring-4 ring-surface sm:-mt-14" />
+            <h1 className="mt-3 font-display text-[1.875rem] leading-[1.1] font-bold tracking-[-0.025em] sm:text-[2.25rem]">
+              <PlayerName name={p.realName} nickname="below" />
+            </h1>
+            <p className="mt-1.5 text-[0.9375rem] text-muted [overflow-wrap:anywhere]">
               {pr.memberSince(p.username, f.date(p.memberSince))}
               {p.role === 'ADMIN' && <span className="ml-2 rounded-md bg-raised px-1.5 py-0.5 text-[0.75rem] text-muted">{t.common.admin}</span>}
             </p>
           </div>
-        </div>
-        <div className="grid grid-cols-[auto_auto] justify-start gap-x-6 gap-y-4 sm:flex sm:items-end sm:text-right">
-          <div className="col-span-2">
-            <p className="text-[0.8125rem] text-muted">{p.rank ? pr.rank(p.rank) : pr.provisional}</p>
-            <p className="font-display text-[3.25rem] leading-none font-bold tracking-[-0.04em]">
-              <Rating value={p.rating} provisional={p.provisional} />
-            </p>
-            <p className="mt-1 text-[0.8125rem] text-faint">{pr.deviation(p.rd)}</p>
-          </div>
-          <div className="sm:border-l sm:border-line sm:pl-6">
-            <p className="text-[0.8125rem] text-muted">{pr.peak}</p>
-            <p className="font-display text-2xl font-semibold text-accent tabular-nums">{s.peakRating}</p>
-            <p className="mt-1 text-[0.8125rem] text-faint">{pr.low(s.lowestRating)}</p>
-          </div>
-          {p.online.games > 0 && (
-            <div className="border-l border-line pl-6">
-              <p className="text-[0.8125rem] text-muted">{p.online.rank ? pr.onlineRank(p.online.rank) : pr.onlineRating}</p>
-              <p className="font-display text-2xl font-semibold tabular-nums">
-                <Rating value={p.online.rating} provisional={p.online.provisional} />
-              </p>
-              <p className="mt-1 text-[0.8125rem] text-faint">{pr.onlineGames(p.online.games)}</p>
-            </div>
-          )}
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] lg:w-[35rem]">
+            <StatTile
+              label={p.rank ? pr.rank(p.rank) : pr.provisional}
+              value={<Rating value={p.rating} provisional={p.provisional} />}
+              sub={pr.deviation(p.rd)}
+              size="lg"
+            >
+              {s.ratingHistory.length > 2 && (
+                <Sparkline
+                  start={s.ratingHistory.slice(-30)[0].rating}
+                  points={s.ratingHistory.slice(-30).slice(1).map((r) => r.rating)}
+                  className="h-7 w-full max-w-[9rem] text-accent"
+                />
+              )}
+            </StatTile>
+            <StatTile label={pr.peak} value={s.peakRating} valueClassName="text-accent" sub={pr.low(s.lowestRating)} />
+            {p.online.games > 0 && (
+              <StatTile
+                label={p.online.rank ? pr.onlineRank(p.online.rank) : pr.onlineRating}
+                value={<Rating value={p.online.rating} provisional={p.online.provisional} />}
+                sub={pr.onlineGames(p.online.games)}
+              />
+            )}
+            {played && <StatTile label={pr.games} value={s.totals.games} sub={`${f.pct(s.totals.winRate)} ${pr.winRate}`} />}
+          </dl>
         </div>
       </section>
 
@@ -97,28 +106,28 @@ export function ProfilePage() {
 
       {!played ? (
         <Panel>
-          <EmptyState icon={<Swords />} title={pr.noGamesTitle(p.realName.split(' ')[0])}>
+          <EmptyState icon={<Swords />} title={pr.noGamesTitle(firstName(p.realName))}>
             {pr.noGamesBody}
           </EmptyState>
         </Panel>
       ) : (
         <>
-          <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <RatingPanel stats={s} />
             <RecordPanel stats={s} />
           </div>
 
-          <div className="grid gap-6 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <ColoursPanel stats={s} />
             <StreaksPanel stats={s} />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <HeadToHeadPanel stats={s} />
             <HighlightsPanel stats={s} />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <Panel title={pr.gamesPerMonth}>
               <div className="px-3 pt-1 pb-3">
                 <ActivityBars activity={s.activity} />
@@ -140,7 +149,7 @@ export function ProfilePage() {
         {games.data && games.data.content.length > 0 ? (
           <ul className="divide-y divide-line pb-2">
             {games.data.content.map((g) => (
-              <GameRow key={g.id} game={g} />
+              <GameRow key={g.id} game={g} perspective={p.username} />
             ))}
           </ul>
         ) : games.isPending ? (
@@ -180,8 +189,8 @@ function AccuracyPanel({ username }: { username: string }) {
             <div className="mt-auto border-t border-line pt-4 text-[0.9375rem]">
               <p className="text-muted">{pr.bestGame}</p>
               <Link to={`/games/${q.data.best.gameId}`} className="mt-0.5 flex items-baseline justify-between gap-3 hover:text-accent">
-                <span className="min-w-0 break-words">{pr.bestGameAgainst(q.data.best.opponent.realName, f.date(q.data.best.playedAt))}</span>
-                <span className="font-display font-semibold tabular-nums">{f.pct(q.data.best.accuracy / 100)}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{pr.bestGameAgainst(plainName(q.data.best.opponent.realName), f.date(q.data.best.playedAt))}</span>
+                <span className="shrink-0 font-display font-semibold tabular-nums">{f.pct(q.data.best.accuracy / 100)}</span>
               </Link>
             </div>
           </>
@@ -325,7 +334,7 @@ function HeadToHeadPanel({ stats: s }: { stats: Stats }) {
                   className="flex min-w-[8rem] items-center gap-2.5 hover:text-accent"
                 >
                   <Avatar name={h.opponent.realName} seed={h.opponent.username} size="sm" />
-                  <span className="min-w-0 break-words">{h.opponent.realName}</span>
+                  <PlayerName name={h.opponent.realName} fit="clamp" nickname="hide" />
                 </Link>
               </td>
               <td className="px-3 py-2.5 text-right tabular-nums">{h.games}</td>
@@ -361,16 +370,16 @@ function HighlightsPanel({ stats: s }: { stats: Stats }) {
       label: pr.bestWin,
       value: (
         <Link to={`/games/${s.bestWin.gameId}`} className="hover:text-accent">
-          {pr.bestWinValue(s.bestWin.opponent.realName, s.bestWin.opponentRating)}
+          {pr.bestWinValue(plainName(s.bestWin.opponent.realName), s.bestWin.opponentRating)}
         </Link>
       ),
     })
-  if (s.nemesis) items.push({ icon: <Skull className="text-loss" />, label: pr.nemesis, value: pr.nemesisValue(s.nemesis.opponent.realName, s.nemesis.losses) })
+  if (s.nemesis) items.push({ icon: <Skull className="text-loss" />, label: pr.nemesis, value: pr.nemesisValue(plainName(s.nemesis.opponent.realName), s.nemesis.losses) })
   if (s.favoriteVictim)
     items.push({
       icon: <Crown className="text-gold" />,
       label: pr.favouriteOpponent,
-      value: pr.favouriteOpponentValue(s.favoriteVictim.opponent.realName, s.favoriteVictim.wins),
+      value: pr.favouriteOpponentValue(plainName(s.favoriteVictim.opponent.realName), s.favoriteVictim.wins),
     })
   if (s.favoriteOpening)
     items.push({
@@ -389,7 +398,7 @@ function HighlightsPanel({ stats: s }: { stats: Stats }) {
             </span>
             <div className="min-w-0">
               <p className="text-[0.8125rem] text-muted">{it.label}</p>
-              <p className="text-[0.9375rem]">{it.value}</p>
+              <p className="text-[0.9375rem] [overflow-wrap:anywhere]">{it.value}</p>
             </div>
           </li>
         ))}
@@ -409,7 +418,7 @@ function ProfileSkeleton() {
           <Skeleton className="h-4 w-40" />
         </div>
       </div>
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Skeleton className="h-80 rounded-panel" />
         <Skeleton className="h-80 rounded-panel" />
       </div>

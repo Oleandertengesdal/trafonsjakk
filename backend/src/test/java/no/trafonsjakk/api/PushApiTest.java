@@ -9,12 +9,14 @@ import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import no.trafonsjakk.online.DeadlineReminders;
 import no.trafonsjakk.push.PushTestKeys;
 import no.trafonsjakk.support.ApiSession.Response;
 import no.trafonsjakk.support.IntegrationTest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
@@ -188,6 +190,35 @@ class PushApiTest extends IntegrationTest {
         assertThat(bob.api().post("/api/push/status", Map.of("endpoint", endpoint("/b0"))).json().path("subscribed").asBoolean()).isFalse();
         assertThat(bob.api().post("/api/push/status", Map.of("endpoint", endpoint("/b11"))).json().path("subscribed").asBoolean()).isTrue();
         assertThat(bob.api().post("/api/push/test").json().path("sent").asInt()).isEqualTo(10);
+    }
+
+    @Autowired
+    DeadlineReminders reminders;
+
+    @Test
+    void aPlayerRunningOutOfTimeInADailyGameIsWarnedEvenWithoutGoogleChat() throws Exception {
+        PushTestKeys phone = new PushTestKeys();
+        alice.api().post("/api/push/subscriptions", subscription(endpoint("/alice-phone"), phone));
+        long challenge = alice.api().post("/api/online/challenges", Map.of("kind", "DAILY", "daysPerMove", 1, "colour", "WHITE",
+                "rated", true, "opponentId", bob.id())).json().path("id").asLong();
+        long id = bob.api().post("/api/online/challenges/" + challenge + "/accept").json().path("id").asLong();
+        alice.api().post("/api/online/games/" + id + "/moves", Map.of("uci", "e2e4", "ply", 0));
+        bob.api().post("/api/online/games/" + id + "/moves", Map.of("uci", "e7e5", "ply", 1));
+        // Alice's turn, started a week from now at noon: her six hours start the day after at 06:00 UTC
+        java.time.Instant start = java.time.Instant.now().plus(7, java.time.temporal.ChronoUnit.DAYS)
+                .truncatedTo(java.time.temporal.ChronoUnit.DAYS).plus(12, java.time.temporal.ChronoUnit.HOURS);
+        jdbc.update("update online_games set turn_started_at = ? where id = ?", java.sql.Timestamp.from(start), id);
+        java.time.Instant deadline = start.plus(1, java.time.temporal.ChronoUnit.DAYS);
+        assertThat(reminders.remind(no.trafonsjakk.online.ReminderSchedule.remindAt(deadline, no.trafonsjakk.online.ReminderSchedule.ZONE)))
+                .isEqualTo(1);
+        JsonNode message;
+        do {
+            Received r = next();
+            assertThat(r.path()).isEqualTo("/alice-phone");
+            message = JsonMapper.builder().build().readTree(phone.decrypt(r.body()));
+        } while (message.path("title").asString().startsWith("Ditt trekk"));
+        assertThat(message.path("title").asString()).startsWith("Under ").endsWith(" igjen på trekket mot Real " + bob.username());
+        assertThat(message.path("url").asString()).isEqualTo("/play/" + id);
     }
 
     @Test

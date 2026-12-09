@@ -15,6 +15,7 @@ import no.trafonsjakk.analysis.AnalysisService.EvalDto;
 import no.trafonsjakk.analysis.AnalysisService.ScoreDto;
 import no.trafonsjakk.analysis.GameAccuracy.Score;
 import no.trafonsjakk.chess.Color;
+import no.trafonsjakk.chess.Position;
 import no.trafonsjakk.common.ApiException;
 import no.trafonsjakk.common.CurrentUser;
 import no.trafonsjakk.improve.ImproveRepository.GameRow;
@@ -23,6 +24,7 @@ import no.trafonsjakk.improve.ImproveRepository.TryKey;
 import no.trafonsjakk.improve.MistakeFinder.Eval;
 import no.trafonsjakk.improve.MistakeFinder.Found;
 import no.trafonsjakk.improve.MistakeFinder.Judgement;
+import no.trafonsjakk.online.FairPlay;
 import no.trafonsjakk.user.PlayerRef;
 import no.trafonsjakk.user.User;
 import no.trafonsjakk.user.UserRepository;
@@ -34,7 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * "Improve your game": the mistakes and blunders a player made in their own confirmed, analysed games, as
  * positions to find the engine's move in. Worked out from the saved analyses on every request (they change when
- * the moves do); only the tries are stored.
+ * the moves do); only the tries are stored. A mistake made in, or into, a position an online game being played
+ * is in is left out while that game goes on (see {@link FairPlay}): it would show the engine's verdict on it.
  */
 @Service
 public class ImproveService {
@@ -71,6 +74,7 @@ public class ImproveService {
 
     private final ImproveRepository improve;
     private final UserRepository users;
+    private final FairPlay fairPlay;
 
     /**
      * A game's mistakes (both sides) for one analysis of one move text. Replaying every analysed game on each
@@ -87,9 +91,10 @@ public class ImproveService {
         }
     });
 
-    public ImproveService(ImproveRepository improve, UserRepository users) {
+    public ImproveService(ImproveRepository improve, UserRepository users, FairPlay fairPlay) {
         this.improve = improve;
         this.users = users;
+        this.fairPlay = fairPlay;
     }
 
     @Transactional(readOnly = true)
@@ -152,7 +157,16 @@ public class ImproveService {
         return found.computeIfAbsent(new FoundKey(g.gameId(), g.analysisHash(), g.evals().hashCode()), k -> {
             List<Eval> evals = JSON.readValue(g.evals(), EVALS).stream().map(e -> new Eval(score(e.score()), e.best())).toList();
             return MistakeFinder.find(g.moves(), evals);
-        }).stream().filter(f -> f.side() == side).toList();
+        }).stream().filter(f -> f.side() == side && !inPlay(f)).toList();
+    }
+
+    /** The position before the mistake or the one it led to is locked by a game being played. */
+    private boolean inPlay(Found f) {
+        if (fairPlay.isLocked(f.fen())) {
+            return true;
+        }
+        Position before = Position.fromFen(f.fen());
+        return before.parseUci(f.playedUci()).map(m -> fairPlay.isLocked(before.play(m).fen())).orElse(false);
     }
 
 

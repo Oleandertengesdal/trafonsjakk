@@ -481,7 +481,8 @@ stateDiagram-v2
 | Convergence ε | 0.000001 |
 | Rating period | **one game** (instant updates, lichess-style) |
 | Inactivity | before each game, RD grows as `φ* = √(φ² + σ²·t)` where `t` = days since the player's last game ÷ 7. Capped at 350. |
-| Provisional | RD > 110 → shown with a "?" and excluded from the "ranked" leaderboard |
+| Provisional | RD > 110 → shown with a "?" (the rating is still uncertain) |
+| Ranked | at least 5 games in the pool (over the board or online). In a small club many games are between players of very different strength, which tells Glicko-2 little, so RD falls slowly; ranking only RD ≤ 110 left players with a dozen games and the best results unranked below someone with a lower rating. |
 
 **Update for one game** (Glickman's algorithm, applied to each player using both players' *pre-game* values):
 
@@ -758,6 +759,8 @@ Analysis is optional and only offered for games with recorded moves. Nothing run
 6. **Your own moves:** with analysis on you can drag a piece, tap a piece and then a square, or tap one of the engine's lines. The game's own next move just steps forward; anything else starts *your own line* branching off the game, which the engine follows. "Previous move" takes back your last move; the ✕ (or stepping through the game) goes back to the game.
 
 The review itself (`chess/gameAnalysis.ts`) is shared with "Improve your game", which reviews a batch of games the same way and saves them (§3.9e). Puzzles use no engine.
+
+**Fair play gate.** No engine on a position an online game being played is in (`online.FairPlay`): each active game's current position and the two before it, from the 8th half-move. The server sends them as keys (`GET /api/online/locked-positions`, `chess.PositionKey`: SHA-256 of the piece placement and side to move only, so castling rights, en passant and move order don't matter; `chess/fairPlay.ts` computes the same keys with a small synchronous SHA-256, and both test suites check the same vectors). `useLockedPositions` fetches the list when an engine view opens (`useStockfish`, `useLazyEngine`) and polls it every 15 s into one store; `Engine.evaluate` and `Engine.analyse` refuse a locked position (`EngineWithheld`) before anything is posted to the worker, and `useStockfish`, `analyseGame` and the exercises don't ask about one in the first place. It fails closed: nothing is evaluated until the first list has come, and the engine stays off while it can't be fetched. The review leaves locked positions out (null: "not analysed", no accuracy, not saved or remembered on the device) and fills them in once they're free; saved and remembered reviews are masked the same way when shown. On the server, `GET /api/games/{id}/analysis` returns null for locked positions, a save through one is refused, and "Improve your game" hides mistakes made in or into one. Logging and recording games is never refused. This keeps the app honest; it can't stop someone running another chess program.
 
 Keeping it smooth: the board is a memoized component that only redraws when the position, the last move, the arrow or the selection changes, not on every engine update; the engine panel updates at most every 300 ms and only when the lines actually changed; a search starts 250 ms after the position settles (so stepping quickly through moves doesn't start one per move); the arrow appears from depth 8, when the engine's first choice has stopped jumping around; and the engine rests while the page is hidden. Placeholders keep the panel's height while the engine starts. Measured on a throttled phone profile (6× slower CPU) while stepping through 20 moves: one worker instead of two, and less than half the main-thread blocking of the previous version.
 

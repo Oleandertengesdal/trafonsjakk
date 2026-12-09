@@ -19,7 +19,7 @@ const all = leaves(en, nb)
 // (proper names, the ECO code system, Puzzle Rush, and words Norwegian uses as-is: admin, rating, score, form, format, kudos)
 const SAME_IN_BOTH = new Set([
   'appName', 'language.nb', 'language.en', 'logGame.eco', 'common.admin', 'nav.admin', 'gameDetail.adminTitle', 'admin.title',
-  'leaderboard.rating', 'awards.rating', 'year.rating', 'year.sRating', 'year.groupIntro', 'leaderboard.score', 'profile.score', 'profile.form', 'tournamentNew.format', 'social.kudos', 'engine.toggle', 'engine.title', 'admin.chat', 'play.chat', 'play.chatSend', 'puzzles.rushTitle', 'puzzles.tabs.rush', 'tournamentDetail.buchholz', 'tournamentDetail.buchholzShort',
+  'leaderboard.rating', 'awards.rating', 'year.rating', 'year.sRating', 'year.groupIntro', 'leaderboard.score', 'profile.score', 'profile.form', 'tournamentNew.format', 'social.kudos', 'engine.toggle', 'engine.title', 'admin.chat', 'play.chat', 'play.chatSend', 'puzzles.rushTitle', 'puzzles.tabs.rush', 'tournamentDetail.buchholz', 'tournamentDetail.buchholzShort', 'watch.speeds.BULLET',
 ])
 
 describe('dictionaries', () => {

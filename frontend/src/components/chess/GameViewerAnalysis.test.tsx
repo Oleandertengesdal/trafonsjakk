@@ -2,10 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { analysisApi } from '../../api/endpoints'
+import { analysisApi, onlineApi } from '../../api/endpoints'
 import type { SavedAnalysis } from '../../api/types'
 import { positions, type EngineLine, type PositionEval } from '../../chess/analysis'
 import { Engine } from '../../chess/engine'
+import { positionKey } from '../../chess/fairPlay'
 import { en } from '../../i18n/en'
 import { I18nProvider } from '../../i18n/I18nProvider'
 import GameViewer from './GameViewer'
@@ -13,6 +14,7 @@ import GameViewer from './GameViewer'
 vi.mock('../../chess/engine', () => ({ Engine: { load: vi.fn() }, DEPTH: 14, ENGINE_NAME: 'Stockfish 18', LIVE_DEPTH: 18 }))
 vi.mock('../../api/endpoints', () => ({
   analysisApi: { get: vi.fn(), save: vi.fn(), calibration: vi.fn() },
+  onlineApi: { lockedPositions: vi.fn() },
 }))
 
 const a = en.analysis
@@ -73,6 +75,7 @@ describe('analysing a game', () => {
     localStorage.clear()
     vi.mocked(Engine.load).mockReset()
     vi.mocked(analysisApi.get).mockReset().mockResolvedValue(null)
+    vi.mocked(onlineApi.lockedPositions).mockReset().mockResolvedValue({ version: 'none', keys: [] })
     vi.mocked(analysisApi.save).mockReset().mockImplementation(async (_id, _depth, evals) => saved(evals))
     vi.mocked(analysisApi.calibration).mockReset().mockResolvedValue({ samples: 3, minSamples: 30, intercept: null, slope: null, low: null, high: null })
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
@@ -133,8 +136,8 @@ describe('analysing a game', () => {
 
     const engine = fakeEngine()
     vi.mocked(Engine.load).mockResolvedValue(engine as unknown as Engine)
-    setup() // analysis is still on: remembered too
-    expect(screen.getByRole('img', { name: a.graph })).toBeInTheDocument()
+    setup() // analysis is still on: remembered too (shown once the list of locked positions is in)
+    expect(await screen.findByRole('img', { name: a.graph })).toBeInTheDocument()
     // The game ends in mate, so step back to give the engine something to think about
     await userEvent.click(moveList().getByRole('button', { name: 'e5' }))
     await waitFor(() => expect(engine.analyse).toHaveBeenCalled())
@@ -220,5 +223,114 @@ describe('analysing a game', () => {
     await waitFor(() => expect(screen.getByRole('img', { name: a.graph })).toBeInTheDocument(), { timeout: 5000 })
     expect(engine.evaluate).toHaveBeenCalled()
     expect(analysisApi.save).not.toHaveBeenCalled()
+  })
+})
+
+describe('fair play: no engine on a position an online game being played is in', () => {
+  const fens = positions(SANS).map((p) => p.fen)
+  const locked = (...lockedFens: string[]) =>
+    vi.mocked(onlineApi.lockedPositions).mockResolvedValue({ version: lockedFens.length.toString(), keys: lockedFens.map(positionKey) })
+  const askedAbout = (fn: { mock: { calls: unknown[][] } }) => fn.mock.calls.map((c) => c[0])
+  const square = (id: string) => document.querySelector(`[data-square="${id}"]`) as HTMLElement
+
+  beforeEach(() => {
+    localStorage.clear()
+    vi.mocked(Engine.load).mockReset()
+    vi.mocked(analysisApi.get).mockReset().mockResolvedValue(null)
+    vi.mocked(analysisApi.save).mockReset().mockImplementation(async (_id, _depth, evals) => saved(evals))
+    vi.mocked(analysisApi.calibration).mockReset().mockResolvedValue({ samples: 3, minSamples: 30, intercept: null, slope: null, low: null, high: null })
+    vi.mocked(onlineApi.lockedPositions).mockReset().mockResolvedValue({ version: 'none', keys: [] })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, top: 0, left: 0, bottom: 40, right: 40, width: 40, height: 40, toJSON: () => ({}),
+    } as DOMRect)
+  })
+
+  it('the review skips a locked position, and the engine never sees it', async () => {
+    locked(fens[2])
+    const engine = fakeEngine()
+    vi.mocked(Engine.load).mockResolvedValue(engine as unknown as Engine)
+    setup(FOOLS_MATE, 7)
+    await userEvent.click(analyse())
+
+    expect(await screen.findByTestId('review-withheld')).toHaveTextContent(a.withheld(1))
+    expect(askedAbout(engine.evaluate)).toEqual([fens[0], fens[1], fens[3]])
+    // No accuracy or "played like" for a game with a gap; and a review with a gap isn't saved
+    expect(screen.queryByRole('region', { name: a.title })).not.toBeInTheDocument()
+    expect(analysisApi.save).not.toHaveBeenCalled()
+
+    // On the locked position: why, and no evaluation or lines
+    const list = moveList()
+    await userEvent.click(list.getByRole('button', { name: 'e5' }))
+    expect(await screen.findByTestId('engine-withheld')).toHaveTextContent(e.withheld)
+    expect(screen.getByTestId('move-comment')).toHaveTextContent(a.notAnalysed)
+    expect(screen.queryByRole('list', { name: e.lines })).not.toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /from White's side/ })).not.toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 400))
+    expect(askedAbout(engine.analyse)).not.toContain(fens[2])
+
+    // One move earlier the engine is on as usual
+    await userEvent.click(list.getByRole('button', { name: 'f3' }))
+    await waitFor(() => expect(askedAbout(engine.analyse)).toContain(fens[1]))
+    expect(screen.queryByTestId('engine-withheld')).not.toBeInTheDocument()
+    expect(askedAbout(engine.evaluate)).not.toContain(fens[2])
+  })
+
+  it('a line of your own into a locked position gets the message, not the engine', async () => {
+    const afterE4E5 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2'
+    locked(afterE4E5)
+    const engine = fakeEngine()
+    vi.mocked(Engine.load).mockResolvedValue(engine as unknown as Engine)
+    setup()
+    await userEvent.click(analyse())
+    await screen.findByRole('img', { name: a.graph })
+    await userEvent.click(screen.getByRole('button', { name: v.start }))
+    await userEvent.click(square('e2'))
+    await userEvent.click(square('e4'))
+    await userEvent.click(square('e7'))
+    await userEvent.click(square('e5'))
+    expect(screen.getByTestId('viewer-line')).toHaveTextContent('1. e4 e5')
+    expect(await screen.findByTestId('engine-withheld')).toHaveTextContent(e.withheld)
+    await new Promise((r) => setTimeout(r, 400))
+    expect(askedAbout(engine.analyse).some((fen) => positionKey(fen as string) === positionKey(afterE4E5))).toBe(false)
+    expect(askedAbout(engine.evaluate).some((fen) => positionKey(fen as string) === positionKey(afterE4E5))).toBe(false)
+  })
+
+  it('evaluates nothing until the list has come (fail closed)', async () => {
+    vi.mocked(onlineApi.lockedPositions).mockReturnValue(new Promise(() => {}))
+    const engine = fakeEngine()
+    vi.mocked(Engine.load).mockResolvedValue(engine as unknown as Engine)
+    setup()
+    await userEvent.click(analyse())
+    await waitFor(() => expect(Engine.load).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 600))
+    expect(engine.evaluate).not.toHaveBeenCalled()
+    expect(engine.analyse).not.toHaveBeenCalled()
+    expect(screen.getByText(e.starting)).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: a.graph })).not.toBeInTheDocument()
+  })
+
+  it('stays off when the list can’t be fetched, and says so', async () => {
+    vi.mocked(onlineApi.lockedPositions).mockRejectedValue(new Error('offline'))
+    const engine = fakeEngine()
+    vi.mocked(Engine.load).mockResolvedValue(engine as unknown as Engine)
+    setup()
+    await userEvent.click(analyse())
+    expect(await screen.findByText(e.withheldUnknown, {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(engine.evaluate).not.toHaveBeenCalled()
+    expect(engine.analyse).not.toHaveBeenCalled()
+  })
+
+  it('hides a locked position in a review saved before, and in one remembered on this device', async () => {
+    locked(fens[1])
+    vi.mocked(analysisApi.get).mockResolvedValue(saved(SCRIPT.concat([{ score: { mate: 0, by: 'b' }, best: null }])))
+    const engine = fakeEngine()
+    vi.mocked(Engine.load).mockResolvedValue(engine as unknown as Engine)
+    setup(FOOLS_MATE, 7)
+    await userEvent.click(analyse())
+    expect(await screen.findByTestId('review-withheld')).toHaveTextContent(a.withheld(1))
+    await userEvent.click(moveList().getByRole('button', { name: 'f3' }))
+    expect(screen.getByTestId('move-comment')).toHaveTextContent(a.notAnalysed)
+    expect(screen.queryByRole('img', { name: /from White's side/ })).not.toBeInTheDocument()
+    expect(engine.evaluate).not.toHaveBeenCalled()
   })
 })

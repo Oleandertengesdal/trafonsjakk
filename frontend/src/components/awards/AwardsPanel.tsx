@@ -13,6 +13,7 @@ import { Panel } from '../ui/Panel'
 import { SkeletonRows } from '../ui/Skeleton'
 import { AwardIcon } from './AwardIcon'
 import { nextMonth, previousMonth } from './month'
+import { PlayerName } from '../chess/PlayerName'
 
 /** Ratings page: the month's full standings (step back through earlier months) and every earlier winner. */
 export function AwardsPanel() {
@@ -117,7 +118,7 @@ function Standings({ race, live }: { race: AwardRace; live: boolean }) {
                     <Avatar name={s.player.realName} seed={s.player.username} size="sm" />
                     <span className="min-w-0">
                       <span className="flex items-center gap-1.5 font-medium">
-                        <span className="min-w-0 break-words">{s.player.realName}</span>
+                        <PlayerName name={s.player.realName} fit="clamp" nickname="hide" />
                         {s.player.id === winnerId && <AwardIcon kind="PLAYER_OF_MONTH" label={a.kind.PLAYER_OF_MONTH} />}
                         {s.player.id === active?.player.id && <AwardIcon kind="MOST_ACTIVE" label={a.kind.MOST_ACTIVE} />}
                       </span>
@@ -180,7 +181,7 @@ function AccuracyStandings({ race, live }: { race: AwardRace; live: boolean }) {
                       <Avatar name={s.player.realName} seed={s.player.username} size="sm" />
                       <span className="min-w-0">
                         <span className="flex items-center gap-1.5 font-medium">
-                          <span className="min-w-0 break-words">{s.player.realName}</span>
+                          <PlayerName name={s.player.realName} fit="clamp" nickname="hide" />
                           {s.player.id === winnerId && <AwardIcon kind="MOST_ACCURATE" label={a.kind.MOST_ACCURATE} />}
                         </span>
                         {!s.qualified && <span className="block text-[0.8125rem] text-faint">{a.gamesOf(s.games, race.minGames)}</span>}
@@ -225,12 +226,12 @@ function History() {
               <h4 id={`${baseId}-${m.month}`} className="w-36 shrink-0 text-sm text-muted">
                 {f.monthYear(m.month)}
               </h4>
-              <ul className="flex flex-wrap gap-x-5 gap-y-1">
+              <ul className="flex min-w-0 flex-wrap gap-x-5 gap-y-1">
                 {m.awards.map((w) => (
-                  <li key={w.kind} className="flex items-center gap-1.5">
+                  <li key={w.kind} className="flex min-w-0 items-center gap-1.5">
                     <AwardIcon kind={w.kind} />
-                    <Link to={`/players/${w.player.username}`} className="font-medium hover:text-accent">
-                      {w.player.realName}
+                    <Link to={`/players/${w.player.username}`} className="min-w-0 font-medium hover:text-accent">
+                      <PlayerName name={w.player.realName} nickname="hide" />
                     </Link>
                     <span className="text-sm text-muted">
                       {w.kind === 'PLAYER_OF_MONTH'

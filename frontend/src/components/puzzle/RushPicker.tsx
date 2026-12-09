@@ -19,7 +19,7 @@ export function RushPicker({ onStart, starting }: { onStart: (mode: RushMode) =>
         <h2 className="font-display text-xl font-semibold">{p.rushTitle}</h2>
         <p className="max-w-[60ch] text-[0.9375rem] text-muted">{p.rushIntro}</p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {RUSH_MODES.map((mode) => {
           const Icon = icons[mode]
           const score = best(mode)

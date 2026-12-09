@@ -13,6 +13,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import no.trafonsjakk.analysis.AnalysisRepository.GameRow;
 import no.trafonsjakk.analysis.GameAccuracy.Score;
@@ -20,6 +21,7 @@ import no.trafonsjakk.common.ApiException;
 import no.trafonsjakk.common.CurrentUser;
 import no.trafonsjakk.game.Game;
 import no.trafonsjakk.game.GameRepository;
+import no.trafonsjakk.online.FairPlay;
 import no.trafonsjakk.user.PlayerRef;
 import no.trafonsjakk.user.User;
 import no.trafonsjakk.user.UserRepository;
@@ -34,6 +36,10 @@ import tools.jackson.databind.json.JsonMapper;
  * checks the shape of what it's sent and computes the accuracies itself; it can't re-run the engine, so it
  * trusts the evaluations (see SECURITY.md). Statistics only use confirmed games, and only players with at
  * least {@link #MIN_MOVES} moves in a game.
+ * <p>
+ * Fair play ({@link FairPlay}): a saved analysis comes back without the evaluations of positions an online game
+ * being played is in ({@code null} in their place), and an analysis can't be saved for a game that goes through
+ * one, since a browser that plays fair can't have evaluated it.
  */
 @Service
 public class AnalysisService {
@@ -62,6 +68,7 @@ public class AnalysisService {
     public record SideDto(int moves, double accuracy) {
     }
 
+    /** {@code evals}: one per position, {@code null} for a position the engine is off for now (see {@link FairPlay}). */
     public record AnalysisDto(long gameId, int depth, List<EvalDto> evals, SideDto white, SideDto black, Instant analysedAt) {
     }
 
@@ -88,17 +95,19 @@ public class AnalysisService {
     private final AnalysisRepository analyses;
     private final GameRepository games;
     private final UserRepository users;
+    private final FairPlay fairPlay;
 
-    public AnalysisService(AnalysisRepository analyses, GameRepository games, UserRepository users) {
+    public AnalysisService(AnalysisRepository analyses, GameRepository games, UserRepository users, FairPlay fairPlay) {
         this.analyses = analyses;
         this.games = games;
         this.users = users;
+        this.fairPlay = fairPlay;
     }
 
     @Transactional
     public AnalysisDto get(long gameId) {
         Game game = game(gameId);
-        return current(game).map(this::toDto)
+        return current(game).map(row -> toDto(row, fairPlay.lockedPlies(game.getMoves())))
                 .orElseThrow(() -> ApiException.notFound("analysis.not_found", "This game hasn't been analysed yet"));
     }
 
@@ -111,7 +120,7 @@ public class AnalysisService {
         Game game = game(gameId);
         Optional<AnalysisRepository.Row> existing = current(game);
         if (existing.isPresent()) {
-            return toDto(existing.get());
+            return toDto(existing.get(), fairPlay.lockedPlies(game.getMoves()));
         }
         int plies = MoveText.plies(game.getMoves());
         if (plies == 0) {
@@ -135,10 +144,14 @@ public class AnalysisService {
             scores.add(s);
             clean.add(new EvalDto(s.cp() != null ? new ScoreDto(s.cp(), null, null) : new ScoreDto(null, s.mate(), String.valueOf(s.mateBy())), best));
         }
+        if (!fairPlay.lockedPlies(game.getMoves()).isEmpty()) {
+            throw ApiException.conflict("analysis.position_in_play",
+                    "This game goes through the position of an online game being played: analyse it once that game is over");
+        }
         GameAccuracy.Result r = GameAccuracy.compute(scores);
         analyses.insert(gameId, hash(game.getMoves()), req.depth(), plies, JSON.writeValueAsString(clean),
                 r.white().accuracy(), r.black().accuracy(), actor.id(), Instant.now());
-        return toDto(analyses.find(gameId).orElseThrow());
+        return toDto(analyses.find(gameId).orElseThrow(), Set.of());
     }
 
     /** Admin: forget a game's analysis (the next person to open it analyses it again). */
@@ -254,9 +267,15 @@ public class AnalysisService {
         return Score.mate(s.mate(), s.by().charAt(0));
     }
 
-    private AnalysisDto toDto(AnalysisRepository.Row row) {
-        List<EvalDto> evals = JSON.readValue(row.evals(), new TypeReference<List<EvalDto>>() {
-        });
+    /** {@code withheld}: the positions whose evaluations are left out (null). */
+    private AnalysisDto toDto(AnalysisRepository.Row row, Set<Integer> withheld) {
+        List<EvalDto> evals = new ArrayList<>(JSON.readValue(row.evals(), new TypeReference<List<EvalDto>>() {
+        }));
+        for (int i : withheld) {
+            if (i < evals.size()) {
+                evals.set(i, null);
+            }
+        }
         return new AnalysisDto(row.gameId(), row.depth(), evals, new SideDto((row.plies() + 1) / 2, row.whiteAccuracy()),
                 new SideDto(row.plies() / 2, row.blackAccuracy()), row.createdAt());
     }

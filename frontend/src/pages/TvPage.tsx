@@ -3,22 +3,28 @@ import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Maximize, X } from 'lucide-react'
 import { gamesApi, leaderboardApi, liveApi } from '../api/endpoints'
-import type { Game, LiveGame } from '../api/types'
+import type { Colour, Game, LiveGame, WatchGame } from '../api/types'
 import { finalState, parseMoves } from '../chess/moves'
 import { LogoMark, Wordmark } from '../components/brand/LogoMark'
 import { Avatar } from '../components/chess/Avatar'
 import { Rating } from '../components/chess/PlayerLink'
 import { LiveDot } from '../components/chess/Live'
+import MiniBoard from '../components/chess/MiniBoard'
+import { ClockFace } from '../components/play/WatchCards'
+import { useClockLabel, useWatch } from '../components/play/useWatch'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { useI18n } from '../i18n/I18nProvider'
 import { cn } from '../lib/cn'
 import { applyTheme } from '../lib/theme'
+import { PlayerName } from '../components/chess/PlayerName'
+import { plainName } from '../lib/names'
 
 const LiveBoard = lazy(() => import('../components/chess/LiveBoard'))
 
 /**
  * A read-only scoreboard for a big screen at the venue: the games being played (boards update every few
- * seconds), the rating list and the latest results. Always dark, sized to be read from across the room,
+ * seconds; over the board first, then online clock games with their clocks), the rating list and the latest
+ * results. Positions only, never an engine. Always dark, sized to be read from across the room,
  * and keeps the screen on. Someone has to be logged in on the TV's browser, like anywhere else in the app.
  */
 export function TvPage() {
@@ -31,6 +37,7 @@ export function TvPage() {
     queryFn: () => gamesApi.list({ status: 'CONFIRMED', size: 6 }),
     refetchInterval: 60_000,
   })
+  const watch = useWatch()
   useWakeLock(true)
 
   // The TV is always dark; the viewer's own choice comes back when they leave
@@ -40,7 +47,12 @@ export function TvPage() {
   }, [])
 
   const games = live.data ?? []
-  // Everyone who has played, best first; the rank shows once a rating has settled
+  // Four boards fit: the games at the club first, then the online clock games
+  const shown = games.slice(0, 4)
+  const online = (watch.data?.live ?? []).slice(0, 4 - shown.length)
+  const count = shown.length + online.length
+  const size = count === 1 ? 'max-w-[min(100%,64vh)]' : count === 2 ? 'max-w-[min(100%,56vh)]' : 'max-w-[min(100%,27vh)]'
+  // Everyone who has played, best first; the rank shows from 5 games
   const ranked = (board.data ?? [])
     .filter((r) => r.games > 0)
     .sort((a, b) => b.player.rating - a.player.rating)
@@ -59,18 +71,21 @@ export function TvPage() {
         </div>
       </header>
 
-      <main className="mt-[3vh] grid flex-1 gap-[3vw] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <main className="mt-[3vh] grid grid-cols-1 flex-1 gap-[3vw] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <section aria-labelledby="tv-live" className="flex min-h-0 flex-col">
           <h2 id="tv-live" className="flex items-center gap-4 font-display text-[clamp(1.25rem,1.8vw,2.25rem)] font-semibold">
             {tv.liveNow}
-            {games.length > 0 && <LiveDot label={t.live.liveBadge} />}
+            {count > 0 && <LiveDot label={t.live.liveBadge} />}
           </h2>
-          {games.length === 0 ? (
+          {count === 0 ? (
             <p className="mt-[3vh] text-[clamp(1.1rem,1.5vw,1.75rem)] text-muted">{tv.noLive}</p>
           ) : (
-            <ul className={cn('mt-[2.5vh] grid flex-1 gap-[2vw]', games.length === 1 ? 'grid-cols-1' : 'grid-cols-2')}>
-              {games.slice(0, 4).map((g) => (
-                <TvGame key={g.id} game={g} size={games.length === 1 ? 'max-w-[min(100%,64vh)]' : games.length === 2 ? 'max-w-[min(100%,56vh)]' : 'max-w-[min(100%,27vh)]'} />
+            <ul className={cn('mt-[2.5vh] grid flex-1 gap-[2vw]', count === 1 ? 'grid-cols-1' : 'grid-cols-2')}>
+              {shown.map((g) => (
+                <TvGame key={g.id} game={g} size={size} />
+              ))}
+              {online.map((g) => (
+                <TvOnlineGame key={`online-${g.id}`} game={g} receivedAt={watch.data!.receivedAt} size={size} />
               ))}
             </ul>
           )}
@@ -85,7 +100,7 @@ export function TvPage() {
               {ranked.map((r) => (
                 <li key={r.player.id} className="flex items-center gap-4 py-[0.9vh] text-[clamp(1rem,1.3vw,1.6rem)]">
                   <span className="w-[2ch] text-right font-display font-semibold text-muted tabular-nums">{r.rank}</span>
-                  <span className="min-w-0 flex-1 truncate">{r.player.realName}</span>
+                  <PlayerName name={r.player.realName} fit="line" nickname="hide" className="flex-1" />
                   <Rating value={r.player.rating} provisional={r.player.provisional} className="font-display font-semibold tabular-nums" />
                 </li>
               ))}
@@ -121,7 +136,7 @@ function TvGame({ game, size }: { game: LiveGame; size: string }) {
   const name = (p: LiveGame['white']) => (
     <span className="flex min-w-0 items-center gap-3">
       <Avatar name={p.realName} seed={p.username} size="sm" />
-      <span className="truncate font-medium">{p.realName}</span>
+      <PlayerName name={p.realName} fit="line" className="font-medium" />
     </span>
   )
   return (
@@ -141,16 +156,48 @@ function TvGame({ game, size }: { game: LiveGame; size: string }) {
   )
 }
 
+/** An online clock game: the board with both clocks running, as on the Watch page. */
+function TvOnlineGame({ game, receivedAt, size }: { game: WatchGame; receivedAt: number; size: string }) {
+  const { t } = useI18n()
+  const clockLabel = useClockLabel()(game)
+  const line = (c: Colour) => {
+    const p = c === 'WHITE' ? game.white : game.black
+    return (
+      <span className="flex min-w-0 items-center gap-3">
+        <Avatar name={p.realName} seed={p.username} size="sm" />
+        <PlayerName name={p.realName} fit="line" className="min-w-0 flex-1 font-medium" />
+        <ClockFace game={game} colour={c} receivedAt={receivedAt} textSize="text-[clamp(1rem,1.5vw,1.9rem)]" />
+      </span>
+    )
+  }
+  return (
+    <li className="flex min-h-0 flex-col text-[clamp(1rem,1.4vw,1.75rem)]">
+      <div className={cn('flex w-full flex-col gap-[1vh]', size)}>
+        {line('BLACK')}
+        <MiniBoard fen={game.fen} lastMove={game.lastMove} orientation="WHITE" label={t.watch.board(game.white.realName, game.black.realName)} className="rounded-control" />
+        {line('WHITE')}
+        <p className="text-muted">
+          {t.tv.online(clockLabel)}, {t.tv.toMove(game.turn === 'WHITE' ? t.common.white : t.common.black).toLowerCase()}
+        </p>
+      </div>
+    </li>
+  )
+}
+
 function RecentResult({ game }: { game: Game }) {
   const tv = useI18n().t.tv
   const { white, black, result } = game
   const text =
     result === 'DRAW'
-      ? tv.drew(white.realName, black.realName)
+      ? tv.drew(plainName(white.realName), plainName(black.realName))
       : result === 'WHITE_WIN'
-        ? tv.beat(white.realName, black.realName)
-        : tv.beat(black.realName, white.realName)
-  return <li className="truncate">{text}</li>
+        ? tv.beat(plainName(white.realName), plainName(black.realName))
+        : tv.beat(plainName(black.realName), plainName(white.realName))
+  return (
+    <li className="truncate" title={text}>
+      {text}
+    </li>
+  )
 }
 
 function Clock() {

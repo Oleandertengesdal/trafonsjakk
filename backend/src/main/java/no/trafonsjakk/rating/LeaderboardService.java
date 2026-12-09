@@ -15,8 +15,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Leaderboards, one per rating pool (over the board, online). Established players (RD ≤ 110) are ranked
- * by rating; provisional players follow, unranked. The online table only lists players with an online game.
+ * Leaderboards, one per rating pool (over the board, online). Players with at least {@link #RANKED_MIN_GAMES}
+ * games in the pool are ranked by rating; the others follow, unranked. A rating can still be uncertain
+ * (RD above 110, shown as "?") when it is ranked: in a small club, where many games are between players of
+ * very different strength, the uncertainty shrinks slowly, and ranking only certain ratings left players with
+ * a dozen games and the best results below someone with a lower rating. The online table only lists players
+ * with an online game.
  * Wins, draws, losses and the recent trend are counted by the database, so a request never loads the
  * games themselves (or their moves).
  */
@@ -28,6 +32,9 @@ public class LeaderboardService {
     }
 
     private static final int TREND_GAMES = 5;
+
+    /** Games in a pool before a player gets a rank in it. */
+    public static final int RANKED_MIN_GAMES = 5;
 
     /** Wins, draws and losses per player over all confirmed games of one mode. */
     private static final String RECORD_SQL = """
@@ -56,19 +63,18 @@ public class LeaderboardService {
             where rn <= span
             group by user_id""";
 
-    /** Empty when the player is disabled or provisional. */
+    /** Empty when the player is disabled or hasn't played enough games. */
     private static final String RANK_SQL = """
             select 1 + (select count(*) from users o
-                        where o.enabled and o.rating_deviation <= ? and o.rating > u.rating) as rank
+                        where o.enabled and o.rated_games >= ? and o.rating > u.rating) as rank
             from users u
-            where u.id = ? and u.enabled and u.rating_deviation <= ?""";
+            where u.id = ? and u.enabled and u.rated_games >= ?""";
 
     private static final String ONLINE_RANK_SQL = """
             select 1 + (select count(*) from users o
-                        where o.enabled and o.online_rated_games > 0 and o.online_rating_deviation <= ?
-                          and o.online_rating > u.online_rating) as rank
+                        where o.enabled and o.online_rated_games >= ? and o.online_rating > u.online_rating) as rank
             from users u
-            where u.id = ? and u.enabled and u.online_rated_games > 0 and u.online_rating_deviation <= ?""";
+            where u.id = ? and u.enabled and u.online_rated_games >= ?""";
 
     private final UserRepository users;
     private final JdbcTemplate jdbc;
@@ -98,37 +104,50 @@ public class LeaderboardService {
         List<User> all = new ArrayList<>(users.findByEnabledTrueOrderByRatingDesc());
         if (online) {
             all.removeIf(u -> u.getOnlineRatedGames() == 0);
-            all.sort(Comparator.comparing(User::isOnlineProvisional)
+            all.sort(Comparator.comparing((User u) -> u.getOnlineRatedGames() < RANKED_MIN_GAMES)
                     .thenComparing(Comparator.comparingDouble(User::getOnlineRating).reversed()));
         } else {
-            all.sort(Comparator.comparing(User::isProvisional).thenComparing(Comparator.comparingDouble(User::getRating).reversed()));
+            all.sort(Comparator.comparing((User u) -> u.getRatedGames() < RANKED_MIN_GAMES)
+                    .thenComparing(Comparator.comparingDouble(User::getRating).reversed()));
         }
 
+        // Competition ranking ("1, 2, 2, 4"), as rankOf counts it: equal ratings share a rank
         List<Row> rows = new ArrayList<>(all.size());
+        int ranked = 0;
         int rank = 0;
+        double previous = Double.NaN;
         for (User u : all) {
             int[] r = wdl.getOrDefault(u.getId(), new int[3]);
-            boolean provisional = online ? u.isOnlineProvisional() : u.isProvisional();
-            Integer rk = provisional ? null : ++rank;
+            int played = online ? u.getOnlineRatedGames() : u.getRatedGames();
+            Integer rk = null;
+            if (played >= RANKED_MIN_GAMES) {
+                double rating = online ? u.getOnlineRating() : u.getRating();
+                ranked++;
+                if (rating != previous) {
+                    rank = ranked;
+                    previous = rating;
+                }
+                rk = rank;
+            }
             rows.add(new Row(rk, PlayerRef.of(u, pool), r[0] + r[1] + r[2], r[0], r[1], r[2],
                     online ? u.getOnlineLastGameAt() : u.getLastGameAt(), trends.getOrDefault(u.getId(), 0)));
         }
         return rows;
     }
 
-    /** Rank among established players, or null if provisional/disabled. */
+    /** Rank on the over-the-board table, or null with too few games or when disabled. */
     @Transactional(readOnly = true)
     public Integer rankOf(long userId) {
         List<Integer> rank = jdbc.query(RANK_SQL, (rs, i) -> rs.getInt("rank"),
-                Glicko2.PROVISIONAL_RD, userId, Glicko2.PROVISIONAL_RD);
+                RANKED_MIN_GAMES, userId, RANKED_MIN_GAMES);
         return rank.isEmpty() ? null : rank.getFirst();
     }
 
-    /** Rank on the online table, or null if provisional, disabled or never played online. */
+    /** Rank on the online table, or null with too few online games or when disabled. */
     @Transactional(readOnly = true)
     public Integer onlineRankOf(long userId) {
         List<Integer> rank = jdbc.query(ONLINE_RANK_SQL, (rs, i) -> rs.getInt("rank"),
-                Glicko2.PROVISIONAL_RD, userId, Glicko2.PROVISIONAL_RD);
+                RANKED_MIN_GAMES, userId, RANKED_MIN_GAMES);
         return rank.isEmpty() ? null : rank.getFirst();
     }
 }

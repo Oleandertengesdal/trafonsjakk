@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OnlineClock } from '../api/types'
-import { DAILY_PRESETS, LIVE_PRESETS, formatClock, isLow, presetLabel, remainingMs } from './onlineClock'
+import { DAILY_PRESETS, LIVE_PRESETS, formatClock, isLow, presetLabel, remainingMs, speedOf } from './onlineClock'
 
 const clock = (over: Partial<OnlineClock> = {}): OnlineClock => ({
   whiteMs: 300_000,
@@ -63,5 +63,19 @@ describe('presets', () => {
   it('offers the usual time controls, with labels like the server', () => {
     expect(LIVE_PRESETS.map(presetLabel)).toEqual(['3+2', '5+3', '10+5', '15+10', '30+0'])
     expect(DAILY_PRESETS).toEqual([1, 2, 3, 7])
+  })
+})
+
+describe('speedOf', () => {
+  it.each([
+    [60, 0, 'BULLET'],
+    [120, 1, 'BULLET'],
+    [180, 2, 'BLITZ'],
+    [300, 3, 'BLITZ'],
+    [600, 5, 'RAPID'],
+    [900, 10, 'RAPID'],
+    [1800, 0, 'CLASSICAL'],
+  ] as const)('%i+%i is %s', (initialSeconds, incrementSeconds, speed) => {
+    expect(speedOf({ initialSeconds, incrementSeconds })).toBe(speed)
   })
 })

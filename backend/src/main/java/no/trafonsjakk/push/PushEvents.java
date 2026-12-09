@@ -1,5 +1,6 @@
 package no.trafonsjakk.push;
 
+import java.time.Instant;
 import java.util.List;
 import no.trafonsjakk.game.GameResult;
 
@@ -20,5 +21,9 @@ public final class PushEvents {
 
     /** It's {@code recipient}'s turn in a daily game (live games are played with the page open, so no message). */
     public record YourMove(long onlineGameId, long recipient, String opponent, String lastMove) {
+    }
+
+    /** {@code recipient}'s move in a daily game against {@code opponent} is due at {@code deadline}, noticed {@code at}. */
+    public record DeadlineSoon(long onlineGameId, long recipient, String opponent, Instant deadline, Instant at) {
     }
 }

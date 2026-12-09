@@ -69,7 +69,7 @@ export function RushRunView({ run, onEnd }: { run: RushRun; onEnd: (tries: RushT
   const low = leftMs !== null && leftMs < 10_000
 
   return (
-    <div className="grid items-start gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-start gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-3">
         <div className="grid grid-cols-3 items-center gap-2 rounded-panel border border-line bg-surface px-4 py-2.5">
           {leftMs !== null ? (

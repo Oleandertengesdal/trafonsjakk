@@ -60,7 +60,7 @@ class RatingStatsApiTest extends IntegrationTest {
     }
 
     @Test
-    void provisionalPlayersAreListedButNotRanked() {
+    void playersWithFewGamesAreListedButNotRanked() {
         List<Long> regulars = bulkUsers(3, "regular");
         Instant t = Instant.now().minus(20, ChronoUnit.DAYS);
         // Three evenly matched regulars play a lot, so their rating deviation drops below the provisional
@@ -82,8 +82,8 @@ class RatingStatsApiTest extends IntegrationTest {
         boolean seenProvisional = false;
         double previous = Double.MAX_VALUE;
         for (JsonNode r : board) {
-            boolean provisional = r.path("player").path("provisional").asBoolean();
-            if (provisional) {
+            boolean unranked = r.path("games").asInt() < 5;
+            if (unranked) {
                 seenProvisional = true;
                 assertThat(r.path("rank").isNull()).isTrue();
             } else {
@@ -101,6 +101,70 @@ class RatingStatsApiTest extends IntegrationTest {
             assertThat(alice.api().get("/api/users/" + name).json().path("rank").asInt()).isEqualTo(row(id).path("rank").asInt());
         }
         assertThat(alice.api().get("/api/users/" + alice.username()).json().path("rank").isNull()).isTrue();
+    }
+
+    @Test
+    void fiveGamesEarnARankEvenWhileTheRatingIsStillUncertain() {
+        long star = bulkUsers(1, "star").getFirst();
+        long newbie = bulkUsers(1, "newbie").getFirst();
+        Instant t = Instant.now().minus(10, ChronoUnit.DAYS);
+        // Beating the same weaker player again and again: a high rating, but still uncertain ("?")
+        for (int i = 0; i < 6; i++) {
+            played(star, bob.id(), "WHITE_WIN", t.plus(i, ChronoUnit.HOURS));
+        }
+        for (int i = 0; i < 4; i++) {
+            played(newbie, bob.id(), "WHITE_WIN", t.plus(10 + i, ChronoUnit.HOURS));
+        }
+
+        for (String pool : new String[]{"OTB", "ONLINE"}) {
+            if (pool.equals("ONLINE")) {
+                // The same games played online instead: the online table follows the same rule
+                jdbc.update("update games set mode = 'ONLINE'");
+                assertThat(admin.api().post("/api/admin/ratings/recompute", Map.of()).status()).isEqualTo(200);
+            }
+            List<JsonNode> rows = new java.util.ArrayList<>();
+            alice.api().get("/api/leaderboard?pool=" + pool).json().forEach(rows::add);
+            JsonNode first = rows.getFirst();
+            assertThat(first.path("player").path("id").asLong()).as(pool).isEqualTo(star);
+            assertThat(first.path("rank").asInt()).isEqualTo(1);
+            assertThat(first.path("player").path("provisional").asBoolean()).as("still shown with a ?").isTrue();
+            assertThat(rows.get(1).path("player").path("id").asLong()).as("bob has 10 games").isEqualTo(bob.id());
+            assertThat(rows.get(1).path("rank").asInt()).isEqualTo(2);
+            JsonNode newbieRow = rows.stream().filter(r -> r.path("player").path("id").asLong() == newbie).findFirst().orElseThrow();
+            assertThat(newbieRow.path("rank").isNull()).as("4 games: listed after the ranked players, no rank").isTrue();
+            assertThat(rows.indexOf(newbieRow)).isEqualTo(2);
+
+            String starName = jdbc.queryForObject("select username from users where id = ?", String.class, star);
+            JsonNode profile = alice.api().get("/api/users/" + starName).json();
+            JsonNode rank = pool.equals("OTB") ? profile.path("rank") : profile.path("online").path("rank");
+            assertThat(rank.asInt()).as("the profile agrees with the " + pool + " table").isEqualTo(1);
+        }
+    }
+
+    @Test
+    void equalRatingsShareARankOnTheTableAndTheProfile() {
+        List<Long> four = bulkUsers(4, "tied");
+        // 1500, 1400, 1400, 1300 with enough games to be ranked
+        double[] ratings = {1500, 1400, 1400, 1300};
+        for (int i = 0; i < 4; i++) {
+            jdbc.update("update users set rating = ?, rated_games = 10, online_rating = ?, online_rated_games = 10 where id = ?",
+                    ratings[i], ratings[i], four.get(i));
+        }
+        for (String pool : new String[]{"OTB", "ONLINE"}) {
+            List<Integer> ranks = new java.util.ArrayList<>();
+            alice.api().get("/api/leaderboard?pool=" + pool).json().forEach(r -> {
+                if (four.contains(r.path("player").path("id").asLong())) {
+                    ranks.add(r.path("rank").asInt());
+                }
+            });
+            assertThat(ranks).as(pool).containsExactly(1, 2, 2, 4);
+            for (int i = 0; i < 4; i++) {
+                String name = jdbc.queryForObject("select username from users where id = ?", String.class, four.get(i));
+                JsonNode profile = alice.api().get("/api/users/" + name).json();
+                JsonNode rank = pool.equals("OTB") ? profile.path("rank") : profile.path("online").path("rank");
+                assertThat(rank.asInt()).as("%s profile of %s", pool, name).isEqualTo(ranks.get(i));
+            }
+        }
     }
 
     @Test

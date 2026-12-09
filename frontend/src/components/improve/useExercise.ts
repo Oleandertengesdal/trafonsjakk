@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { improveApi } from '../../api/endpoints'
 import type { ImproveOverview, Mistake } from '../../api/types'
 import { uciToSan } from '../../chess/analysis'
+import { assertEngineAllowed, EngineWithheld } from '../../chess/fairPlay'
 import { finishedWin, verdict, winFor, type Verdict } from './judge'
 import { IMPROVE_KEY } from './useAnalyseGames'
 import type { LazyEngine } from './useLazyEngine'
@@ -14,8 +15,8 @@ export type ExercisePhase =
   | { kind: 'move' }
   /** The engine is looking at the position after your move. */
   | ({ kind: 'checking' } & Tried)
-  /** `same`: the move you played in the game. */
-  | ({ kind: 'result'; verdict: Verdict; same: boolean } & Tried)
+  /** `same`: the move you played in the game. `withheld`: the engine is off for the position after it (fair play). */
+  | ({ kind: 'result'; verdict: Verdict; same: boolean; withheld: boolean } & Tried)
   /** The engine's move, played on the board. */
   | { kind: 'answer' }
 
@@ -55,6 +56,7 @@ export function useExercise(mistake: Mistake, engine: LazyEngine) {
     async (uci: string, fenAfter: string) => {
       const tried: Tried = { uci, san: uciToSan(mistake.fen, uci) ?? uci, fen: fenAfter }
       let v: Verdict
+      let withheld = false
       if (uci === mistake.played.uci) v = { kind: 'wrong', win: mistake.winAfter }
       else if (uci === mistake.best.uci) v = { kind: 'right' }
       else {
@@ -63,15 +65,17 @@ export function useExercise(mistake: Mistake, engine: LazyEngine) {
           setPhase({ kind: 'checking', ...tried })
           try {
             const e = await get()
+            await assertEngineAllowed(fenAfter) // the engine checks too; this keeps the question from being asked
             win = winFor(mistake.colour, (await e.evaluate(fenAfter)).score)
-          } catch {
+          } catch (e) {
             win = null // no engine: only the engine's move counts
+            withheld = e instanceof EngineWithheld
           }
         }
         v = verdict(mistake, uci, win)
       }
       report(v.kind !== 'wrong')
-      setPhase({ kind: 'result', verdict: v, same: uci === mistake.played.uci, ...tried })
+      setPhase({ kind: 'result', verdict: v, same: uci === mistake.played.uci, withheld, ...tried })
     },
     [mistake, get, report],
   )

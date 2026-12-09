@@ -108,6 +108,10 @@ public class OnlineGame {
     @Column(nullable = false)
     private long version;
 
+    /** Daily games: the ply whose player was reminded their move is due. Only {@link DeadlineReminders} sets it. */
+    @Column(name = "reminded_ply", insertable = false, updatable = false)
+    private Integer remindedPly;
+
     protected OnlineGame() {
     }
 
@@ -232,4 +236,5 @@ public class OnlineGame {
     public Instant getStartedAt() { return startedAt; }
     public Instant getEndedAt() { return endedAt; }
     public long getVersion() { return version; }
+    public Integer getRemindedPly() { return remindedPly; }
 }

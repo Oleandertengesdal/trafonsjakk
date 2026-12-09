@@ -1,5 +1,8 @@
 package no.trafonsjakk.push;
 
+import java.time.Duration;
+import no.trafonsjakk.online.DeadlineText;
+import no.trafonsjakk.online.ReminderSchedule;
 import no.trafonsjakk.push.PushService.Message;
 
 /** The text of push notifications, in Norwegian (the group's language). Plain text: no markup. */
@@ -31,6 +34,14 @@ final class PushMessages {
     /** To the player whose turn it is in a daily game. One per game: a newer move replaces it. */
     static Message yourMove(PushEvents.YourMove e) {
         return new Message("Ditt trekk mot " + e.opponent(), e.opponent() + " spilte " + e.lastMove() + ".",
+                "/play/" + e.onlineGameId(), "move-" + e.onlineGameId());
+    }
+
+    /** To a player about to run out of time in a daily game. Replaces the "your move" notification. */
+    static Message deadlineSoon(PushEvents.DeadlineSoon e) {
+        String left = DeadlineText.timeLeft(Duration.between(e.at(), e.deadline()));
+        return new Message(Character.toUpperCase(left.charAt(0)) + left.substring(1) + " igjen på trekket mot " + e.opponent(),
+                "Trekk innen " + DeadlineText.due(e.deadline(), ReminderSchedule.ZONE) + ", ellers taper du på tid.",
                 "/play/" + e.onlineGameId(), "move-" + e.onlineGameId());
     }
 

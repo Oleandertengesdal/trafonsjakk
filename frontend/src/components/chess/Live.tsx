@@ -3,6 +3,7 @@ import type { LiveGame } from '../../api/types'
 import { splitMovetext } from '../../chess/movetext'
 import { useI18n } from '../../i18n/I18nProvider'
 import { Avatar } from './Avatar'
+import { PlayerName } from './PlayerName'
 
 /** Plies in the stored move text, without loading chess.js. */
 function countPlies(moves: string | null): number {
@@ -17,13 +18,13 @@ export function LiveRow({ game }: { game: LiveGame }) {
   return (
     <li>
       <Link to={`/live/${game.id}`} className="group flex items-center gap-4 py-3">
-        <span className="flex gap-1">
+        <span className="flex shrink-0 gap-1">
           <Avatar name={game.white.realName} seed={game.white.username} size="sm" />
           <Avatar name={game.black.realName} seed={game.black.username} size="sm" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block font-medium break-words group-hover:text-accent">
-            {game.white.realName} <span className="font-normal text-muted">{t.live.vs}</span> {game.black.realName}
+          <span className="block font-medium [overflow-wrap:anywhere] group-hover:text-accent">
+            <PlayerName name={game.white.realName} nickname="hide" /> <span className="font-normal text-muted">{t.live.vs}</span> <PlayerName name={game.black.realName} nickname="hide" />
           </span>
           <span className="flex flex-wrap gap-x-3 text-sm text-muted">
             <span>{t.live.moveCount(Math.ceil(plies / 2))}</span>

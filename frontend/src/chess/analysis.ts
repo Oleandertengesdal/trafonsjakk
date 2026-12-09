@@ -36,6 +36,11 @@ export interface MoveReview {
   missedMate: number | null
   /** 0–100, from how much winning chance the move gave away. */
   accuracy: number
+  /**
+   * False when the position before or after the move has no evaluation (the engine is off for it: fair play).
+   * Then nothing is said about the move: no judgement, no better move, and it doesn't count for accuracy.
+   */
+  analysed: boolean
 }
 
 export interface SideSummary {
@@ -51,6 +56,8 @@ export interface GameReview {
   moves: MoveReview[]
   white: SideSummary
   black: SideSummary
+  /** Positions without an evaluation (fair play). The accuracies then only cover part of the game. */
+  withheld: number
 }
 
 /** Lichess's thresholds: a move that drops your winning chance by this many percentage points. */
@@ -187,20 +194,42 @@ export function numberedLine(sans: string[], afterPly: number): { first: string;
   return { first: parts[0] ?? '', rest: parts.slice(1).join(' ') }
 }
 
-/** Reviews a game from evaluations of all its positions (`evals[i]` is the position after `i` moves). */
-export function reviewGame(sans: string[], evals: PositionEval[]): GameReview {
+/**
+ * Reviews a game from evaluations of all its positions (`evals[i]` is the position after `i` moves). A null
+ * evaluation (a position the engine is off for) leaves the moves into and out of it unjudged.
+ */
+export function reviewGame(sans: string[], evals: readonly (PositionEval | null)[]): GameReview {
   const pos = positions(sans)
   const moves: MoveReview[] = []
   for (let ply = 1; ply <= sans.length; ply++) {
     const side = pos[ply - 1].toMove
-    const before = evals[ply - 1].score
-    const after = evals[ply].score
+    const beforeEval = evals[ply - 1]
+    const afterEval = evals[ply]
+    if (!beforeEval || !afterEval) {
+      moves.push({
+        ply,
+        side,
+        san: sans[ply - 1],
+        winBefore: 50,
+        winAfter: 50,
+        judgement: null,
+        bestSan: null,
+        pawnsLost: null,
+        allowedMate: null,
+        missedMate: null,
+        accuracy: 100,
+        analysed: false,
+      })
+      continue
+    }
+    const before = beforeEval.score
+    const after = afterEval.score
     const forSide = (w: number) => (side === 'w' ? w : 100 - w)
     const winBefore = forSide(winPercent(before))
     const winAfter = forSide(winPercent(after))
     const drop = winBefore - winAfter
 
-    const bestUci = evals[ply - 1].best
+    const bestUci = beforeEval.best
     const playedUci = uciOf(pos[ply - 1].fen, sans[ply - 1])
     const isBest = bestUci !== null && bestUci === playedUci
     const bestSan = !isBest && bestUci ? uciToSan(pos[ply - 1].fen, bestUci) : null
@@ -236,14 +265,17 @@ export function reviewGame(sans: string[], evals: PositionEval[]): GameReview {
       allowedMate,
       missedMate,
       accuracy: moveAccuracy(winBefore, winAfter),
+      analysed: true,
     })
   }
-  const weights = moveWeights(evals.slice(0, sans.length + 1).map((e) => winPercent(e.score)))
-  return { moves, white: summary(moves, 'w', weights), black: summary(moves, 'b', weights) }
+  const all = evals.slice(0, sans.length + 1)
+  const weights = moveWeights(all.map((e) => (e ? winPercent(e.score) : 50)))
+  const withheld = all.filter((e) => !e).length
+  return { moves, white: summary(moves, 'w', weights), black: summary(moves, 'b', weights), withheld }
 }
 
 function summary(moves: MoveReview[], side: 'w' | 'b', weights: number[]): SideSummary {
-  const mine = moves.filter((m) => m.side === side)
+  const mine = moves.filter((m) => m.side === side && m.analysed)
   const count = (j: Judgement) => mine.filter((m) => m.judgement === j).length
   return {
     moves: mine.length,

@@ -14,6 +14,7 @@ import { PuzzleGrid, PuzzlePlaceholder } from './PuzzleGrid'
 import { PuzzleSolver } from './PuzzleSolver'
 import { formatSeconds } from './puzzleText'
 import { puzzleKeys } from './useReportAttempt'
+import { PlayerName } from '../chess/PlayerName'
 
 export function DailyPuzzle() {
   const p = useI18n().t.puzzles
@@ -92,11 +93,11 @@ function SolvedBy({ daily }: { daily: Daily }) {
               <li key={s.player.id} className={cn('flex items-center gap-3 rounded-control px-3 py-2', mine && 'bg-accent-soft/60')}>
                 <span className={cn('w-5 text-right font-display font-semibold tabular-nums', i === 0 ? 'text-gold' : 'text-faint')}>{i + 1}</span>
                 <Avatar name={s.player.realName} seed={s.player.username} size="sm" />
-                <span className="min-w-0 flex-1 font-medium break-words">
-                  {s.player.realName}
-                  {mine && <span className="ml-1.5 text-sm font-normal text-muted">({p.you})</span>}
+                <span className="flex min-w-0 flex-1 items-baseline gap-1.5 font-medium">
+                  <PlayerName name={s.player.realName} fit="clamp" />
+                  {mine && <span className="shrink-0 text-sm font-normal text-muted">({p.you})</span>}
                 </span>
-                <span className="text-[0.9375rem] text-muted tabular-nums">{formatSeconds(s.seconds)}</span>
+                <span className="shrink-0 text-[0.9375rem] text-muted tabular-nums">{formatSeconds(s.seconds)}</span>
               </li>
             )
           })}

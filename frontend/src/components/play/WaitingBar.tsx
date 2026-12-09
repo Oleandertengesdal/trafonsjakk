@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { ChevronRight, Swords } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
+import { plainName } from '../../lib/names'
 import type { Waiting } from './waiting'
 
 export function WaitingBar({ waiting: w }: { waiting: Waiting | null }) {
@@ -13,9 +14,9 @@ export function WaitingBar({ waiting: w }: { waiting: Waiting | null }) {
 
   const text =
     w.opponent !== null
-      ? p.yourMoveAgainst(w.opponent)
+      ? p.yourMoveAgainst(plainName(w.opponent))
       : w.challenger !== null
-        ? p.challengedYou(w.challenger)
+        ? p.challengedYou(plainName(w.challenger))
         : p.waitingSummary(w.games, w.challenges)
   const phrase = w.clockRunning ? p.clockRunning : w.deadline ? p.moveBy(f.relative(w.deadline)) : null
   const when = phrase && phrase.charAt(0).toLocaleUpperCase() + phrase.slice(1)
@@ -36,7 +37,7 @@ export function WaitingBar({ waiting: w }: { waiting: Waiting | null }) {
       </span>
       <Swords aria-hidden className="hidden size-4.5 shrink-0 sm:block" />
       <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug">
-        <span className="font-semibold">{text}</span>
+        <span className="line-clamp-2 font-semibold [overflow-wrap:anywhere] sm:inline" title={text}>{text}</span>
         {when && <span className={cn('block text-[0.8125rem] sm:ml-2 sm:inline', w.urgent ? 'text-on-accent/85' : 'text-muted')}>{when}</span>}
       </span>
       <Link

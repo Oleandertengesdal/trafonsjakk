@@ -1,15 +1,19 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { onlineApi } from '../../api/endpoints'
 import type { LiveGame } from '../../api/types'
-import type { EngineLine } from '../../chess/analysis'
+import { positions, type EngineLine } from '../../chess/analysis'
 import { Engine } from '../../chess/engine'
+import { positionKey } from '../../chess/fairPlay'
 import { en } from '../../i18n/en'
 import { I18nProvider } from '../../i18n/I18nProvider'
 import { kari, ola } from '../../test/fixtures'
 import LiveSpectator from './LiveSpectator'
 
 vi.mock('../../chess/engine', () => ({ Engine: { load: vi.fn() }, ENGINE_NAME: 'Stockfish 18', LIVE_DEPTH: 18 }))
+vi.mock('../../api/endpoints', () => ({ onlineApi: { lockedPositions: vi.fn() } }))
 
 const l = en.live
 const v = en.viewer
@@ -38,10 +42,13 @@ function fakeEngine(lines: EngineLine[]) {
 
 function setup(moves: string | null) {
   localStorage.setItem('tf-lang', 'en')
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const ui = (m: string | null) => (
-    <I18nProvider>
-      <LiveSpectator game={game(m)} />
-    </I18nProvider>
+    <QueryClientProvider client={client}>
+      <I18nProvider>
+        <LiveSpectator game={game(m)} />
+      </I18nProvider>
+    </QueryClientProvider>
   )
   const r = render(ui(moves))
   return { update: (m: string) => r.rerender(ui(m)) }
@@ -51,6 +58,7 @@ describe('watching a live game', () => {
   beforeEach(() => {
     localStorage.clear()
     vi.mocked(Engine.load).mockReset()
+    vi.mocked(onlineApi.lockedPositions).mockReset().mockResolvedValue({ version: 'none', keys: [] })
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       x: 0, y: 0, top: 0, left: 0, bottom: 40, right: 40, width: 40, height: 40, toJSON: () => ({}),
     } as DOMRect)
@@ -111,5 +119,24 @@ describe('watching a live game', () => {
     setup('1. d4')
     await userEvent.click(screen.getByRole('button', { name: en.engine.toggle }))
     expect(await screen.findByText(en.analysis.failed)).toBeInTheDocument()
+  })
+
+  it('no engine on a position an online game being played is in', async () => {
+    // Members recording the same line over the board as an online game being played: following it is fine,
+    // the engine isn't
+    const [, afterE4, afterE5] = positions(['e4', 'e5']).map((p) => p.fen)
+    vi.mocked(onlineApi.lockedPositions).mockResolvedValue({ version: 'v1', keys: [positionKey(afterE5)] })
+    const engine = fakeEngine([{ rank: 1, depth: 16, score: { cp: 34 }, pv: ['g1f3'] }])
+    vi.mocked(Engine.load).mockResolvedValue(engine as unknown as Engine)
+    setup('1. e4 e5')
+    await userEvent.click(screen.getByRole('button', { name: en.engine.toggle }))
+    expect(await screen.findByText(en.engine.withheld)).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 400))
+    expect(engine.analyse).not.toHaveBeenCalled()
+    expect(screen.queryByRole('list', { name: en.engine.lines })).not.toBeInTheDocument()
+
+    await userEvent.click(within(screen.getByRole('list', { name: en.moves.list })).getByRole('button', { name: 'e4' }))
+    await waitFor(() => expect(engine.analyse).toHaveBeenLastCalledWith(afterE4, expect.any(Function)))
+    expect(screen.queryByText(en.engine.withheld)).not.toBeInTheDocument()
   })
 })

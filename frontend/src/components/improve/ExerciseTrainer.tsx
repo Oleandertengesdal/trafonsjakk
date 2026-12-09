@@ -11,6 +11,7 @@ import { JudgementBadge, MistakeContext } from './MistakeMeta'
 import { MoveInput } from './MoveInput'
 import { useExercise, type ExercisePhase } from './useExercise'
 import type { LazyEngine } from './useLazyEngine'
+import { plainName } from '../../lib/names'
 
 const PlayBoard = lazy(() => import('../chess/PlayBoard'))
 
@@ -79,7 +80,7 @@ export function ExerciseTrainer({
   const done = phase.kind === 'answer' || (phase.kind === 'result' && phase.verdict.kind !== 'wrong')
 
   return (
-    <section aria-labelledby="exercise-title" className="grid gap-5 sm:grid-cols-[minmax(0,26rem)_1fr]">
+    <section aria-labelledby="exercise-title" className="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-3">
         <div data-exercise-phase={phase.kind}>
           <Suspense fallback={<Skeleton className="aspect-square w-full" />}>
@@ -101,7 +102,7 @@ export function ExerciseTrainer({
           <p className="text-[0.8125rem] text-muted">{i.counter(index + 1, total)}</p>
           <h2 id="exercise-title" ref={heading} tabIndex={-1} className="mt-1 flex flex-wrap items-center gap-2 font-display text-lg font-semibold focus:outline-none">
             <JudgementBadge judgement={mistake.judgement} />
-            {i.against(mistake.opponent.realName)}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{i.against(plainName(mistake.opponent.realName))}</span>
           </h2>
           <MistakeContext mistake={mistake} className="mt-1" />
         </div>
@@ -199,7 +200,8 @@ function Result({
         {v.win === null ? i.notBest(phase.san) : i.wrong(phase.san, pct(winBefore), pct(v.win))}
       </p>
       {phase.same && <p className="text-[0.875rem] text-muted">{i.sameAsGame}</p>}
-      {v.win === null && engineOff && <p className="text-[0.8125rem] text-muted">{i.engineOff}</p>}
+      {v.win === null && phase.withheld && <p className="text-[0.8125rem] text-muted">{i.engineWithheld}</p>}
+      {v.win === null && !phase.withheld && engineOff && <p className="text-[0.8125rem] text-muted">{i.engineOff}</p>}
     </>
   )
 }

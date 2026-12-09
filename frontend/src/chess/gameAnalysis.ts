@@ -1,8 +1,13 @@
 // The whole-game review: one engine evaluation of every position of a game, remembered on this device.
 // Shared by the game viewer (through useStockfish) and the "Improve your game" page, which analyses
 // several games one after another. Either way the result is saved with analysisApi.save(gameId, DEPTH, evals).
+// Positions the engine is off for (fair play, chess/fairPlay.ts) are left out: null, "not analysed".
 import { positions, terminalScore, type PositionEval } from './analysis'
 import { DEPTH, type Engine } from './engine'
+import { assertEngineAllowed, EngineWithheld } from './fairPlay'
+
+/** One evaluation per position; null for a position the engine is off for. */
+export type ReviewEvals = (PositionEval | null)[]
 
 const PREFIX = 'tf-analysis:v1:'
 
@@ -40,23 +45,39 @@ function remember(sans: string[], evals: PositionEval[]) {
 /**
  * Evaluates every position of the game (`sans.length + 1` of them; a finished game's last position needs
  * no engine), calling `onProgress` with how many are done before each one. Returns null when `cancelled`
- * says so between positions. A review done on this device before comes back at once.
+ * says so between positions. A review done on this device before comes back at once; evaluations in `known`
+ * (a review with gaps from before) aren't asked for again.
+ * <p>
+ * A position the engine is off for (fair play) is never sent to the engine: it comes back as null, and a
+ * review with gaps isn't remembered on this device (the gaps are filled in once the positions are free).
  */
 export async function analyseGame(
   engine: Pick<Engine, 'evaluate'>,
   sans: string[],
-  { onProgress, cancelled }: { onProgress?: (done: number) => void; cancelled?: () => boolean } = {},
-): Promise<PositionEval[] | null> {
-  const known = cachedEvals(sans)
-  if (known) return known
-  const out: PositionEval[] = []
-  for (const p of positions(sans)) {
+  { onProgress, cancelled, known }: { onProgress?: (done: number) => void; cancelled?: () => boolean; known?: ReviewEvals | null } = {},
+): Promise<ReviewEvals | null> {
+  const cached = cachedEvals(sans)
+  if (cached) return cached
+  const out: ReviewEvals = []
+  for (const [i, p] of positions(sans).entries()) {
     if (cancelled?.()) return null
     onProgress?.(out.length)
     const final = terminalScore(p)
-    out.push(final ? { score: final, best: null } : await engine.evaluate(p.fen))
+    if (final) out.push({ score: final, best: null })
+    else if (known?.[i]) out.push(known[i])
+    else out.push(await evaluateUnlessWithheld(engine, p.fen))
   }
   if (cancelled?.()) return null
-  remember(sans, out)
+  if (out.every((e) => e !== null)) remember(sans, out as PositionEval[])
   return out
+}
+
+async function evaluateUnlessWithheld(engine: Pick<Engine, 'evaluate'>, fen: string): Promise<PositionEval | null> {
+  try {
+    await assertEngineAllowed(fen)
+    return await engine.evaluate(fen)
+  } catch (e) {
+    if (e instanceof EngineWithheld) return null
+    throw e
+  }
 }

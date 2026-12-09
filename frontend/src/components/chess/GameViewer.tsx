@@ -2,6 +2,8 @@
 // on, the game's review (marks, graph, accuracy) comes from the server if someone has analysed it before;
 // otherwise one Stockfish in the browser reviews it and saves the result for everyone. Then the engine
 // thinks about the position on the board, and you can try your own moves. Loaded lazily (chess.js, the board).
+// Fair play (chess/fairPlay.ts): nothing about a position an online game being played is in, whether from the
+// engine, the saved review or this device's own: the panel says why, and the review leaves it out.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Chess, type Square } from 'chess.js'
@@ -16,10 +18,12 @@ import {
   terminalScore,
   winPercent,
   type GameReview,
+  type PositionEval,
 } from '../../chess/analysis'
 import { analysisApi } from '../../api/endpoints'
 import type { Calibration } from '../../api/types'
 import { DEPTH } from '../../chess/engine'
+import { withheldEvals } from '../../chess/fairPlay'
 import { moveSquares, moveStats, parseMoves } from '../../chess/moves'
 import { ARROW_DEPTH, useAnalysisMode, useStockfish } from '../../chess/useStockfish'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -30,6 +34,7 @@ import { AnalyseButton, EnginePanel } from './EnginePanel'
 import { EvalGraph } from './EvalGraph'
 import { glyphColour } from './judgement'
 import { MoveList } from './MoveList'
+import { PlayerName } from './PlayerName'
 
 export interface GameViewerProps {
   /** The game, for its saved analysis; without it the review stays in this browser. */
@@ -97,21 +102,36 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
     fen: asked && shown && !finished ? shown.fen : null,
     review: parsed.ok && asked && !known ? sans : undefined,
   })
-  const evals = on ? (known ?? engine.evals) : null
+  const locks = engine.locks
+  const fens = useMemo(() => gamePositions.map((p) => p.fen), [gamePositions])
+  // Whatever the source, nothing about a locked position; nothing at all until the list of them is known
+  const evals = useMemo(
+    () => (on && locks.status === 'ready' ? (known ? withheldEvals(known, fens, locks) : engine.evals) : null),
+    [on, locks, known, fens, engine.evals],
+  )
 
-  // Reviewed here first: save it, so nobody has to do it again
+  // The server leaves locked positions out of the saved review too: ask again when the list changes
+  const lockVersion = locks.status === 'ready' ? locks.version : null
+  const { refetch } = saved
+  const hasGaps = !!known?.some((ev) => ev === null)
+  useEffect(() => {
+    if (hasGaps && lockVersion !== null) void refetch()
+  }, [hasGaps, lockVersion, refetch])
+
+  // Reviewed here first: save it, so nobody has to do it again (only a complete review: the server needs them all)
   const queryClient = useQueryClient()
   const save = useMutation({
-    mutationFn: (ev: NonNullable<typeof engine.evals>) => analysisApi.save(gameId!, DEPTH, ev),
+    mutationFn: (ev: PositionEval[]) => analysisApi.save(gameId!, DEPTH, ev),
     onSuccess: (a) => queryClient.setQueryData(['analysis', gameId], a),
   })
   const sent = useRef(false)
+  const complete = engine.evals && engine.evals.every((ev) => ev !== null) ? (engine.evals as PositionEval[]) : null
   useEffect(() => {
-    if (on && gameId !== undefined && asked && known === null && !saved.isError && engine.evals && !sent.current) {
+    if (on && gameId !== undefined && asked && known === null && !saved.isError && complete && !sent.current) {
       sent.current = true
-      save.mutate(engine.evals)
+      save.mutate(complete)
     }
-  }, [on, gameId, asked, known, saved.isError, engine.evals, save])
+  }, [on, gameId, asked, known, saved.isError, complete, save])
   const review = useMemo(() => (evals && parsed.ok ? reviewGame(sans, evals) : null), [evals, sans, parsed.ok])
 
   const go = useCallback(
@@ -160,7 +180,7 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
     () =>
       evals && review
         ? {
-            wins: evals.map((ev) => winPercent(ev.score)),
+            wins: evals.map((ev) => (ev ? winPercent(ev.score) : null)),
             marks: review.moves.filter((m) => m.judgement).map((m) => ({ ply: m.ply, judgement: m.judgement! })),
           }
         : null,
@@ -207,7 +227,7 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
       aria-label={v.title}
       tabIndex={0}
       onKeyDown={onKeyDown}
-      className="grid gap-5 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent sm:grid-cols-[minmax(0,26rem)_1fr]"
+      className="grid grid-cols-1 gap-5 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent sm:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]"
     >
       <div className="flex min-w-0 flex-col gap-3">
         <AnalysisBoard
@@ -292,7 +312,17 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
 
         <MoveList sans={sans} ply={line ? line.from : ply} review={review} onSelect={go} />
 
-        {on && review ? <Accuracy review={review} whiteName={whiteName} blackName={blackName} /> : !on && <GameNumbers sans={sans} whiteName={whiteName} blackName={blackName} />}
+        {on && review ? (
+          review.withheld > 0 ? (
+            <p data-testid="review-withheld" className="border-t border-line pt-3 text-[0.875rem] text-muted">
+              {t.analysis.withheld(review.withheld)}
+            </p>
+          ) : (
+            <Accuracy review={review} whiteName={whiteName} blackName={blackName} />
+          )
+        ) : (
+          !on && <GameNumbers sans={sans} whiteName={whiteName} blackName={blackName} />
+        )}
         <p className="hidden text-[0.75rem] text-faint sm:block">{on ? e.tryMoves : v.keyboard}</p>
       </div>
     </div>
@@ -312,6 +342,12 @@ function MoveComment({ review, ply }: { review: GameReview; ply: number }) {
   const { t, f } = useI18n()
   const a = t.analysis
   const m = review.moves[ply - 1]
+  if (!m.analysed)
+    return (
+      <p data-testid="move-comment" className="text-[0.875rem] text-muted">
+        {a.notAnalysed}
+      </p>
+    )
   if (!m.judgement)
     return m.bestSan ? null : (
       <p data-testid="move-comment" className="text-[0.875rem] text-muted">
@@ -372,8 +408,8 @@ function Accuracy({ review, whiteName, blackName }: { review: GameReview; whiteN
         <tbody>
           {rows.map((r) => (
             <tr key={r.name}>
-              <th scope="row" className="truncate py-1 pr-3 text-left font-normal">
-                {r.name}
+              <th scope="row" className="py-1 pr-3 text-left font-normal">
+                <PlayerName name={r.name} fit="line" nickname="hide" />
               </th>
               <td className="py-1 pr-3 text-right font-display text-base font-semibold tabular-nums" title={a.accuracy}>
                 {f.pct(r.side.accuracy / 100)}
@@ -423,7 +459,7 @@ function GameNumbers({ sans, whiteName, blackName }: { sans: string[]; whiteName
   ]
   if (stats.white.promotions + stats.black.promotions > 0) rows.push([v.promotions, stats.white.promotions, stats.black.promotions])
   return (
-    <table aria-label={v.statsTitle} className="w-full border-t border-line text-sm">
+    <table aria-label={v.statsTitle} className="w-full table-fixed border-t border-line text-sm">
       <caption className="mt-3 mb-2 text-left text-[0.8125rem] text-muted">
         {v.length(stats.moves)}
         {stats.end.kind === 'checkmate' && `. ${v.endedMate}`}
@@ -431,14 +467,14 @@ function GameNumbers({ sans, whiteName, blackName }: { sans: string[]; whiteName
       </caption>
       <thead>
         <tr className="text-[0.8125rem] text-muted">
-          <th scope="col" className="pb-1 text-left font-normal">
+          <th scope="col" className="w-[34%] pb-1 text-left font-normal">
             <span className="sr-only">{v.statsTitle}</span>
           </th>
-          <th scope="col" className="pb-1 text-right font-normal">
-            {whiteName}
+          <th scope="col" className="pb-1 pl-2 text-right align-bottom font-normal">
+            <PlayerName name={whiteName} fit="clamp" nickname="hide" />
           </th>
-          <th scope="col" className="pb-1 text-right font-normal">
-            {blackName}
+          <th scope="col" className="pb-1 pl-2 text-right align-bottom font-normal">
+            <PlayerName name={blackName} fit="clamp" nickname="hide" />
           </th>
         </tr>
       </thead>

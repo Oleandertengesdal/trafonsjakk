@@ -45,7 +45,7 @@ export const MoveList = memo(function MoveList({
     <ol
       ref={listRef}
       aria-label={t.moves.list}
-      className="relative grid max-h-60 grid-cols-[auto_1fr_1fr] content-start gap-x-2 gap-y-0.5 overflow-y-auto font-mono text-sm tabular-nums"
+      className="relative grid max-h-60 grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] content-start gap-x-2 gap-y-0.5 overflow-y-auto font-mono text-sm tabular-nums"
     >
       {rows.map((r) => (
         <li key={r.n} className="col-span-3 grid grid-cols-subgrid items-center">

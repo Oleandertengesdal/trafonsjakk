@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { EngineLine } from './analysis'
 import { Engine, type EngineWorker } from './engine'
+import { EngineWithheld, positionKey, readyLocks, setLocks } from './fairPlay'
 
 /** Answers like Stockfish over UCI. `script` maps a "go" to the lines the engine prints. */
 class FakeWorker implements EngineWorker {
@@ -24,6 +25,8 @@ class FakeWorker implements EngineWorker {
 const BLACK_TO_MOVE = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'
 
 describe('Engine', () => {
+  beforeEach(() => setLocks(readyLocks('none', [])))
+
   it('starts with the UCI handshake and evaluates from White’s side', async () => {
     const w = new FakeWorker([
       'info depth 1 score cp 10 pv e7e5',
@@ -127,5 +130,51 @@ describe('Engine', () => {
     expect(result).toEqual({ score: { cp: -12 }, best: 'e7e5' })
     const after = sent.slice(sent.indexOf('go depth 18'))
     expect(after.slice(1, 3)).toEqual(['stop', 'setoption name MultiPV value 1'])
+  })
+})
+
+describe('the fair-play gate in the engine', () => {
+  const sentFor = (w: FakeWorker, fen: string) => w.sent.filter((m) => m.includes(fen))
+  const ANSWER = ['info depth 14 score cp 20 pv e7e5', 'bestmove e7e5']
+
+  it('refuses a locked position before Stockfish sees it, for the review and the live search alike', async () => {
+    setLocks(readyLocks('v1', [positionKey(BLACK_TO_MOVE)]))
+    const w = new FakeWorker(ANSWER)
+    const engine = await Engine.load(() => w)
+    await expect(engine.evaluate(BLACK_TO_MOVE)).rejects.toBeInstanceOf(EngineWithheld)
+    const lines: EngineLine[] = []
+    await expect(engine.analyse(BLACK_TO_MOVE, (l) => lines.push(l))).rejects.toMatchObject({ reason: 'locked' })
+    expect(sentFor(w, BLACK_TO_MOVE)).toEqual([])
+    expect(w.sent.some((m) => m.startsWith('go'))).toBe(false)
+    expect(lines).toEqual([])
+    // The same pieces with other castling rights and counters are the same position
+    await expect(engine.evaluate('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b - - 3 9')).rejects.toBeInstanceOf(EngineWithheld)
+
+    // Other positions are fine, and so is this one once it's free again
+    const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+    expect(await engine.evaluate(start)).toEqual({ score: { cp: 20 }, best: 'e7e5' })
+    setLocks(readyLocks('v2', []))
+    expect(await engine.evaluate(BLACK_TO_MOVE)).toEqual({ score: { cp: -20 }, best: 'e7e5' })
+  })
+
+  it('waits for the first list before evaluating anything (fail closed)', async () => {
+    setLocks({ status: 'checking' })
+    const w = new FakeWorker(ANSWER)
+    const engine = await Engine.load(() => w)
+    let done = false
+    const evaluating = engine.evaluate(BLACK_TO_MOVE).then((r) => ((done = true), r))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(done).toBe(false)
+    expect(sentFor(w, BLACK_TO_MOVE)).toEqual([])
+    setLocks(readyLocks('v1', []))
+    expect(await evaluating).toEqual({ score: { cp: -20 }, best: 'e7e5' })
+  })
+
+  it('stays off when the list can’t be fetched', async () => {
+    setLocks({ status: 'unavailable' })
+    const w = new FakeWorker(ANSWER)
+    const engine = await Engine.load(() => w)
+    await expect(engine.evaluate(BLACK_TO_MOVE)).rejects.toMatchObject({ reason: 'unavailable' })
+    expect(sentFor(w, BLACK_TO_MOVE)).toEqual([])
   })
 })

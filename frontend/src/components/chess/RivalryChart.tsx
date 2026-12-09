@@ -59,20 +59,32 @@ export function RivalryChart({ a, b }: { a: { name: string; since: string; histo
                     {row.a !== undefined && (
                       <p className="flex items-center gap-2">
                         <span aria-hidden className="h-0.5 w-3 rounded-full" style={{ background: A }} />
-                        {a.name} <span className="ml-auto pl-3 font-semibold tabular-nums">{row.a}</span>
+                        <span className="max-w-[12rem] truncate">{a.name}</span> <span className="ml-auto pl-3 font-semibold tabular-nums">{row.a}</span>
                       </p>
                     )}
                     {row.b !== undefined && (
                       <p className="flex items-center gap-2">
                         <span aria-hidden className="h-0.5 w-3 rounded-full" style={{ background: B }} />
-                        {b.name} <span className="ml-auto pl-3 font-semibold tabular-nums">{row.b}</span>
+                        <span className="max-w-[12rem] truncate">{b.name}</span> <span className="ml-auto pl-3 font-semibold tabular-nums">{row.b}</span>
                       </p>
                     )}
                   </div>
                 )
               }}
             />
-            <Legend verticalAlign="top" align="right" height={28} iconType="plainline" wrapperStyle={{ fontSize: 13, color: 'var(--c-muted)' }} />
+            <Legend
+              verticalAlign="top"
+              align="right"
+              height={28}
+              iconType="plainline"
+              wrapperStyle={{ fontSize: 13, color: 'var(--c-muted)' }}
+              // Long names would push the legend off the chart: one short line each, all of it on hover
+              formatter={(value: string) => (
+                <span title={value} className="inline-block max-w-[min(9rem,30vw)] truncate align-bottom">
+                  {value}
+                </span>
+              )}
+            />
             <Line name={a.name} type="stepAfter" dataKey="a" stroke={A} strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
             <Line name={b.name} type="stepAfter" dataKey="b" stroke={B} strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
           </LineChart>

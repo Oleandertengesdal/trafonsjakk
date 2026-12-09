@@ -25,6 +25,11 @@ public interface OnlineGameRepository extends JpaRepository<OnlineGame, Long> {
             + "where g.status = no.trafonsjakk.online.OnlineGame.Status.ACTIVE order by g.startedAt desc, g.id desc")
     List<OnlineGame> findActive();
 
+    /** Id, version and moves of the games being played that are at least {@code minPlies} half-moves in (see {@link FairPlay}). */
+    @Query("select new no.trafonsjakk.online.PlayingMoves(g.id, g.version, g.moves) from OnlineGame g "
+            + "where g.status = no.trafonsjakk.online.OnlineGame.Status.ACTIVE and g.plies >= :minPlies order by g.id")
+    List<PlayingMoves> findPlaying(@Param("minPlies") int minPlies);
+
     @Query("select g.id from OnlineGame g where g.status = no.trafonsjakk.online.OnlineGame.Status.ACTIVE "
             + "and (g.white.id in :ids or g.black.id in :ids)")
     List<Long> findActiveIdsFor(@Param("ids") Collection<Long> ids);

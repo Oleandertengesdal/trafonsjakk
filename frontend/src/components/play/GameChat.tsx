@@ -66,7 +66,7 @@ export function GameChat({ messages, me, opponent, onSend }: GameChatProps) {
               <span className="sr-only">{mine ? p.chatYou : opponent.realName}: </span>
               <span
                 className={cn(
-                  'rounded-[14px] px-3 py-1.5 break-words whitespace-pre-wrap',
+                  'max-w-full rounded-[14px] px-3 py-1.5 whitespace-pre-wrap [overflow-wrap:anywhere]',
                   mine ? 'rounded-br-[4px] bg-ink text-page' : 'rounded-bl-[4px] bg-raised',
                 )}
               >

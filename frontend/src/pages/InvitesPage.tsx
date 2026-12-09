@@ -97,7 +97,7 @@ export function InvitesPage() {
         <Panel title={inv.newCode} className="mb-6">
           <form
             noValidate
-            className="grid gap-4 px-5 pt-2 pb-5 sm:grid-cols-[minmax(13rem,auto)_1fr_auto] sm:items-start"
+            className="grid grid-cols-1 gap-4 px-5 pt-2 pb-5 sm:grid-cols-[minmax(13rem,auto)_minmax(0,1fr)_auto] sm:items-start"
             onSubmit={(e) => {
               e.preventDefault()
               createAdminCode()
@@ -162,7 +162,7 @@ export function InvitesPage() {
                     {i.status === 'ACTIVE' && i.maxUses > 1 ? inv.activeMulti : inv.status[i.status]}
                     {i.maxUses > 1 && <span className="font-normal text-muted"> ({inv.usedOf(i.useCount, i.maxUses)})</span>}
                   </p>
-                  <p className="text-[0.8125rem] text-muted">
+                  <p className="text-[0.8125rem] text-muted [overflow-wrap:anywhere]">
                     {i.maxUses === 1 && i.uses.length === 1
                       ? inv.joined(i.uses[0].player.realName, f.relative(i.uses[0].usedAt))
                       : i.status === 'ACTIVE'
@@ -171,7 +171,7 @@ export function InvitesPage() {
                     {isAdmin && i.createdBy && inv.createdBy(i.createdBy.realName)}
                   </p>
                   {i.maxUses > 1 && i.uses.length > 0 && (
-                    <p className="text-[0.8125rem] text-muted">{inv.joinedList(i.uses.map((u) => u.player.realName).join(', '))}</p>
+                    <p className="text-[0.8125rem] text-muted [overflow-wrap:anywhere]">{inv.joinedList(i.uses.map((u) => u.player.realName).join(', '))}</p>
                   )}
                 </div>
                 {i.status === 'ACTIVE' && (

@@ -1,6 +1,6 @@
 // What Stockfish says about the position on the board: the evaluation, how deep it has looked, and its
 // three best continuations (tap one to play it, when the board allows your own moves). While the game is
-// being reviewed it shows the progress instead.
+// being reviewed it shows the progress instead, and for a position the engine is off for (fair play) why.
 import { memo } from 'react'
 import { Cpu } from 'lucide-react'
 import { numberedLine, pvToSan, scoreText, winPercent, type EngineLine } from '../../chess/analysis'
@@ -33,6 +33,12 @@ export function EnginePanel({
   if (state.status === 'error') body = <p className="text-[0.9375rem] text-muted">{t.analysis.failed}</p>
   else if (state.status === 'loading') body = <Progress label={e.starting} />
   else if (state.status === 'reviewing') body = <Progress label={e.reviewing(state.done + 1, state.total)} value={state.done / state.total} />
+  else if (state.status === 'withheld')
+    body = (
+      <p data-testid="engine-withheld" role="status" className="text-[0.9375rem] text-muted">
+        {state.reason === 'locked' ? e.withheld : e.withheldUnknown}
+      </p>
+    )
   else if (finished) body = <p className="text-[0.9375rem] text-muted">{e.gameOver}</p>
   else
     body = (

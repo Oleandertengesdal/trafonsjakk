@@ -5,10 +5,11 @@ import { Chess } from 'chess.js'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
-import { analysisApi, gamesApi, improveApi } from '../api/endpoints'
+import { analysisApi, gamesApi, improveApi, onlineApi } from '../api/endpoints'
 import type { ImproveOverview, Mistake, SavedAnalysis } from '../api/types'
-import type { PositionEval } from '../chess/analysis'
+import { positions, type PositionEval } from '../chess/analysis'
 import { Engine } from '../chess/engine'
+import { positionKey } from '../chess/fairPlay'
 import { en } from '../i18n/en'
 import { I18nProvider } from '../i18n/I18nProvider'
 import { kari, ola, pendingGame, player } from '../test/fixtures'
@@ -19,6 +20,7 @@ vi.mock('../api/endpoints', () => ({
   improveApi: { overview: vi.fn(), attempt: vi.fn() },
   analysisApi: { save: vi.fn() },
   gamesApi: { get: vi.fn() },
+  onlineApi: { lockedPositions: vi.fn(async () => ({ version: 'none', keys: [] })) },
 }))
 
 const i = en.improve
@@ -130,6 +132,7 @@ describe('ImprovePage', () => {
       })
     vi.mocked(analysisApi.save).mockReset()
     vi.mocked(gamesApi.get).mockReset()
+    vi.mocked(onlineApi.lockedPositions).mockReset().mockResolvedValue({ version: 'none', keys: [] })
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       x: 0, y: 0, top: 0, left: 0, bottom: 40, right: 40, width: 40, height: 40, toJSON: () => ({}),
     } as DOMRect)
@@ -314,6 +317,17 @@ describe('ImprovePage', () => {
       expect(improveApi.attempt).toHaveBeenCalledWith(11, 7, false)
     })
 
+    it('the engine is off for a position an online game being played is in: only the engine’s move counts', async () => {
+      const locked = fenAfter(AFTER_E4, 'c5')
+      vi.mocked(onlineApi.lockedPositions).mockResolvedValue({ version: 'v1', keys: [positionKey(locked)] })
+      setup()
+      await openExercise('Kari Nordmann', 1)
+      await typeMove('c5')
+      expect(await screen.findByText(i.engineWithheld)).toBeInTheDocument()
+      expect(screen.getByText(i.notBest('c5'))).toBeInTheDocument()
+      expect(engine.evaluate).not.toHaveBeenCalledWith(locked)
+    })
+
     it('says so when the result couldn’t be saved', async () => {
       vi.mocked(improveApi.attempt).mockRejectedValue(new ApiError(404, 'gone', { code: 'improve.not_found' }))
       setup()
@@ -408,6 +422,20 @@ describe('ImprovePage', () => {
       expect(screen.getByText(i.failed(1))).toBeInTheDocument()
       expect(analysisApi.save).toHaveBeenCalledTimes(1)
       expect(analysisApi.save).toHaveBeenCalledWith(22, 14, expect.any(Array))
+    })
+
+    it('leaves a game that goes through a position of an online game being played for later', async () => {
+      const locked = positions(['f3', 'e5', 'g4', 'Qh4#'])[2].fen
+      vi.mocked(onlineApi.lockedPositions).mockResolvedValue({ version: 'v1', keys: [positionKey(locked)] })
+      vi.mocked(improveApi.overview).mockResolvedValue(overview({ mistakes: [], analysedGames: 0, unanalysed }))
+      vi.mocked(gamesApi.get).mockImplementation(async (id) => pendingGame({ id, status: 'CONFIRMED', moves: id === 21 ? FOOLS_MATE : '1. d4 d5 2. c4' }))
+      setup()
+      await userEvent.click(await screen.findByRole('button', { name: i.analyse(2) }))
+      expect(await screen.findByText(i.analysed(1))).toBeInTheDocument()
+      expect(screen.getByText(i.withheld(1))).toBeInTheDocument()
+      expect(analysisApi.save).toHaveBeenCalledTimes(1)
+      expect(analysisApi.save).toHaveBeenCalledWith(22, 14, expect.any(Array))
+      expect(engine.evaluate).not.toHaveBeenCalledWith(locked)
     })
 
     it('says so when the engine can’t start', async () => {

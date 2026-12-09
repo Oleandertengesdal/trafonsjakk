@@ -1,10 +1,12 @@
-import { useEffect } from 'react'
+import { Fragment, useEffect } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { TrendingUp, Trophy } from 'lucide-react'
 import { awardsApi, leaderboardApi } from '../api/endpoints'
 import { AwardsPanel } from '../components/awards/AwardsPanel'
 import { Avatar } from '../components/chess/Avatar'
+import { PlayerName } from '../components/chess/PlayerName'
+import { Podium } from '../components/chess/Podium'
 import { Rating } from '../components/chess/PlayerLink'
 import { PageHeader } from '../components/layout/PageHeader'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -16,6 +18,7 @@ import { SkeletonRows } from '../components/ui/Skeleton'
 import { signed } from '../i18n/format'
 import { useI18n } from '../i18n/I18nProvider'
 import { cn } from '../lib/cn'
+import { RANKED_MIN_GAMES } from '../lib/ranking'
 
 export function LeaderboardPage() {
   const { t, f } = useI18n()
@@ -35,7 +38,7 @@ export function LeaderboardPage() {
 
   return (
     <>
-      <PageHeader icon={<TrendingUp />} title={lb.title} description={online ? lb.onlineDescription : lb.description} />
+      <PageHeader icon={<TrendingUp />} title={lb.title} description={online ? lb.onlineDescription(RANKED_MIN_GAMES) : lb.description(RANKED_MIN_GAMES)} />
       <div className="mb-4 max-w-sm">
         <Segmented
           label={lb.pool}
@@ -48,6 +51,12 @@ export function LeaderboardPage() {
           ]}
         />
       </div>
+      {/* The top three on the steps; the table below still has everyone */}
+      {q.data && (
+        <div className="mb-4">
+          <Podium rows={q.data.filter((r) => r.rank !== null).slice(0, 3)} />
+        </div>
+      )}
       <Panel>
         {q.isPending ? (
           <SkeletonRows rows={8} />
@@ -71,22 +80,30 @@ export function LeaderboardPage() {
             </thead>
             <tbody>
               {q.data.map((r, i) => {
-                const firstProvisional = r.rank === null && i > 0 && q.data[i - 1].rank !== null
+                const firstUnranked = r.rank === null && (i === 0 || q.data[i - 1].rank !== null)
                 const score = r.games ? (r.wins + r.draws / 2) / r.games : 0
                 return (
-                  <tr key={r.player.id} className={cn('border-t border-line', firstProvisional && 'border-t-2 border-t-faint/40')}>
+                  <Fragment key={r.player.id}>
+                  {firstUnranked && (
+                    <tr className="border-t-2 border-t-faint/40">
+                      <th scope="colgroup" colSpan={7} className="bg-raised/60 px-3 py-2 text-left text-[0.8125rem] font-medium text-muted sm:px-5">
+                        {lb.unranked(RANKED_MIN_GAMES)}
+                      </th>
+                    </tr>
+                  )}
+                  <tr className="border-t border-line transition-colors hover:bg-raised/60">
                     <td className={cn('px-3 py-3 font-display font-semibold tabular-nums sm:px-5', r.rank === 1 ? 'text-accent' : 'text-faint')}>{r.rank ?? ''}</td>
                     <td className="w-full max-w-0 py-3">
                       <Link to={`/players/${r.player.username}`} className="flex min-w-[8rem] items-center gap-3 hover:text-accent">
                         <Avatar name={r.player.realName} seed={r.player.username} size="sm" />
-                        <span className="min-w-0">
-                          <span className="flex items-center gap-1.5 font-medium">
-                            <span className="min-w-0 break-words">{r.player.realName}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-start gap-1.5 font-medium">
+                            <PlayerName name={r.player.realName} fit="clamp" nickname="below" />
                             {!online && reigning?.player.id === r.player.id && (
-                              <Trophy role="img" aria-label={t.awards.reigning(f.monthYear(reigning.month))} className="size-4 shrink-0 text-gold" />
+                              <Trophy role="img" aria-label={t.awards.reigning(f.monthYear(reigning.month))} className="mt-0.5 size-4 shrink-0 text-gold" />
                             )}
                           </span>
-                          <span className="block truncate text-[0.8125rem] text-muted">{r.player.username}</span>
+                          <span className="hidden truncate text-[0.8125rem] text-faint sm:block">{r.player.username}</span>
                         </span>
                       </Link>
                     </td>
@@ -103,6 +120,7 @@ export function LeaderboardPage() {
                     <td className="hidden px-3 py-3 text-right tabular-nums md:table-cell">{r.games ? f.pct(score) : ''}</td>
                     <td className="hidden px-5 py-3 text-right text-muted whitespace-nowrap lg:table-cell">{r.lastPlayedAt ? f.relative(r.lastPlayedAt) : t.common.never}</td>
                   </tr>
+                  </Fragment>
                 )
               })}
             </tbody>

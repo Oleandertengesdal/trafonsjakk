@@ -28,14 +28,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {items.map((t) => (
           <div
             key={t.id}
-            className="rise pointer-events-auto flex max-w-md items-center gap-2.5 rounded-control bg-roof px-4 py-3 text-[0.9375rem] text-trim shadow-[0_12px_32px_-12px_rgb(0_0_0/0.45)]"
+            className="rise pointer-events-auto flex max-w-full items-center sm:max-w-md gap-2.5 rounded-control bg-roof px-4 py-3 text-[0.9375rem] text-trim shadow-[0_12px_32px_-12px_rgb(0_0_0/0.45)]"
           >
             {t.tone === 'success' ? (
               <CheckCircle2 aria-hidden className="size-4.5 shrink-0 text-[#7fd1a6]" />
             ) : (
               <XCircle aria-hidden className="size-4.5 shrink-0 text-[#f19a8f]" />
             )}
-            {t.message}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{t.message}</span>
           </div>
         ))}
       </div>

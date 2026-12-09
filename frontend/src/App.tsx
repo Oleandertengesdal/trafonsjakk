@@ -31,6 +31,7 @@ const YearPage = lazy(() => import('./pages/YearPage').then((m) => ({ default: m
 const LivePage = lazy(() => import('./pages/LivePage').then((m) => ({ default: m.LivePage })))
 const LiveGamePage = lazy(() => import('./pages/LiveGamePage').then((m) => ({ default: m.LiveGamePage })))
 const PlayPage = lazy(() => import('./pages/PlayPage').then((m) => ({ default: m.PlayPage })))
+const WatchPage = lazy(() => import('./pages/WatchPage').then((m) => ({ default: m.WatchPage })))
 const OnlineGamePage = lazy(() => import('./pages/OnlineGamePage').then((m) => ({ default: m.OnlineGamePage })))
 const TvPage = lazy(() => import('./pages/TvPage').then((m) => ({ default: m.TvPage })))
 const RivalryPage = lazy(() => import('./pages/RivalryPage').then((m) => ({ default: m.RivalryPage })))
@@ -79,6 +80,7 @@ export function App() {
                     <Route path="live/:id" element={page(<LiveGamePage />)} />
                     <Route path="play" element={page(<PlayPage />)} />
                     <Route path="play/:id" element={page(<OnlineGamePage />)} />
+                    <Route path="watch" element={page(<WatchPage />)} />
                     <Route path="leaderboard" element={<LeaderboardPage />} />
                     <Route path="openings" element={page(<OpeningsPage />)} />
                     <Route path="puzzles/*" element={page(<PuzzlesPage />)} />

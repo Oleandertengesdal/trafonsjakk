@@ -21,6 +21,8 @@ import { roundName } from '../i18n/rounds'
 import { useErrorText, useFieldErrors } from '../i18n/useErrorText'
 import { cn } from '../lib/cn'
 import { toResult, type Outcome } from '../lib/gameResult'
+import { PlayerName } from '../components/chess/PlayerName'
+import { firstName } from '../lib/names'
 
 // The board and chess.js load only if someone records the moves
 const MoveRecorder = lazy(() => import('../components/chess/MoveRecorder'))
@@ -95,7 +97,7 @@ export function LogGamePage() {
       await invalidateResults()
       const involved = g.white.id === me!.id || g.black.id === me!.id
       const other = g.white.id === me!.id ? g.black : g.white
-      toast(involved ? l.loggedWaiting(other.realName.split(' ')[0]) : l.loggedWaitingOthers)
+      toast(involved ? l.loggedWaiting(firstName(other.realName)) : l.loggedWaitingOthers)
       navigate(`/games/${g.id}`)
     },
     onError: (e) => {
@@ -180,7 +182,7 @@ export function LogGamePage() {
               {errors.players && <p className="text-[0.8125rem] text-accent">{errors.players}</p>}
             </div>
           ) : forOthers ? (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label={t.common.white} error={errors.players}>
                 {(p) => <PlayerSelect {...p} players={players.data ?? []} value={whiteId} onChange={setWhiteId} exclude={blackId} placeholder={l.choosePlayer} />}
               </Field>
@@ -234,7 +236,7 @@ export function LogGamePage() {
               {l.details} <span className="text-faint">({t.common.optional})</span>
             </summary>
             <div className="flex flex-col gap-4 border-t border-line p-4">
-              <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_7rem]">
                 <Field label={l.opening} error={errors.opening}>
                   {(p) => <Input {...p} value={opening} maxLength={80} onChange={(e) => setOpening(e.target.value)} placeholder={l.openingPlaceholder} />}
                 </Field>
@@ -304,7 +306,7 @@ function ColourChip({ colour, player, label }: { colour: Colour; player: PlayerR
     <span className="inline-flex min-w-0 items-center gap-2" title={label}>
       <ColourSquare colour={colour} />
       <span className="sr-only">{label}:</span>
-      <span className="truncate font-medium">{player.realName}</span>
+      <PlayerName name={player.realName} fit="line" nickname="hide" className="font-medium" />
     </span>
   )
 }

@@ -20,6 +20,7 @@ import { useI18n } from '../i18n/I18nProvider'
 import { cn } from '../lib/cn'
 import { isNotFound } from '../api/client'
 import { NotFoundPage } from './NotFoundPage'
+import { PlayerName } from '../components/chess/PlayerName'
 
 export function GameDetailPage() {
   const { id: rawId } = useParams()
@@ -79,7 +80,7 @@ export function GameDetailPage() {
 
       {(g.canConfirm || g.canWithdraw) && (
         <Panel className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[0.9375rem] text-muted">
+          <p className="min-w-0 text-[0.9375rem] text-muted [overflow-wrap:anywhere]">
             {g.canConfirm ? d.confirmPrompt(g.reportedBy.realName) : d.waitingOpponent}
             {g.autoConfirmAt && ` ${d.autoConfirm(f.relative(g.autoConfirmAt))}`}
           </p>
@@ -114,7 +115,7 @@ export function GameDetailPage() {
       {g.status !== 'VOIDED' && <GameContextPanel game={g} />}
 
       <Panel title={d.details}>
-        <dl className="grid gap-x-6 gap-y-4 px-5 pt-2 pb-5 sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-4 px-5 pt-2 pb-5 sm:grid-cols-2">
           {g.mode === 'ONLINE' ? (
             <Detail label={d.confirmed}>{t.play.playedOnline(g.timeControl ?? '')}, {f.dateTime(g.playedAt)}</Detail>
           ) : (
@@ -153,7 +154,7 @@ function PlayerSide({ player, colour, delta, won }: { player: PlayerRef; colour:
   return (
     <Link to={`/players/${player.username}`} className="flex min-w-0 flex-col items-center gap-2 text-center hover:text-accent">
       <Avatar name={player.realName} seed={player.username} size="lg" />
-      <span className={cn('font-display text-base leading-tight break-words text-balance sm:text-xl', won ? 'font-bold' : 'font-medium')}>{player.realName}</span>
+      <PlayerName name={player.realName} nickname="below" className={cn('w-full font-display text-base leading-tight text-balance sm:text-xl', won ? 'font-bold' : 'font-medium')} />
       <span className="text-[0.8125rem] text-muted">{colour}</span>
       {delta && (
         <span className="text-sm text-muted tabular-nums">
@@ -168,7 +169,7 @@ function Detail({ label, children, wide }: { label: string; children: ReactNode;
   return (
     <div className={wide ? 'sm:col-span-2' : undefined}>
       <dt className="text-[0.8125rem] text-muted">{label}</dt>
-      <dd className="mt-0.5 text-[0.9375rem]">{children}</dd>
+      <dd className="mt-0.5 text-[0.9375rem] [overflow-wrap:anywhere]">{children}</dd>
     </div>
   )
 }

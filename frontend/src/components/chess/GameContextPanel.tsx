@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
 import { Panel } from '../ui/Panel'
 import { Skeleton } from '../ui/Skeleton'
+import { plainName } from '../../lib/names'
 
 // The two sides keep the colours of their pieces in every bar here: light for this game's
 // white player, dark for black, grey for draws. Fixed tones so they read the same in both themes.
@@ -40,8 +41,9 @@ export function GameContextPanel({ game }: { game: Game }) {
 function ContextBody({ game, ctx }: { game: Game; ctx: GameContext }) {
   const { t, f } = useI18n()
   const c = t.context
-  const white = game.white.realName
-  const black = game.black.realName
+  // Without nicknames: these go in sentences and next to numbers
+  const white = plainName(game.white.realName)
+  const black = plainName(game.black.realName)
   const h = ctx.headToHead
   const winner = game.result === 'WHITE_WIN' ? { name: white, p: ctx.expected.white } : game.result === 'BLACK_WIN' ? { name: black, p: ctx.expected.black } : null
   const nameOf = (whiteId: number, result: GameContext['recent'][number]['result']) => {
@@ -55,11 +57,11 @@ function ContextBody({ game, ctx }: { game: Game; ctx: GameContext }) {
       <section>
         <h3 className="sr-only">{c.expected}</h3>
         <div className="flex items-baseline justify-between gap-4 text-sm">
-          <span className="min-w-0 break-words">
+          <span className="min-w-0 [overflow-wrap:anywhere]">
             <span className="font-display text-2xl font-semibold tabular-nums">{f.pct(ctx.expected.white)}</span>{' '}
             <span className="text-muted">{white}</span>
           </span>
-          <span className="min-w-0 text-right break-words">
+          <span className="min-w-0 text-right [overflow-wrap:anywhere]">
             <span className="text-muted">{black}</span>{' '}
             <span className="font-display text-2xl font-semibold tabular-nums">{f.pct(ctx.expected.black)}</span>
           </span>
@@ -79,7 +81,7 @@ function ContextBody({ game, ctx }: { game: Game; ctx: GameContext }) {
         {ctx.upset && winner && (
           <div className="mt-4 flex gap-3 rounded-xl border border-gold/40 bg-gold/8 px-4 py-3">
             <Zap aria-hidden className="mt-0.5 size-4.5 shrink-0 fill-current text-gold" />
-            <p className="text-[0.9375rem]">
+            <p className="min-w-0 text-[0.9375rem] [overflow-wrap:anywhere]">
               <strong className="font-semibold">{c.upset}</strong>
               <span className="block text-muted">{c.upsetBody(winner.name, f.pct(winner.p))}</span>
             </p>
@@ -93,13 +95,13 @@ function ContextBody({ game, ctx }: { game: Game; ctx: GameContext }) {
           <p className="mt-1 text-[0.9375rem] text-muted">{c.firstMeeting}</p>
         ) : (
           <>
-            <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-              <span className="min-w-0 text-sm break-words text-muted">{white}</span>
+            <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+              <span className="min-w-0 text-sm [overflow-wrap:anywhere] text-muted">{white}</span>
               <span className="text-center">
                 <span className="block font-display text-2xl font-semibold tabular-nums">{c.record(h.whiteWins, h.blackWins)}</span>
                 {h.draws > 0 && <span className="block text-[0.8125rem] text-muted">{c.draws(h.draws)}</span>}
               </span>
-              <span className="min-w-0 text-right text-sm break-words text-muted">{black}</span>
+              <span className="min-w-0 text-right text-sm [overflow-wrap:anywhere] text-muted">{black}</span>
             </div>
             <div aria-hidden className="mt-2 flex h-2 gap-0.5">
               {h.whiteWins > 0 && <span className={cn('rounded-l-full', LIGHT, h.draws + h.blackWins === 0 && 'rounded-r-full')} style={{ flexGrow: h.whiteWins }} />}
@@ -122,8 +124,8 @@ function ContextBody({ game, ctx }: { game: Game; ctx: GameContext }) {
                 return (
                   <li key={r.id}>
                     <Link to={`/games/${r.id}`} className="flex items-center justify-between gap-3 py-2 text-[0.9375rem] hover:text-accent">
-                      <span>{won ? c.won(won) : c.drawn}</span>
-                      <span className="text-sm text-muted tabular-nums">{f.date(r.playedAt)}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{won ? c.won(won) : c.drawn}</span>
+                      <span className="shrink-0 text-sm text-muted tabular-nums">{f.date(r.playedAt)}</span>
                     </Link>
                   </li>
                 )

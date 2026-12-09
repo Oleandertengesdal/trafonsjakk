@@ -1,11 +1,15 @@
 package no.trafonsjakk.online;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,6 +32,8 @@ import no.trafonsjakk.online.OnlineDtos.Lobby;
 import no.trafonsjakk.online.OnlineDtos.MoveRequest;
 import no.trafonsjakk.online.OnlineDtos.OnlineGameDto;
 import no.trafonsjakk.online.OnlineDtos.TimeControlDto;
+import no.trafonsjakk.online.OnlineDtos.Watch;
+import no.trafonsjakk.online.OnlineDtos.WatchGameDto;
 import no.trafonsjakk.push.PushEvents.ChallengeReceived;
 import no.trafonsjakk.push.PushEvents.YourMove;
 import no.trafonsjakk.rating.RatingHistory;
@@ -130,6 +136,60 @@ public class OnlineGameService {
 
     public OnlineGameDto get(long id, CurrentUser actor) {
         return get(id, actor, null).orElseThrow();
+    }
+
+    /**
+     * The games being played, for watching: the position and the clock of each, without the moves or the
+     * chat. Empty if the page already has {@code since}, the latest version: polled every two seconds by
+     * everyone on the page, an unchanged answer costs one query and no body. Ends games whose time is up first.
+     */
+    public Optional<Watch> watch(CurrentUser actor, String since) {
+        Instant now = Instant.now();
+        List<OnlineGame> active = readOnly.execute(s -> onlineGames.findActive());
+        if (active.stream().anyMatch(g -> due(g.clock(), now))) {
+            sweep();
+            active = readOnly.execute(s -> onlineGames.findActive());
+        }
+        String version = watchVersion(active);
+        if (version.equals(since)) {
+            return Optional.empty();
+        }
+        Instant at = Instant.now();
+        List<WatchGameDto> all = active.stream().map(g -> watchDto(g, actor, at)).toList();
+        List<WatchGameDto> live = all.stream().filter(g -> g.timeControl().kind() == TimeControl.Kind.LIVE)
+                .sorted(Comparator.comparingInt((WatchGameDto g) -> -(g.white().rating() + g.black().rating()))
+                        .thenComparingLong(WatchGameDto::id))
+                .toList();
+        List<WatchGameDto> daily = all.stream().filter(g -> g.timeControl().kind() == TimeControl.Kind.DAILY)
+                .sorted(Comparator.comparing((WatchGameDto g) -> g.lastMoveAt() == null ? g.startedAt() : g.lastMoveAt())
+                        .reversed().thenComparing(Comparator.comparingLong(WatchGameDto::id).reversed()))
+                .toList();
+        return Optional.of(new Watch(version, live, daily));
+    }
+
+    /** Which games are being played and each one's version, as a short fingerprint. */
+    private static String watchVersion(List<OnlineGame> active) {
+        String ids = active.stream().sorted(Comparator.comparingLong(OnlineGame::getId))
+                .map(g -> g.getId() + ":" + g.getVersion()).collect(Collectors.joining(","));
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(ids.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash, 0, 12);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static WatchGameDto watchDto(OnlineGame g, CurrentUser actor, Instant now) {
+        Clock c = g.clock();
+        ChessGame board = g.board();
+        boolean liveClock = g.timeControl().live();
+        Instant firstMoveBy = c.abortable() ? (liveClock ? c.turnStartedAt().plus(Clock.FIRST_MOVE_LIMIT) : c.deadline()) : null;
+        ClockDto clock = new ClockDto(c.remainingMs(Color.WHITE, now), c.remainingMs(Color.BLACK, now), c.running(),
+                c.toMove(), now, firstMoveBy, c.running() ? c.deadline() : null);
+        return new WatchGameDto(g.getId(), PlayerRef.of(g.getWhite(), GameMode.ONLINE),
+                PlayerRef.of(g.getBlack(), GameMode.ONLINE), g.isRated(), TimeControlDto.of(g.timeControl()),
+                g.getPlies(), g.getLastMove(), board.position().fen(), board.position().turn(), clock,
+                g.colourOf(actor.id()), g.getStartedAt(), g.getPlies() == 0 ? null : c.turnStartedAt());
     }
 
     /**

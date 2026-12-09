@@ -324,7 +324,8 @@ export interface SavedEval {
 export interface SavedAnalysis {
   gameId: number
   depth: number
-  evals: SavedEval[]
+  /** One per position; null for a position the engine is off for now (fair play: an online game is in it). */
+  evals: (SavedEval | null)[]
   white: { moves: number; accuracy: number }
   black: { moves: number; accuracy: number }
   analysedAt: string
@@ -669,6 +670,39 @@ export interface ChatMessage {
   authorId: number
   text: string
   sentAt: string
+}
+
+/**
+ * A game being played, as the Watch page shows it: the position and the clock, nothing more (no moves, no
+ * chat). {@code myColour}: yours, or null. {@code lastMoveAt}: null before the first move.
+ */
+export interface WatchGame {
+  id: number
+  white: PlayerRef
+  black: PlayerRef
+  rated: boolean
+  timeControl: TimeControl
+  plies: number
+  lastMove: string | null
+  fen: string
+  turn: Colour
+  clock: OnlineClock
+  myColour: Colour | null
+  startedAt: string
+  lastMoveAt: string | null
+}
+
+/** Fair play: the positions the engine is off for, as keys (see chess/fairPlay.ts); `version` changes with them. */
+export interface LockedPositions {
+  version: string
+  keys: string[]
+}
+
+/** {@code live}: clock games, strongest pair first. {@code daily}: latest move first. */
+export interface Watch {
+  version: string
+  live: WatchGame[]
+  daily: WatchGame[]
 }
 
 export interface Lobby {

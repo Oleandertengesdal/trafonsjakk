@@ -5,6 +5,7 @@ import { notation } from '../../i18n/format'
 import { useI18n } from '../../i18n/I18nProvider'
 import { roundName } from '../../i18n/rounds'
 import { cn } from '../../lib/cn'
+import { PlayerName } from './PlayerName'
 
 /** Knockout bracket: one column per round, matches spaced so each pair feeds the next. */
 export function Bracket({ detail }: { detail: TournamentDetail }) {
@@ -32,8 +33,8 @@ export function Bracket({ detail }: { detail: TournamentDetail }) {
                 to={`/players/${champion.username}`}
                 className="brick flex w-full items-center gap-2.5 rounded-t-[2rem] rounded-b-control px-4 py-4 font-display font-semibold text-on-accent"
               >
-                <Crown aria-hidden className="size-5" />
-                {champion.realName}
+                <Crown aria-hidden className="size-5 shrink-0" />
+                <PlayerName name={champion.realName} fit="clamp" nickname="hide" />
               </Link>
             </div>
           </li>
@@ -84,9 +85,10 @@ function Slot({ player, seed, won, lost }: { player: PlayerRef | null; seed?: nu
   if (!player) return <div className="px-3 py-2 text-faint">{t.bracket.tbd}</div>
   return (
     <Link to={`/players/${player.username}`} className={cn('flex items-center gap-2 px-3 py-2 hover:bg-raised/70', lost && 'text-faint', won && 'font-semibold')}>
-      <span className="w-5 text-right text-[0.8125rem] text-faint tabular-nums">{seed ?? ''}</span>
-      <span className="flex-1 truncate">{player.realName}</span>
-      {won && <span role="img" className="size-2 rounded-full bg-win" aria-label={t.bracket.winner} />}
+      <span className="w-5 shrink-0 text-right text-[0.8125rem] text-faint tabular-nums">{seed ?? ''}</span>
+      {/* A bracket slot has one line: the name without a nickname, all of it in the tooltip */}
+      <PlayerName name={player.realName} fit="line" nickname="hide" className="flex-1" />
+      {won && <span role="img" className="size-2 shrink-0 rounded-full bg-win" aria-label={t.bracket.winner} />}
     </Link>
   )
 }

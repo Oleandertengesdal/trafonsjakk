@@ -44,4 +44,26 @@ describe('LeaderboardPage', () => {
     expect(within(first).queryByRole('img')).not.toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: en.awards.title })).toBeInTheDocument()
   })
+
+  it('lists players without a rank yet under their own heading, saying how many games it takes', async () => {
+    vi.mocked(leaderboardApi.get).mockResolvedValue([row(kari, 1), { ...row(ola, 1), rank: null, games: 3 }])
+    vi.mocked(awardsApi.list).mockResolvedValue([])
+    vi.mocked(awardsApi.race).mockResolvedValue(race())
+    localStorage.setItem('tf-lang', 'en')
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <I18nProvider>
+          <MemoryRouter>
+            <LeaderboardPage />
+          </MemoryRouter>
+        </I18nProvider>
+      </QueryClientProvider>,
+    )
+    const table = await screen.findByRole('table', { name: en.leaderboard.caption })
+    const rows = within(table).getAllByRole('row')
+    expect(rows).toHaveLength(4)
+    expect(rows[2]).toHaveTextContent(en.leaderboard.unranked(5))
+    expect(rows[3]).toHaveTextContent(ola.realName)
+    expect(screen.getByText(en.leaderboard.description(5))).toBeInTheDocument()
+  })
 })

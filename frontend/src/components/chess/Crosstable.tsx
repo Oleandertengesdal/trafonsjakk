@@ -4,6 +4,7 @@ import { points } from '../../i18n/format'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
 import { Avatar } from './Avatar'
+import { PlayerName } from './PlayerName'
 
 /** Classic tournament crosstable: each row's score against each column's player. */
 export function Crosstable({ standings, matches }: { standings: Standing[]; matches: Match[] }) {
@@ -44,10 +45,10 @@ export function Crosstable({ standings, matches }: { standings: Standing[]; matc
             return (
               <tr key={row.player.id}>
                 <td className="border-t border-line px-3 py-2.5 text-muted tabular-nums">{row.rank}</td>
-                <td className="w-full max-w-0 border-t border-line px-3 py-2.5 md:w-auto md:max-w-none">
-                  <Link to={`/players/${row.player.username}`} className="flex items-center gap-2.5 hover:text-accent">
+                <td className="w-full max-w-0 border-t border-line px-3 py-2.5 md:w-auto md:max-w-[16rem] md:min-w-[11rem]">
+                  <Link to={`/players/${row.player.username}`} className="flex min-w-0 items-center gap-2.5 hover:text-accent">
                     <Avatar name={row.player.realName} seed={row.player.username} size="sm" />
-                    <span className="min-w-0 font-medium break-words">{row.player.realName}</span>
+                    <PlayerName name={row.player.realName} fit="clamp" nickname="below" className="font-medium" />
                   </Link>
                 </td>
                 {standings.map((col, ci) => {

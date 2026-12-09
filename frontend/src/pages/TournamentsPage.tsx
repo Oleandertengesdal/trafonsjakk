@@ -11,6 +11,7 @@ import { Panel } from '../components/ui/Panel'
 import { SkeletonRows } from '../components/ui/Skeleton'
 import { useI18n } from '../i18n/I18nProvider'
 import { cn } from '../lib/cn'
+import { plainName } from '../lib/names'
 
 export function TournamentsPage() {
   const { t } = useI18n()
@@ -58,47 +59,61 @@ function Section({ title, items }: { title: string; items: TournamentSummary[] }
         {title}
         <span className="rounded-full bg-raised px-2 text-[0.8125rem] leading-6 font-medium text-muted tabular-nums">{items.length}</span>
       </h2>
-      <Panel>
-        <ul className="divide-y divide-line">
-          {items.map((x) => (
-            <li key={x.id}>
-              <Link to={`/tournaments/${x.id}`} className="flex items-center gap-4 px-5 py-4 transition-colors hover:bg-raised/70">
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {items.map((x) => (
+          <li key={x.id} className="flex">
+            <Link
+              to={`/tournaments/${x.id}`}
+              className="group flex w-full flex-col gap-4 rounded-panel border border-line bg-surface p-4 shadow-panel transition-[border-color,box-shadow] hover:border-faint/60 hover:shadow-lift sm:p-5"
+            >
+              <span className="flex items-start gap-3.5">
                 <span
                   className={cn(
-                    'flex h-11 w-10 shrink-0 items-center justify-center rounded-t-full rounded-b-[5px]',
-                    x.status === 'COMPLETED' ? 'bg-brand text-on-accent' : 'bg-raised text-muted',
+                    'flex h-11 w-10 shrink-0 items-end justify-center rounded-t-full rounded-b-[5px] pb-2.5',
+                    x.status === 'COMPLETED' ? 'bg-brand text-on-accent' : 'bg-raised text-muted ring-1 ring-line ring-inset',
                   )}
                 >
-                  {x.status === 'COMPLETED' ? <Crown aria-hidden className="mt-1 size-5" /> : <Trophy aria-hidden className="mt-1 size-5" />}
+                  {x.status === 'COMPLETED' ? <Crown aria-hidden className="size-5" /> : <Trophy aria-hidden className="size-5" />}
                 </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium break-words">{x.name}</p>
-                  <p className="text-[0.8125rem] text-muted">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-display text-[1.0625rem] leading-snug font-semibold [overflow-wrap:anywhere] group-hover:text-accent">{x.name}</span>
+                  <span className="mt-0.5 block text-[0.8125rem] text-muted [overflow-wrap:anywhere]">
                     {t.tournaments.meta(
                       x.doubleRoundRobin ? `${t.format[x.format]} (${t.format.double})` : t.format[x.format],
                       t.common.players(x.participantCount),
-                      x.createdBy.realName,
+                      plainName(x.createdBy.realName),
                     )}
-                  </p>
-                  {/* Phones: the status and date column on the right doesn't fit, so it goes here */}
-                  <p className="text-[0.8125rem] sm:hidden">
-                    <span className={cn(x.status === 'IN_PROGRESS' ? 'text-win' : x.status === 'REGISTRATION' ? 'text-gold' : 'text-muted')}>
-                      {x.winner ? t.tournaments.wonBy(x.winner.realName) : t.tournamentStatus[x.status]}
-                    </span>
-                    <span className="text-faint">, {f.date(x.completedAt ?? x.startedAt ?? x.createdAt)}</span>
-                  </p>
-                </div>
-                <div className="hidden text-right text-[0.8125rem] sm:block">
-                  <p className={cn(x.status === 'IN_PROGRESS' ? 'text-win' : x.status === 'REGISTRATION' ? 'text-gold' : 'text-muted')}>
-                    {x.winner ? t.tournaments.wonBy(x.winner.realName) : t.tournamentStatus[x.status]}
-                  </p>
-                  <p className="text-faint">{f.date(x.completedAt ?? x.startedAt ?? x.createdAt)}</p>
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Panel>
+                  </span>
+                </span>
+              </span>
+              <span className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-line pt-3 text-[0.8125rem]">
+                <StatusPill tournament={x} />
+                <span className="text-faint">{f.date(x.completedAt ?? x.startedAt ?? x.createdAt)}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
+  )
+}
+
+/** Where a tournament stands, as a small coloured label; a finished one names its winner. */
+function StatusPill({ tournament: x }: { tournament: TournamentSummary }) {
+  const { t } = useI18n()
+  if (x.winner)
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-ink">
+        <Crown aria-hidden className="size-3.5 shrink-0 text-gold" />
+        <span className="min-w-0 [overflow-wrap:anywhere]">{t.tournaments.wonBy(plainName(x.winner.realName))}</span>
+      </span>
+    )
+  const tone =
+    x.status === 'IN_PROGRESS' ? 'bg-win/12 text-win' : x.status === 'REGISTRATION' ? 'bg-gold/12 text-gold' : 'bg-raised text-muted'
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium', tone)}>
+      {x.status === 'IN_PROGRESS' && <span aria-hidden className="size-1.5 rounded-full bg-current" />}
+      {t.tournamentStatus[x.status]}
+    </span>
   )
 }

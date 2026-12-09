@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach } from 'vitest'
+import { setLocks } from '../chess/fairPlay'
 import { resetTitle } from '../lib/documentTitle'
 
 // jsdom has no modal dialogs; enough of <dialog> for our Dialog component.
@@ -32,6 +33,8 @@ export function clearCookies() {
 
 beforeEach(() => {
   clearCookies()
+  // Fair play: every test starts before the list of locked positions has come (chess/fairPlay.ts)
+  setLocks({ status: 'checking' })
   try {
     localStorage.clear()
   } catch {

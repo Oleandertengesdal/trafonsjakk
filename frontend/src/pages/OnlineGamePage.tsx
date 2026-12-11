@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Flag, Handshake, Loader2, RotateCcw, Telescope, Volume2, VolumeX, X } from 'lucide-react'
@@ -269,6 +269,14 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
     return true
   }
   const cancelPremoves = useCallback(() => setPremoves([]), [])
+  // The board's handlers stay the same function: in a clock game this page draws itself ten times a second
+  // (the clocks), and the board, all 64 squares of it, would be drawn again every time, while you drag too
+  const latest = useRef({ onMove, addPremove })
+  useLayoutEffect(() => {
+    latest.current = { onMove, addPremove }
+  })
+  const boardMove = useCallback((uci: string, fen: string) => void latest.current.onMove(uci, fen), [])
+  const boardPremove = useCallback((from: string, to: string) => latest.current.addPremove(from, to), [])
   const playPremove = useEffectEvent(() => {
     if (!myTurn || premoves.length === 0) return
     const [next, ...rest] = premoves
@@ -378,10 +386,10 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
                 orientation={bottom}
                 movable={myTurn ? mine : null}
                 lastMove={shownPending?.uci ?? g.lastMove}
-                onMove={(uci, fen) => void onMove(uci, fen)}
+                onMove={boardMove}
                 premovable={premovable}
                 premoves={shownPremoves}
-                onPremove={addPremove}
+                onPremove={boardPremove}
                 onCancelPremove={cancelPremoves}
               />
             </Suspense>

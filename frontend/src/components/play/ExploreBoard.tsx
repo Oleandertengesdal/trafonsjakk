@@ -1,7 +1,7 @@
 // The explore board of a daily game: try moves for both sides from the game position, step back and forth,
 // branch off (see chess/explore.ts). Nothing is sent, and there's no engine. Replaces the game board while
 // it's open; the line is kept per game and position.
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, RotateCcw, Telescope } from 'lucide-react'
 import type { Colour } from '../../api/types'
 import {
@@ -48,6 +48,8 @@ export function ExploreBoard({ gameId, fen, plies, orientation, onClose }: Explo
   const moves = exploreMoves(line, plies)
 
   useEffect(() => saveExploration(gameId, line), [gameId, line])
+  // The same function every time, so the board (memo) isn't drawn again when only this page is
+  const onMove = useCallback((uci: string) => setLine((l) => playInExploration(l, uci) ?? l), [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -81,7 +83,7 @@ export function ExploreBoard({ gameId, fen, plies, orientation, onClose }: Explo
           orientation={orientation}
           movable={turn}
           lastMove={shown.lastMove}
-          onMove={(uci) => setLine((l) => playInExploration(l, uci) ?? l)}
+          onMove={onMove}
         />
       </Suspense>
       <div className="flex flex-wrap items-center justify-between gap-2">

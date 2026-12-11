@@ -63,7 +63,8 @@ export default function LiveSpectator({ game }: { game: LiveGame }) {
           orientation={flipped ? 'black' : 'white'}
           lastMove={last}
           best={analysing && top && top.depth >= ARROW_DEPTH ? top.pv[0] : null}
-          score={analysing ? (finished ?? top?.score ?? null) : null}
+          score={analysing ? (finished ?? top?.score ?? (engine.holdsLastEval ? 'pending' : null)) : null}
+          bar={analysing}
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex gap-1">

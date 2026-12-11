@@ -8,34 +8,27 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Chess, type Square } from 'chess.js'
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, FlipVertical2, X } from 'lucide-react'
-import {
-  glyph,
-  numberedLine,
-  playedLike,
-  playFrom,
-  positions,
-  reviewGame,
-  terminalScore,
-  winPercent,
-  type GameReview,
-  type PositionEval,
-} from '../../chess/analysis'
+import { numberedLine, playFrom, positions, reviewGame, terminalScore, winPercent, type PositionEval } from '../../chess/analysis'
 import { analysisApi } from '../../api/endpoints'
-import type { Calibration } from '../../api/types'
+import type { MoveClass } from '../../chess/classify'
 import { DEPTH } from '../../chess/engine'
-import { withheldEvals } from '../../chess/fairPlay'
+import { engineAccess } from '../../chess/fairPlay'
+import { cachedEvals, hasSecond, withSecond } from '../../chess/gameAnalysis'
 import { moveSquares, moveStats, parseMoves } from '../../chess/moves'
+import { useOpeningBook } from '../../chess/openingBook'
 import { ARROW_DEPTH, useAnalysisMode, useStockfish } from '../../chess/useStockfish'
 import { useI18n } from '../../i18n/I18nProvider'
-import { cn } from '../../lib/cn'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import { STEP_KEYS, StepKeysHint } from './StepKeysHint'
 import { Button } from '../ui/Button'
 import { AnalysisBoard } from './AnalysisBoard'
 import { AnalyseButton, EnginePanel } from './EnginePanel'
 import { EvalGraph } from './EvalGraph'
-import { glyphColour } from './judgement'
 import { MoveList } from './MoveList'
 import { PlayerName } from './PlayerName'
+import { numbered } from './coachText'
+import { ReviewCoach } from './ReviewCoach'
+import { KeyMoments, ReviewSummary } from './ReviewSummary'
 
 export interface GameViewerProps {
   /** The game, for its saved analysis; without it the review stays in this browser. */
@@ -44,6 +37,9 @@ export interface GameViewerProps {
   orientation: 'white' | 'black'
   whiteName: string
   blackName: string
+  /** For the players' avatars in the review (their usernames); the names otherwise. */
+  whiteSeed?: string
+  blackSeed?: string
 }
 
 /** "12. Nf3" for White's move, "12... Nf6" for Black's. */
@@ -51,14 +47,22 @@ function label(sans: string[], ply: number) {
   return numbered(ply, sans[ply - 1])
 }
 
-function numbered(ply: number, san: string) {
-  const n = Math.floor((ply - 1) / 2) + 1
-  return ply % 2 === 1 ? `${n}. ${san}` : `${n}... ${san}`
-}
+type LineMove = { san: string; uci: string }
+/**
+ * A line off the game: your own moves, or the engine's best line being played out (`queue`: still to come;
+ * `back`: the move to go back to afterwards, the one the coach was talking about). Only a best line that
+ * hasn't started yet has no moves.
+ */
+type Line = { from: number; moves: LineMove[]; queue?: LineMove[]; back?: number }
 
-type Line = { from: number; moves: { san: string; uci: string }[] }
+/** The engine's best line plays itself out one move at a time, this far apart… */
+const LINE_STEP_MS = 900
+/** …after its first move, which comes sooner: the board has already gone back to where it starts. */
+const LINE_FIRST_MS = 450
+/** The classes marked on the graph. */
+const GRAPH_CLASSES: readonly MoveClass[] = ['brilliant', 'great', 'miss', 'mistake', 'blunder']
 
-export default function GameViewer({ gameId, moves, orientation, whiteName, blackName }: GameViewerProps) {
+export default function GameViewer({ gameId, moves, orientation, whiteName, blackName, whiteSeed, blackSeed }: GameViewerProps) {
   const { t } = useI18n()
   const v = t.viewer
   const e = t.engine
@@ -98,17 +102,30 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
           ? saved.data.evals
           : null
   const asked = known !== undefined
+  // A review saved before second-best scores were asked for can't tell only moves: one made on this device
+  // since fills them in (without changing its scores), and you can ask for one
+  const older = !!known && !hasSecond(known)
+  const local = useMemo(() => (older ? cachedEvals(sans) : null), [older, sans])
+  const [upgrade, setUpgrade] = useState(false)
   const engine = useStockfish({
     enabled: on,
     fen: asked && shown && !finished ? shown.fen : null,
-    review: parsed.ok && asked && !known ? sans : undefined,
+    review: parsed.ok && asked && (!known || (older && upgrade && !local)) ? sans : undefined,
   })
   const locks = engine.locks
   const fens = useMemo(() => gamePositions.map((p) => p.fen), [gamePositions])
-  // Whatever the source, nothing about a locked position; nothing at all until the list of them is known
+  const newer = older ? (local ?? engine.evals) : null
+  const base = useMemo(() => (known && newer ? withSecond(known, newer) : known), [known, newer])
+  // Whatever the source, nothing about a locked position; nothing at all until the list of them is known.
+  // Keyed on which of this game's positions are open, not on the list itself: the list changes with every
+  // move in any online game, and reviewing (classifying every move) again each poll would be wasted work.
+  const open = useMemo(
+    () => (locks.status === 'ready' ? fens.map((f) => (engineAccess(f, locks) === 'open' ? '1' : '0')).join('') : null),
+    [locks, fens],
+  )
   const evals = useMemo(
-    () => (on && locks.status === 'ready' ? (known ? withheldEvals(known, fens, locks) : engine.evals) : null),
-    [on, locks, known, fens, engine.evals],
+    () => (on && open !== null ? (base ? base.map((e, i) => (open[i] === '1' ? e : null)) : engine.evals) : null),
+    [on, open, base, engine.evals],
   )
 
   // The server leaves locked positions out of the saved review too: ask again when the list changes
@@ -133,16 +150,81 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
       save.mutate(complete)
     }
   }, [on, gameId, asked, known, saved.isError, complete, save])
-  const review = useMemo(() => (evals && parsed.ok ? reviewGame(sans, evals) : null), [evals, sans, parsed.ok])
+  const book = useOpeningBook(on)
+  const review = useMemo(() => (evals && parsed.ok ? reviewGame(sans, evals, { book }) : null), [evals, sans, parsed.ok, book])
+  const wide = useMediaQuery('(min-width: 640px)')
+
+  // The coach's "show best move": the arrow for the move that was better than the one on the board
+  const [bestShownAt, setBestShownAt] = useState<number | null>(null)
+  const [lineBusy, setLineBusy] = useState(false)
 
   const go = useCallback(
     (p: number) => {
       setSelected(null)
       setLine(null)
+      setBestShownAt(null)
       setPly(Math.max(0, Math.min(sans.length, p)))
     },
     [sans.length],
   )
+
+  // The engine's best line plays itself out, then stays on the board until you go back to the game
+  useEffect(() => {
+    if (!line?.queue?.length) return
+    const timer = window.setTimeout(
+      () => setLine((l) => (l?.queue?.length ? { ...l, moves: [...l.moves, l.queue[0]], queue: l.queue.slice(1) } : l)),
+      line.moves.length === 0 ? LINE_FIRST_MS : LINE_STEP_MS,
+    )
+    return () => window.clearTimeout(timer)
+  }, [line])
+
+  /** "Play the best line": from before the move on the board, the engine's line (or just its move, if it can't say more). */
+  const { bestLine } = engine
+  // Each request gets a number; moving on, or switching analysis off, makes an unfinished one stale
+  const lineRequest = useRef(0)
+  useEffect(() => {
+    lineRequest.current++
+  }, [ply, on])
+  const playBestLine = useCallback(async () => {
+    const request = ++lineRequest.current
+    const m = review?.moves[ply - 1]
+    if (!m?.bestUci) return
+    const from = ply - 1
+    const fen = gamePositions[from].fen
+    // Straight away, while the engine looks: back to where the move was played, the better one as an arrow.
+    // The line then starts from there, one move at a time, rather than undoing the move and playing another
+    // in one jump
+    setSelected(null)
+    setBestShownAt(ply)
+    setLineBusy(true)
+    let pv: string[] = [m.bestUci]
+    try {
+      const found = await bestLine(fen)
+      if (found[0] === m.bestUci) pv = found.slice(0, 10)
+    } catch {
+      // No engine to ask (or not for this position): the best move alone
+    }
+    setLineBusy(false)
+    // You went on to another move (or switched analysis off) while the engine looked: don't pull the board back
+    if (request !== lineRequest.current) {
+      setBestShownAt(null)
+      return
+    }
+    const chess = new Chess(fen)
+    const played: LineMove[] = []
+    for (const uci of pv) {
+      try {
+        const mv = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
+        played.push({ san: mv.san, uci: mv.from + mv.to + (mv.promotion ?? '') })
+      } catch {
+        break
+      }
+    }
+    if (played.length === 0) return
+    setSelected(null)
+    setBestShownAt(null)
+    setLine({ from, moves: [], queue: played, back: ply })
+  }, [review, ply, gamePositions, bestLine])
 
   /** A move made on the board: the game's own next move steps forward; anything else starts or extends your line. */
   const tryMove = useCallback(
@@ -160,6 +242,7 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
         return true
       }
       const played = { san: move.san, uci: move.from + move.to }
+      // Your own move ends a best line that was still playing out
       setLine((l) => ({ from: l?.from ?? ply, moves: [...(l?.moves ?? []), played] }))
       return true
     },
@@ -182,16 +265,18 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
       evals && review
         ? {
             wins: evals.map((ev) => (ev ? winPercent(ev.score) : null)),
-            marks: review.moves.filter((m) => m.judgement).map((m) => ({ ply: m.ply, judgement: m.judgement! })),
+            marks: review.moves
+              .filter((m) => m.kind && GRAPH_CLASSES.includes(m.kind))
+              .map((m) => ({ ply: m.ply, kind: m.kind!, label: t.review.graphDot(numbered(m.ply, m.san), t.review.classes[m.kind!]) })),
           }
         : null,
-    [evals, review],
+    [evals, review, t],
   )
 
   /** One move back in your own line; past its first move you're back in the game. */
   function back() {
     setSelected(null)
-    setLine((l) => (l && l.moves.length > 1 ? { ...l, moves: l.moves.slice(0, -1) } : null))
+    setLine((l) => (l && l.moves.length > 1 ? { from: l.from, moves: l.moves.slice(0, -1) } : null))
   }
 
   function onKeyDown(ev: KeyboardEvent) {
@@ -214,13 +299,50 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
   }
 
   const whiteAtBottom = (orientation === 'white') !== flipped
-  const lastMove = line ? line.moves[line.moves.length - 1].uci : ply > 0 ? squares[ply - 1].from + squares[ply - 1].to : null
+  const lastPly = line && line.moves.length === 0 ? line.from : ply
+  const lastMove = line?.moves.length ? line.moves[line.moves.length - 1].uci : lastPly > 0 ? squares[lastPly - 1].from + squares[lastPly - 1].to : null
   // The live engine has the say once it's thinking; until then (and off the board's own line) the review
   const top = engine.state.status === 'ready' ? engine.state.lines[0] : undefined
   const reviewed = !line && evals ? evals[ply] : undefined
-  const score = on ? (finished ?? top?.score ?? reviewed?.score ?? null) : null
-  const best = on ? ((top && top.depth >= ARROW_DEPTH ? top.pv[0] : null) ?? reviewed?.best ?? null) : null
-  const judged = review && !line && ply > 0 ? review.moves[ply - 1].judgement : null
+  // Until the engine has a first thought about a new position (your own moves have no review) the bar keeps the last one
+  const score = on ? (finished ?? top?.score ?? reviewed?.score ?? (engine.holdsLastEval ? 'pending' : null)) : null
+  const current = review && !line && ply > 0 ? review.moves[ply - 1] : null
+  const showingBest = !line && bestShownAt === ply && !!current?.bestSan
+  // While the best line plays itself out, its next move: the piece then goes where the arrow says (the engine's
+  // own arrow for each passing position would come and go between the moves)
+  const upcoming = line?.queue?.[0]?.uci ?? null
+  const best = on ? (showingBest ? current!.bestUci : (upcoming ?? (top && top.depth >= ARROW_DEPTH ? top.pv[0] : null) ?? reviewed?.best ?? null)) : null
+  const badge = current?.kind && !showingBest ? { square: squares[ply - 1].to, kind: current.kind, label: t.review.classes[current.kind], id: ply } : null
+  // Showing the better move: the board steps back to where it could have been played, with the arrow on it
+  const boardFen = showingBest ? gamePositions[ply - 1].fen : (shown?.fen ?? 'start')
+  const boardLast = showingBest ? (ply > 1 ? squares[ply - 2].from + squares[ply - 2].to : null) : lastMove
+  const boardScore = showingBest ? (evals?.[ply - 1]?.score ?? score) : score
+  const coach = on && review && !line
+  const whole = on && review && review.withheld === 0 ? review : null
+  const engineCanPlay = engine.state.status === 'ready'
+
+  const graphView = graph && (
+    <EvalGraph wins={graph.wins} marks={graph.marks} ply={line ? line.from : ply} label={t.analysis.graph} onSelect={go} />
+  )
+  const moments = on && review && <KeyMoments review={review} ply={line ? -1 : ply} onGo={go} />
+  const summary = whole && (
+    <ReviewSummary
+      review={whole}
+      white={{ name: whiteName, seed: whiteSeed ?? whiteName }}
+      black={{ name: blackName, seed: blackSeed ?? blackName }}
+      split={wide}
+      footer={
+        older && !newer ? (
+          <div data-testid="older-review" className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
+            <p className="min-w-0 flex-1 basis-56 text-[0.8125rem] text-muted">{t.review.olderReview}</p>
+            <Button variant="secondary" size="sm" loading={upgrade} onClick={() => setUpgrade(true)}>
+              {t.review.reanalyse}
+            </Button>
+          </div>
+        ) : null
+      }
+    />
+  )
 
   return (
     <div
@@ -231,18 +353,21 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
       aria-keyshortcuts={`${STEP_KEYS} ArrowUp ArrowDown`}
       className="grid grid-cols-1 gap-5 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent sm:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]"
     >
+      {wide && summary && <div className="sm:col-span-2">{summary}</div>}
       <div className="flex min-w-0 flex-col gap-3">
         <AnalysisBoard
           id="game-viewer"
-          fen={shown?.fen ?? 'start'}
+          fen={boardFen}
           orientation={whiteAtBottom ? 'white' : 'black'}
-          lastMove={lastMove}
+          lastMove={boardLast}
           best={best}
-          score={score}
-          interactive={on}
+          score={boardScore}
+          bar={on}
+          interactive={on && !showingBest}
           selected={selected}
           onMove={tryMove}
           onSquare={onSquare}
+          badge={on ? badge : null}
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex gap-1">
@@ -267,27 +392,28 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
             </Button>
           </div>
         </div>
-        {graph && (
-          <EvalGraph
-            wins={graph.wins}
-            marks={graph.marks}
-            ply={line ? line.from : ply}
-            label={t.analysis.graph}
-            onSelect={go}
-          />
-        )}
+        {wide && graphView}
+        {wide && moments}
       </div>
 
       <div className="flex min-w-0 flex-col gap-3">
         {line ? (
           <div data-testid="viewer-line" aria-live="polite" className="flex items-start justify-between gap-3 rounded-control bg-brand/8 px-3 py-2">
             <div className="min-w-0">
-              <p className="text-[0.8125rem] text-muted">{line.from === 0 ? e.variationStart : e.variation(label(sans, line.from))}</p>
+              <p className="text-[0.8125rem] text-muted">
+                {line.queue?.length
+                  ? t.review.playingLine
+                  : line.back !== undefined
+                    ? t.review.bestLine
+                    : line.from === 0
+                      ? e.variationStart
+                      : e.variation(label(sans, line.from))}
+              </p>
               <p className="font-mono text-sm font-medium">{lineText(line)}</p>
             </div>
             <button
               type="button"
-              onClick={() => go(line.from)}
+              onClick={() => go(line.back ?? line.from)}
               aria-label={e.backToGame}
               title={e.backToGame}
               className="tap -mr-1 shrink-0 rounded-[8px] p-1.5 text-muted hover:bg-raised hover:text-ink"
@@ -295,15 +421,30 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
               <X aria-hidden className="size-4.5" />
             </button>
           </div>
+        ) : coach ? (
+          <>
+            <p data-testid="viewer-status" className="sr-only">
+              {ply === 0 ? v.startPosition : v.afterMove(label(sans, ply))}
+            </p>
+            <ReviewCoach
+              review={review}
+              ply={ply}
+              showingBest={showingBest}
+              onToggleBest={() => setBestShownAt((at) => (at === ply ? null : ply))}
+              onPlayLine={engineCanPlay || current?.bestUci ? () => void playBestLine() : null}
+              lineBusy={lineBusy}
+              onGo={go}
+            />
+          </>
         ) : (
           <div aria-live="polite">
             <p data-testid="viewer-status" className="font-medium">
               {ply === 0 ? v.startPosition : v.afterMove(label(sans, ply))}
-              {judged && <span className={glyphColour[judged]}>{glyph[judged]}</span>}
             </p>
-            {review && ply > 0 && <MoveComment review={review} ply={ply} />}
           </div>
         )}
+
+        {!wide && graphView}
 
         <EnginePanel
           state={engine.state}
@@ -315,17 +456,14 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
 
         <MoveList sans={sans} ply={line ? line.from : ply} review={review} onSelect={go} />
 
-        {on && review ? (
-          review.withheld > 0 ? (
-            <p data-testid="review-withheld" className="border-t border-line pt-3 text-[0.875rem] text-muted">
-              {t.analysis.withheld(review.withheld)}
-            </p>
-          ) : (
-            <Accuracy review={review} whiteName={whiteName} blackName={blackName} />
-          )
-        ) : (
-          !on && <GameNumbers sans={sans} whiteName={whiteName} blackName={blackName} />
+        {on && review && review.withheld > 0 && (
+          <p data-testid="review-withheld" className="border-t border-line pt-3 text-[0.875rem] text-muted">
+            {t.analysis.withheld(review.withheld)}
+          </p>
         )}
+        {!wide && summary}
+        {!wide && moments}
+        {!on && <GameNumbers sans={sans} whiteName={whiteName} blackName={blackName} />}
         {on && <p className="hidden text-[0.75rem] text-faint sm:block">{e.tryMoves}</p>}
       </div>
     </div>
@@ -338,116 +476,6 @@ function lineText(line: Line) {
     line.from,
   )
   return `${text.first} ${text.rest}`.trim()
-}
-
-/** What the review says about the move just played, in one sentence. */
-function MoveComment({ review, ply }: { review: GameReview; ply: number }) {
-  const { t, f } = useI18n()
-  const a = t.analysis
-  const m = review.moves[ply - 1]
-  if (!m.analysed)
-    return (
-      <p data-testid="move-comment" className="text-[0.875rem] text-muted">
-        {a.notAnalysed}
-      </p>
-    )
-  if (!m.judgement)
-    return m.bestSan ? null : (
-      <p data-testid="move-comment" className="text-[0.875rem] text-muted">
-        {a.best}
-      </p>
-    )
-  const detail =
-    m.allowedMate !== null
-      ? a.allowedMate(m.allowedMate)
-      : m.missedMate !== null
-        ? a.missedMate(m.missedMate)
-        : m.pawnsLost !== null && m.pawnsLost >= 0.1
-          ? a.cost(f.decimal1(m.pawnsLost), Math.round(m.pawnsLost * 10) === 10)
-          : null
-  return (
-    <p data-testid="move-comment" className={cn('text-[0.875rem]', m.judgement === 'blunder' ? 'text-loss' : 'text-muted')}>
-      {a.judgement[m.judgement]}
-      {detail && `: ${detail}`}.{m.bestSan && ` ${a.better(numbered(ply, m.bestSan))}`}
-    </p>
-  )
-}
-
-/** Accuracy and marks per player, once the game has been reviewed. */
-function Accuracy({ review, whiteName, blackName }: { review: GameReview; whiteName: string; blackName: string }) {
-  const { t, f } = useI18n()
-  const a = t.analysis
-  const calibration = useQuery({ queryKey: ['analysisCalibration'], queryFn: analysisApi.calibration, staleTime: 10 * 60_000 })
-  const fitted: Calibration | undefined = calibration.data?.slope != null ? calibration.data : undefined
-  const rows = [
-    { name: whiteName, side: review.white, rating: playedLike(review.white, fitted) },
-    { name: blackName, side: review.black, rating: playedLike(review.black, fitted) },
-  ]
-  const estimates = rows.some((r) => r.rating !== null)
-  const marks = (s: GameReview['white']) =>
-    (
-      [
-        ['blunder', s.blunders],
-        ['mistake', s.mistakes],
-        ['inaccuracy', s.inaccuracies],
-      ] as const
-    ).filter(([, n]) => n > 0)
-  return (
-    <section aria-label={a.title} className="border-t border-line pt-3">
-      <table className="w-full table-fixed text-sm">
-        <caption className="sr-only">{a.title}</caption>
-        <colgroup>
-          <col />
-          <col className="w-16" />
-          <col className="w-28" />
-        </colgroup>
-        <thead className="sr-only">
-          <tr>
-            <th scope="col">{a.player}</th>
-            <th scope="col">{a.accuracy}</th>
-            <th scope="col">{a.marks}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.name}>
-              <th scope="row" className="py-1 pr-3 text-left font-normal">
-                <PlayerName name={r.name} fit="line" nickname="hide" />
-              </th>
-              <td className="py-1 pr-3 text-right font-display text-base font-semibold tabular-nums" title={a.accuracy}>
-                {f.pct(r.side.accuracy / 100)}
-                {r.rating !== null && (
-                  <span className="block font-sans text-[0.8125rem] font-normal text-muted" title={`${a.playedLike} ≈${r.rating}`}>
-                    <span className="sr-only">{a.playedLike} </span>≈{r.rating}
-                  </span>
-                )}
-              </td>
-              <td className="py-1 text-right text-[0.8125rem] text-muted">
-                {marks(r.side).length === 0
-                  ? a.clean
-                  : marks(r.side).map(([j, n]) => (
-                      <span key={j} className="ml-2" title={a.judgement[j]}>
-                        {n}
-                        <span className={cn('ml-0.5 font-semibold', glyphColour[j])}>{glyph[j]}</span>
-                      </span>
-                    ))}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {estimates && (
-        <p className="mt-1.5 text-[0.75rem] text-muted">{fitted ? a.playedLikeGroupNote(fitted.samples) : a.playedLikeNote}</p>
-      )}
-      <p className="mt-1.5 text-[0.75rem] text-faint">
-        {a.accuracy}. {a.credit},{' '}
-        <a href="https://github.com/official-stockfish/Stockfish" target="_blank" rel="noreferrer" className="underline hover:text-accent">
-          {a.source}
-        </a>
-        .
-      </p>
-    </section>
-  )
 }
 
 /** A few numbers about the game, when not analysing. */

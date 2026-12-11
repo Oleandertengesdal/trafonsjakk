@@ -1,7 +1,7 @@
 // The opening explorer: which openings the group plays and how they score, for everyone or one player.
 // The board shows a position; the table lists the moves played from there, with the results. Tap a move
 // (or play it on the board) to go deeper. Positions reached by different move orders are merged.
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Chess } from 'chess.js'
 import { useQuery } from '@tanstack/react-query'
@@ -36,7 +36,13 @@ export function OpeningsPage() {
   const player = params.get('player') ?? ''
   const rawColour = params.get('colour')
   const colour: Colour = rawColour === 'white' || rawColour === 'black' ? rawColour : 'both'
-  const line = useMemo(() => (params.get('line') ?? '').split(' ').filter(Boolean), [params])
+  const lineParam = params.get('line') ?? ''
+  // A move made on the board shows at once; the address, which the router changes in a transition, catches up
+  // a moment later. Waiting for it put a dropped piece back on its square for a few frames first.
+  const [moved, setMoved] = useState<{ from: string; line: string } | null>(null)
+  if (moved && moved.from !== lineParam) setMoved(null) // the address has caught up (or gone elsewhere)
+  const lineText = moved && moved.from === lineParam ? moved.line : lineParam
+  const line = useMemo(() => lineText.split(' ').filter(Boolean), [lineText])
 
   const users = useQuery({ queryKey: ['users'], queryFn: usersApi.list })
   // The opening names (≈50 kB), a hashed file the browser keeps
@@ -77,10 +83,11 @@ export function OpeningsPage() {
       if (!next) return false
       const legal = playMove(next.fen, from, to)
       if (!legal) return false
+      setMoved({ from: lineParam, line: [...line, legal].join(' ') })
       go([...line, legal])
       return true
     },
-    [line, go],
+    [line, lineParam, go, setMoved],
   )
 
   if (games.isError && isNotFound(games.error)) return <NotFoundPage what="player" />

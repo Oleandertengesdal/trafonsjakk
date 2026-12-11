@@ -20,8 +20,24 @@ export type StockfishState =
    */
   | { status: 'withheld'; reason: Exclude<EngineAccess, 'open' | 'checking'> }
 
+/**
+ * The engine is on its way to an evaluation of the board's position (starting, reviewing the game first, or
+ * thinking): a board's evaluation bar can keep the last one meanwhile. Not when it may not look (fair play).
+ */
+export const evaluating = (state: StockfishState) => state.status === 'loading' || state.status === 'reviewing' || state.status === 'ready'
+
+/**
+ * May a board's evaluation bar keep showing the last score while the engine gets to this position? Only when
+ * the position is known to be open: a locked position, or one not checked yet, gets no score at all, not the
+ * one before it (which would be close to its own).
+ */
+export const holdsLastEval = (state: StockfishState, access: EngineAccess) => access === 'open' && evaluating(state)
+
 /** Below this depth the engine's first choice still jumps around: no arrow yet, so the board stays calm. */
 export const ARROW_DEPTH = 8
+/** "Play the best line": searched this deep, or for at most this long. */
+export const LINE_DEPTH = 16
+export const LINE_MS = 2500
 
 /** How often the screen follows the engine, which reports many times a second. */
 const REFRESH_MS = 300
@@ -143,6 +159,41 @@ export function useStockfish({ enabled, fen, review }: { enabled: boolean; fen: 
     }
   }, [enabled, loaded, fen, needsReview, access])
 
+  /**
+   * The engine's best line from `fen` (UCI moves), for playing it out on the board: searched to LINE_DEPTH or
+   * for LINE_MS, whichever comes first. Stops the search of the position on the board, which starts again once
+   * the board moves. Fails with EngineWithheld for a position the engine is off for, like every search.
+   */
+  const bestLine = useCallback((fen: string): Promise<string[]> => {
+    const e = engine.current
+    if (!e) return Promise.reject(new Error('Engine not running'))
+    return new Promise<string[]>((resolve, reject) => {
+      let pv: string[] = []
+      let settled = false
+      const finish = () => {
+        if (settled) return
+        settled = true
+        window.clearTimeout(timer)
+        resolve(pv)
+      }
+      const timer = window.setTimeout(finish, LINE_MS)
+      e.analyse(
+        fen,
+        (line) => {
+          if (line.rank !== 1) return
+          pv = line.pv
+          if (line.depth >= LINE_DEPTH) finish()
+        },
+        { depth: LINE_DEPTH, lines: 1 },
+      ).catch((err) => {
+        if (settled) return
+        settled = true
+        window.clearTimeout(timer)
+        reject(err)
+      })
+    })
+  }, [])
+
   let state: StockfishState
   if (!enabled) state = { status: 'off' }
   else if (failed) state = { status: 'error' }
@@ -151,7 +202,7 @@ export function useStockfish({ enabled, fen, review }: { enabled: boolean; fen: 
   else if (needsReview && review) state = { status: 'reviewing', done: progress?.key === key ? progress.done : 0, total: review.length + 1 }
   else if (access === 'locked') state = { status: 'withheld', reason: 'locked' }
   else state = result && result.fen === fen ? { status: 'ready', depth: result.depth, lines: result.lines } : { status: 'ready', depth: 0, lines: [] }
-  return { state, evals, locks }
+  return { state, evals, locks, bestLine, holdsLastEval: holdsLastEval(state, access) }
 }
 
 const MODE_KEY = 'tf-analysis-mode'

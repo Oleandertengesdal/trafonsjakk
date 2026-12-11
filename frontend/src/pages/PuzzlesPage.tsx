@@ -19,8 +19,9 @@ export function PuzzlesPage() {
   usePageTitle(tab === undefined ? null : tab ? `${tab} · ${t.title}` : t.title)
   return (
     <>
+      {/* On a phone the board comes first: no description, so the board and its buttons fit on the screen */}
       <div className="-mb-2 sm:-mb-3">
-        <PageHeader icon={<Puzzle />} title={t.title} description={t.description} action={<PuzzleTabs />} />
+        <PageHeader icon={<Puzzle />} title={t.title} description={<span className="hidden sm:inline">{t.description}</span>} action={<PuzzleTabs />} />
       </div>
       <Routes>
         <Route index element={<PuzzleTrainer />} />

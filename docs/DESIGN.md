@@ -28,7 +28,9 @@ the two equal). Use these, never ad-hoc milliseconds or curves.
 
 Durations follow Material 3's duration scale (short 50–200 ms for small changes, medium 250–400 ms for things
 entering) and Apple's Human Interface Guidelines (brief, purposeful, never in the way). In Tailwind:
-`duration-(--dur-quick) ease-standard`, `animate-enter`, `animate-fade-in`, `animate-pop`.
+`duration-(--dur-quick) ease-standard`, `animate-enter`, `animate-fade-in`, `animate-pop`, `animate-badge` (a game
+review's move badge settling onto its square and into the coach: `--dur-enter`, ease-enter, no overshoot, since it's
+information rather than a reward).
 
 ## Primitives (utilities in `index.css`)
 
@@ -62,8 +64,12 @@ Each sets its whole transition list, so use it *instead of* `transition-colors` 
 - **`Toast`**: rises in, and leaves with an exit animation before it's removed.
 - **`Segmented`**: one thumb slides under the chosen option (side-by-side layout).
 - **`Rating`**: counts to its new value when it changes in place (`useAnimatedNumber`).
-- **Boards**: every react-chessboard moves pieces at `--dur-base` through `useBoardAnimation()`, and
-  last-move highlights fade (`.board-square`, `chess/boardStyle.ts`).
+- **Boards**: every react-chessboard board moves its pieces itself (`components/chess/pieceMotion.tsx`, the
+  board's own animation is off): the board shows the new position at once and each piece that moved slides
+  there from its old square over `--dur-base`, on the compositor, so a busy page can't cut the slide short. A
+  piece you drop is already there and doesn't slide (the rook of your castling does). Last-move highlights
+  fade (`.board-square`, `chess/boardStyle.ts`). With an engine on, the evaluation bar stays beside the board
+  while the engine starts over on a new position (it keeps the last evaluation), so the board never changes width.
 
 ## Pages and navigation
 

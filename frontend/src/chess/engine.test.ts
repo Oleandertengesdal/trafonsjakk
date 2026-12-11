@@ -32,6 +32,7 @@ describe('Engine', () => {
       'info depth 1 score cp 10 pv e7e5',
       'info depth 14 seldepth 18 score cp -35 upperbound pv c7c5', // a bound, not a result
       'info depth 14 seldepth 18 multipv 1 score cp -28 nodes 1 pv c7c5 g1f3',
+      'info depth 14 seldepth 18 multipv 2 score cp -12 nodes 1 pv e7e5 g1f3',
       'bestmove c7c5 ponder g1f3',
     ])
     const engine = await Engine.load(() => w)
@@ -39,7 +40,9 @@ describe('Engine', () => {
     const result = await engine.evaluate(BLACK_TO_MOVE)
     expect(w.sent).toContain(`position fen ${BLACK_TO_MOVE}`)
     expect(w.sent.some((s) => s.startsWith('go depth'))).toBe(true)
-    expect(result).toEqual({ score: { cp: 28 }, best: 'c7c5' })
+    // The two best moves, for "only move": the second-best's score comes along
+    expect(w.sent).toContain('setoption name MultiPV value 2')
+    expect(result).toEqual({ score: { cp: 28 }, best: 'c7c5', second: { cp: 12 } })
     engine.terminate()
     expect(w.terminated).toBe(true)
   })
@@ -58,7 +61,21 @@ describe('Engine', () => {
   it('reports mates for the right side and no move in a finished position', async () => {
     const engine = await Engine.load(() => new FakeWorker(['info depth 5 score mate -1 pv d8h4', 'bestmove (none)']))
     const result = await engine.evaluate(BLACK_TO_MOVE)
-    expect(result).toEqual({ score: { mate: 1, by: 'w' }, best: null })
+    expect(result).toEqual({ score: { mate: 1, by: 'w' }, best: null, second: null })
+  })
+
+  it('has no second-best score with only one legal move, or one from a shallower search', async () => {
+    const only = await Engine.load(() => new FakeWorker(['info depth 14 multipv 1 score cp -400 pv e8d7', 'bestmove e8d7']))
+    expect((await only.evaluate(BLACK_TO_MOVE)).second).toBeNull()
+    const cut = await Engine.load(
+      () =>
+        new FakeWorker([
+          'info depth 9 multipv 2 score cp 50 pv e7e5',
+          'info depth 12 multipv 1 score cp 10 pv c7c5',
+          'bestmove c7c5',
+        ]),
+    )
+    expect(await cut.evaluate(BLACK_TO_MOVE)).toEqual({ score: { cp: -10 }, best: 'c7c5', second: null })
   })
 
   it('fails instead of hanging when the worker errors', async () => {
@@ -108,7 +125,7 @@ describe('Engine', () => {
     expect(sent.filter((m) => m.startsWith('setoption')).length).toBe(1)
   })
 
-  it('reviews with the same engine: a review position stops the live search and goes back to one line', async () => {
+  it('reviews with the same engine: a review position stops the live search and goes back to two lines', async () => {
     const sent: string[] = []
     const w: EngineWorker = {
       onmessage: null,
@@ -127,9 +144,9 @@ describe('Engine', () => {
     const engine = await Engine.load(() => w)
     await engine.analyse(BLACK_TO_MOVE, () => {}, { lines: 3, depth: 18 })
     const result = await engine.evaluate(BLACK_TO_MOVE)
-    expect(result).toEqual({ score: { cp: -12 }, best: 'e7e5' })
+    expect(result).toEqual({ score: { cp: -12 }, best: 'e7e5', second: null })
     const after = sent.slice(sent.indexOf('go depth 18'))
-    expect(after.slice(1, 3)).toEqual(['stop', 'setoption name MultiPV value 1'])
+    expect(after.slice(1, 3)).toEqual(['stop', 'setoption name MultiPV value 2'])
   })
 })
 
@@ -152,9 +169,9 @@ describe('the fair-play gate in the engine', () => {
 
     // Other positions are fine, and so is this one once it's free again
     const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
-    expect(await engine.evaluate(start)).toEqual({ score: { cp: 20 }, best: 'e7e5' })
+    expect(await engine.evaluate(start)).toEqual({ score: { cp: 20 }, best: 'e7e5', second: null })
     setLocks(readyLocks('v2', []))
-    expect(await engine.evaluate(BLACK_TO_MOVE)).toEqual({ score: { cp: -20 }, best: 'e7e5' })
+    expect(await engine.evaluate(BLACK_TO_MOVE)).toEqual({ score: { cp: -20 }, best: 'e7e5', second: null })
   })
 
   it('waits for the first list before evaluating anything (fail closed)', async () => {
@@ -167,7 +184,7 @@ describe('the fair-play gate in the engine', () => {
     expect(done).toBe(false)
     expect(sentFor(w, BLACK_TO_MOVE)).toEqual([])
     setLocks(readyLocks('v1', []))
-    expect(await evaluating).toEqual({ score: { cp: -20 }, best: 'e7e5' })
+    expect(await evaluating).toEqual({ score: { cp: -20 }, best: 'e7e5', second: null })
   })
 
   it('stays off when the list can’t be fetched', async () => {

@@ -1,7 +1,10 @@
 // Turns engine evaluations of every position in a game into a review: who was better when, which moves
 // were mistakes and by how much, what was better, and an accuracy per player. Pure functions; the engine
 // itself lives in engine.ts.
-import { Chess } from 'chess.js'
+import { Chess, type PieceSymbol } from 'chess.js'
+import { bookPlies, classifyMove, MOVE_CLASSES, type MoveClass } from './classify'
+import type { OpeningBook } from './explorer'
+import { positionKey as openingKey } from './openingKey'
 
 /**
  * An evaluation from White's point of view. `cp` is centipawns (+ is good for White). A mate is `mate`
@@ -9,10 +12,15 @@ import { Chess } from 'chess.js'
  */
 export type Score = { cp: number } | { mate: number; by: 'w' | 'b' }
 
-/** The engine's view of one position: the score and the best move (UCI, e.g. "e2e4"), null when the game is over. */
+/**
+ * The engine's view of one position: the score and the best move (UCI, e.g. "e2e4"), null when the game is
+ * over. `second` is the score of the engine's second-best move (MultiPV 2), for "only move": null when there is
+ * only one legal move, missing in reviews made before it was asked for.
+ */
 export interface PositionEval {
   score: Score
   best: string | null
+  second?: Score | null
 }
 
 export type Judgement = 'blunder' | 'mistake' | 'inaccuracy'
@@ -22,12 +30,29 @@ export interface MoveReview {
   ply: number
   side: 'w' | 'b'
   san: string
+  /** The move as UCI ("e2e4", "e7e8q"). */
+  uci: string
   /** Win chance (0–100) for the side that moved, before and after the move. */
   winBefore: number
   winAfter: number
   judgement: Judgement | null
   /** The engine's choice in the position before the move, as SAN; null if the move played was it. */
   bestSan: string | null
+  /** The engine's choice in the position before the move, as UCI, even when it was played; null when not analysed. */
+  bestUci: string | null
+  /**
+   * The move's class (chess/classify.ts): brilliant, only move, best, … blunder, miss, forced. Null when not
+   * analysed. The bad ones agree with `judgement`, except that a miss is a judged move with a reason.
+   */
+  kind: MoveClass | null
+  /** Win chance for the mover with the engine's second-best move; null when unknown. */
+  winSecond: number | null
+  /** Brilliant: the piece offered. */
+  sacrifice: PieceSymbol | null
+  /** A bad move: the piece the opponent's best reply wins. */
+  hangs: PieceSymbol | null
+  /** A book move: the opening's name (lichess's list), as far as the game has gone. */
+  opening: string | null
   /** Pawns lost by the move (from the mover's side), when no mate is involved. */
   pawnsLost: number | null
   /** The move let the opponent mate in this many moves. */
@@ -50,6 +75,8 @@ export interface SideSummary {
   blunders: number
   mistakes: number
   inaccuracies: number
+  /** Moves of each class. */
+  classes: Record<MoveClass, number>
 }
 
 export interface GameReview {
@@ -99,9 +126,9 @@ export function scoreText(score: Score, decimal: (n: number) => string): string 
   return pawns > 0 ? `+${decimal(pawns)}` : pawns < 0 ? `−${decimal(-pawns)}` : decimal(0)
 }
 
-/** Every position of a game (FEN), from the start to after the last move, and whose turn it is in each. */
-export function positions(sans: string[]): { fen: string; toMove: 'w' | 'b'; over: 'checkmate' | 'draw' | null }[] {
-  const chess = new Chess()
+/** Every position of a game (FEN), from the start (or `start`) to after the last move, and whose turn it is in each. */
+export function positions(sans: string[], start?: string): { fen: string; toMove: 'w' | 'b'; over: 'checkmate' | 'draw' | null }[] {
+  const chess = start ? new Chess(start) : new Chess()
   const out = [describe(chess)]
   for (const san of sans) {
     chess.move(san)
@@ -194,26 +221,50 @@ export function numberedLine(sans: string[], afterPly: number): { first: string;
   return { first: parts[0] ?? '', rest: parts.slice(1).join(' ') }
 }
 
+/** How a review is made: from the start of a game or a given position, and with an opening book for book moves. */
+export interface ReviewOptions {
+  /** Position the moves start from (FEN); the usual start by default. */
+  start?: string
+  /** Opening names by position (chess/openings.json); without it no move is a book move. */
+  book?: OpeningBook | null
+}
+
 /**
  * Reviews a game from evaluations of all its positions (`evals[i]` is the position after `i` moves). A null
- * evaluation (a position the engine is off for) leaves the moves into and out of it unjudged.
+ * evaluation (a position the engine is off for) leaves the moves into and out of it unjudged and unclassified.
  */
-export function reviewGame(sans: string[], evals: readonly (PositionEval | null)[]): GameReview {
-  const pos = positions(sans)
+export function reviewGame(sans: string[], evals: readonly (PositionEval | null)[], { start, book }: ReviewOptions = {}): GameReview {
+  const pos = positions(sans, start)
+  const named = (fen: string) => !!book && openingKey(fen) in book
+  const bookEnd = book && !start ? bookPlies(pos.map((p) => p.fen), named) : 0
+  let opening: string | null = null
+  let inBook = true
   const moves: MoveReview[] = []
+  const played = pos.slice(0, -1).map((p, i) => new Chess(p.fen).move(sans[i]))
   for (let ply = 1; ply <= sans.length; ply++) {
     const side = pos[ply - 1].toMove
+    const move = played[ply - 1]
+    const uci = move.from + move.to + (move.promotion ?? '')
     const beforeEval = evals[ply - 1]
     const afterEval = evals[ply]
+    if (book && named(pos[ply].fen)) opening = book[openingKey(pos[ply].fen)][1]
     if (!beforeEval || !afterEval) {
+      inBook = false
       moves.push({
         ply,
         side,
         san: sans[ply - 1],
+        uci,
         winBefore: 50,
         winAfter: 50,
         judgement: null,
         bestSan: null,
+        bestUci: null,
+        kind: null,
+        winSecond: null,
+        sacrifice: null,
+        hangs: null,
+        opening: null,
         pawnsLost: null,
         allowedMate: null,
         missedMate: null,
@@ -227,11 +278,11 @@ export function reviewGame(sans: string[], evals: readonly (PositionEval | null)
     const forSide = (w: number) => (side === 'w' ? w : 100 - w)
     const winBefore = forSide(winPercent(before))
     const winAfter = forSide(winPercent(after))
+    const winSecond = beforeEval.second ? forSide(winPercent(beforeEval.second)) : null
     const drop = winBefore - winAfter
 
     const bestUci = beforeEval.best
-    const playedUci = uciOf(pos[ply - 1].fen, sans[ply - 1])
-    const isBest = bestUci !== null && bestUci === playedUci
+    const isBest = bestUci !== null && bestUci === uci
     const bestSan = !isBest && bestUci ? uciToSan(pos[ply - 1].fen, bestUci) : null
 
     const mateFor = (s: Score, who: 'w' | 'b') => ('mate' in s && s.by === who ? s.mate : null)
@@ -253,14 +304,44 @@ export function reviewGame(sans: string[], evals: readonly (PositionEval | null)
     const pawnsLost =
       'cp' in before && 'cp' in after ? Math.max(0, ((side === 'w' ? 1 : -1) * (before.cp - after.cp)) / 100) : null
 
+    const last = moves[ply - 2]
+    const lastMove = ply > 1 ? played[ply - 2] : null
+    const c = classifyMove({
+      fen: pos[ply - 1].fen,
+      san: sans[ply - 1],
+      isBest,
+      winBefore,
+      winAfter,
+      winSecond,
+      judgement,
+      mateBefore: hadMate,
+      mateAfter: mateFor(after, side),
+      matedBefore: mateFor(before, other),
+      matedAfter: mateFor(after, other),
+      missedMate,
+      reply: afterEval.best,
+      inBook: inBook && ply <= bookEnd,
+      prev: last?.analysed ? { kind: last.kind, winBefore: last.winBefore, winAfter: last.winAfter } : null,
+      lastMove: lastMove ? { to: lastMove.to, captured: !!lastMove.captured } : null,
+      following: sans.slice(ply, ply + 4),
+    })
+    if (c.kind !== 'book') inBook = false
+
     moves.push({
       ply,
       side,
       san: sans[ply - 1],
+      uci,
       winBefore,
       winAfter,
       judgement,
       bestSan,
+      bestUci,
+      kind: c.kind,
+      winSecond,
+      sacrifice: c.sacrifice,
+      hangs: c.hangs,
+      opening: c.kind === 'book' ? opening : null,
       pawnsLost,
       allowedMate,
       missedMate,
@@ -286,6 +367,7 @@ function summary(moves: MoveReview[], side: 'w' | 'b', weights: number[]): SideS
     blunders: count('blunder'),
     mistakes: count('mistake'),
     inaccuracies: count('inaccuracy'),
+    classes: Object.fromEntries(MOVE_CLASSES.map((k) => [k, mine.filter((m) => m.kind === k).length])) as Record<MoveClass, number>,
   }
 }
 
@@ -376,12 +458,3 @@ export function playedLike(
   }
   return Math.round(Math.max(400, Math.min(2800, rating)) / 50) * 50
 }
-
-function uciOf(fen: string, san: string): string {
-  const chess = new Chess(fen)
-  const m = chess.move(san)
-  return m.from + m.to + (m.promotion ?? '')
-}
-
-/** "??", "?" or "?!" */
-export const glyph: Record<Judgement, string> = { blunder: '??', mistake: '?', inaccuracy: '?!' }

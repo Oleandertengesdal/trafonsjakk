@@ -9,7 +9,7 @@ import { puzzlesApi } from '../api/endpoints'
 import { ToastProvider } from '../components/ui/Toast'
 import { en } from '../i18n/en'
 import { I18nProvider } from '../i18n/I18nProvider'
-import { attemptResult, daily, MATE_IN_1, MATE_IN_2, puzzleRating, puzzleStats } from '../test/puzzles'
+import { attemptResult, daily, LONG, MATE_IN_1, MATE_IN_2, puzzleRating, puzzleStats } from '../test/puzzles'
 import { PuzzlesPage } from './PuzzlesPage'
 
 vi.mock('../api/endpoints', () => ({
@@ -83,17 +83,28 @@ describe('PuzzlesPage: the rated trainer', () => {
     vi.mocked(puzzlesApi.next).mockResolvedValue(MATE_IN_2)
   })
 
-  it('shows your rating and whose move it is; a solve is reported once, with the rating change and the puzzle', async () => {
+  const buttons = () =>
+    within(screen.getByText(p.yourTurn, { exact: false }).closest('section') ?? document.body)
+      .queryAllByRole('button')
+      .map((b) => b.textContent)
+
+  it('shows your rating and whose move it is; a clean solve is reported once, with the rating change and the puzzle', async () => {
     vi.mocked(puzzlesApi.attempt).mockResolvedValue(attemptResult(true, 1500, 1512))
     const r = renderPage()
-    expect(await screen.findByText(p.find.BLACK)).toBeInTheDocument()
+    expect(await screen.findByText(p.yourTurn)).toBeInTheDocument()
+    expect(screen.getByText(p.find.BLACK)).toBeInTheDocument()
+    expect(screen.getByText(p.ratedRule)).toBeInTheDocument()
     expect(await screen.findByLabelText(p.yourRating)).toHaveTextContent('1500')
     await r.ready()
     r.tap('g5', 'f3')
     expect(await screen.findByText(p.good)).toBeInTheDocument()
+    expect(screen.getByText(p.findNext.BLACK)).toBeInTheDocument()
     await waitFor(() => expect(r.pieceOn('h1')).toBe('wK'))
+    expect(puzzlesApi.attempt).not.toHaveBeenCalled()
     r.tap('h3', 'h2')
     expect(await screen.findByText(p.solved)).toBeInTheDocument()
+    expect(screen.getByText(p.solvedClean)).toBeInTheDocument()
+    expect(r.container.querySelector('[data-success-check]')).not.toBeNull()
 
     expect(await screen.findByLabelText(en.rating.change('+12'))).toBeInTheDocument()
     expect(screen.getByLabelText(p.yourRating)).toHaveTextContent('1512')
@@ -104,89 +115,177 @@ describe('PuzzlesPage: the rated trainer', () => {
     expect(screen.getByText('Mate in 2')).toBeInTheDocument()
     expect(screen.getByText('Weird new theme')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: p.lichessGame })).toHaveAttribute('href', MATE_IN_2.gameUrl)
+    // Analyse the puzzle from where you started, from your side
+    expect(screen.getByRole('link', { name: p.analyse })).toHaveAttribute(
+      'href',
+      'https://lichess.org/analysis/1r4k1/p4ppp/4p3/p5n1/4P3/1P3PPq/QB3N1P/R5K1_b_-_-_0_30?color=black',
+    )
+    // No trying again once solved
+    expect(screen.queryByRole('button', { name: p.retry })).not.toBeInTheDocument()
   })
 
-  it('fails on a wrong move, reports it once, and can show the solution', async () => {
+  it('a wrong move is shown and counts as a miss at once; only Try again and Show solution are offered', async () => {
     vi.mocked(puzzlesApi.attempt).mockResolvedValue(attemptResult(false, 1500, 1489))
     const r = renderPage()
     await r.ready()
+    expect(screen.getByRole('button', { name: p.hint })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: p.showSolution })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: p.next })).not.toBeInTheDocument()
     r.tap('h3', 'h2')
-    expect(await screen.findByText(p.wrong)).toBeInTheDocument()
+    expect(await screen.findByText(p.notQuite)).toBeInTheDocument()
+    expect(screen.getByText(p.onlyThatMove)).toBeInTheDocument()
+    // The wrong move is on the board, marked
+    expect(r.pieceOn('h2')).toBe('bQ')
+    expect(r.container.querySelector('[data-badge="wrong"]')).not.toBeNull()
     expect(await screen.findByLabelText(en.rating.change('−11'))).toBeInTheDocument()
+    expect(screen.getByText(p.noLongerRated)).toBeInTheDocument()
     expect(puzzlesApi.attempt).toHaveBeenCalledWith('m2', false, expect.any(Number))
-
-    await userEvent.click(screen.getByRole('button', { name: p.showSolution }))
-    await waitFor(() => expect(r.pieceOn('f3')).toBe('bN'), { timeout: 3000 })
-    await waitFor(() => expect(r.pieceOn('h2')).toBe('bQ'), { timeout: 3000 })
-    expect(puzzlesApi.attempt).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: p.retry })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: p.showSolution })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: p.hint })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: p.next })).not.toBeInTheDocument()
   })
 
-  it('giving up shows the solution and counts as a miss', async () => {
-    vi.mocked(puzzlesApi.attempt).mockResolvedValue(attemptResult(false, 1500, 1490))
+  it('Try again takes back only the wrong move: the earlier moves and replies stay, and it isn’t reported again', async () => {
+    vi.mocked(puzzlesApi.next).mockResolvedValue(LONG)
+    vi.mocked(puzzlesApi.attempt).mockResolvedValue(attemptResult(false, 1500, 1489))
     const r = renderPage()
     await r.ready()
-    await userEvent.click(await screen.findByRole('button', { name: p.showSolution }))
-    expect(await screen.findByText(p.gaveUp)).toBeInTheDocument()
-    expect(puzzlesApi.attempt).toHaveBeenCalledWith('m2', false, expect.any(Number))
-    await waitFor(() => expect(r.pieceOn('h2')).toBe('bQ'), { timeout: 3000 })
-    expect(screen.queryByRole('button', { name: p.showSolution })).not.toBeInTheDocument()
+    expect(await screen.findByText(p.find.WHITE)).toBeInTheDocument()
+    // 1. Qxe7 Rf7
+    r.tap('b4', 'e7')
+    await waitFor(() => expect(r.pieceOn('f7')).toBe('bR'))
+    // 2. Qd8+? is wrong
+    r.tap('e7', 'd8')
+    expect(await screen.findByText(p.notQuite)).toBeInTheDocument()
+    expect(r.pieceOn('d8')).toBe('wQ')
+    await userEvent.click(screen.getByRole('button', { name: p.retry }))
+    // Back to just before it: the queen on e7, Black's rook on f7, your turn
+    await waitFor(() => expect(r.pieceOn('e7')).toBe('wQ'))
+    expect(r.pieceOn('d8')).toBeNull()
+    expect(r.pieceOn('f7')).toBe('bR')
+    expect(r.pieceOn('b4')).toBeNull()
+    expect(r.status()).toBe('playing')
+    expect(screen.getByText(p.good)).toBeInTheDocument()
+    expect(screen.getByText(p.noLongerRated)).toBeInTheDocument()
+    // And on from there: 2. Qe8+ Kg7 3. Bh6+
+    r.tap('e7', 'e8')
+    await waitFor(() => expect(r.pieceOn('g7')).toBe('bK'))
+    r.tap('f4', 'h6')
+    expect(await screen.findByText(p.solved)).toBeInTheDocument()
+    expect(screen.getByText(p.solvedAfter(1))).toBeInTheDocument()
+    expect(puzzlesApi.attempt).toHaveBeenCalledTimes(1)
+    expect(puzzlesApi.attempt).toHaveBeenCalledWith('l3', false, expect.any(Number))
+  })
+
+  it('takes as many tries as you need, each from the same position; Enter tries again', async () => {
+    vi.mocked(puzzlesApi.next).mockResolvedValue(LONG)
+    vi.mocked(puzzlesApi.attempt).mockResolvedValue(attemptResult(false, 1500, 1489))
+    const r = renderPage()
+    await r.ready()
+    r.tap('b4', 'e7')
+    await waitFor(() => expect(r.pieceOn('f7')).toBe('bR'))
+    for (const [from, to] of [['e7', 'd8'], ['e7', 'd7'], ['e2', 'c4']]) {
+      r.tap(from, to)
+      expect(await screen.findByText(p.notQuite)).toBeInTheDocument()
+      fireEvent.keyDown(window, { key: 'Enter' })
+      await waitFor(() => expect(r.status()).toBe('playing'))
+      expect(r.pieceOn('e7')).toBe('wQ')
+      expect(r.pieceOn('f7')).toBe('bR')
+    }
+    r.tap('e7', 'e8')
+    await waitFor(() => expect(r.pieceOn('g7')).toBe('bK'))
+    r.tap('f4', 'h6')
+    expect(await screen.findByText(p.solvedAfter(3))).toBeInTheDocument()
     expect(puzzlesApi.attempt).toHaveBeenCalledTimes(1)
   })
 
-  it('a hint marks the piece, and the puzzle then counts as missed even when solved', async () => {
+  it('a hint marks the piece, a second one the square; it counts as a miss at once, and only once', async () => {
     vi.mocked(puzzlesApi.attempt).mockResolvedValue(attemptResult(false, 1500, 1494))
     const r = renderPage()
     await r.ready()
     await userEvent.click(await screen.findByRole('button', { name: p.hint }))
     expect(r.square('g5').querySelector('[data-mark="hint"]')).not.toBeNull()
-    expect(screen.getByText(p.hintNote)).toBeInTheDocument()
+    expect(r.square('f3').querySelector('[data-mark="hint"]')).toBeNull()
+    await waitFor(() => expect(puzzlesApi.attempt).toHaveBeenCalledWith('m2', false, expect.any(Number)))
+    expect(screen.getByText(p.noLongerRated)).toBeInTheDocument()
+    expect(await screen.findByLabelText(en.rating.change('−6'))).toBeInTheDocument()
+    // The H key gives the second step
+    fireEvent.keyDown(window, { key: 'h' })
+    expect(r.square('f3').querySelector('[data-mark="hint"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: p.hintMore })).toBeDisabled()
     await solveMateIn2(r)
     expect(await screen.findByText(p.solvedWithHint)).toBeInTheDocument()
-    expect(puzzlesApi.attempt).toHaveBeenCalledWith('m2', false, expect.any(Number))
+    expect(puzzlesApi.attempt).toHaveBeenCalledTimes(1)
   })
 
-  it('a retry is practice: it is not reported again', async () => {
+  it('Show solution plays the line on the board, counts as a miss, and then offers Next', async () => {
+    vi.mocked(puzzlesApi.attempt).mockResolvedValue(attemptResult(false, 1500, 1490))
+    const r = renderPage()
+    await r.ready()
+    await userEvent.click(await screen.findByRole('button', { name: p.showSolution }))
+    expect(await screen.findByText(p.solutionTitle)).toBeInTheDocument()
+    expect(screen.getByText(p.solutionPlaying)).toBeInTheDocument()
+    expect(puzzlesApi.attempt).toHaveBeenCalledWith('m2', false, expect.any(Number))
+    await waitFor(() => expect(r.pieceOn('f3')).toBe('bN'), { timeout: 3000 })
+    await waitFor(() => expect(r.pieceOn('h2')).toBe('bQ'), { timeout: 3000 })
+    expect(await screen.findByText(p.solutionShown)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: p.next })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: p.showSolution })).not.toBeInTheDocument()
+    expect(puzzlesApi.attempt).toHaveBeenCalledTimes(1)
+  })
+
+  it('after a mistake, the solution starts from before the wrong move, and isn’t reported again', async () => {
     vi.mocked(puzzlesApi.attempt).mockResolvedValue(attemptResult(false, 1500, 1489))
     const r = renderPage()
     await r.ready()
     r.tap('h3', 'h2')
-    await waitFor(() => expect(puzzlesApi.attempt).toHaveBeenCalledTimes(1))
-    await userEvent.click(await screen.findByRole('button', { name: p.retry }))
-    await waitFor(() => expect(r.status()).toBe('playing'))
-    expect(screen.getByText(p.practice)).toBeInTheDocument()
-    await solveMateIn2(r)
-    expect(await screen.findByText(p.solved)).toBeInTheDocument()
+    await screen.findByText(p.notQuite)
+    await userEvent.click(screen.getByRole('button', { name: p.showSolution }))
+    // The wrong move is taken back first
+    await waitFor(() => expect(r.pieceOn('h3')).toBe('bQ'))
+    await waitFor(() => expect(r.pieceOn('f3')).toBe('bN'), { timeout: 3000 })
+    await waitFor(() => expect(r.pieceOn('h2')).toBe('bQ'), { timeout: 3000 })
     expect(puzzlesApi.attempt).toHaveBeenCalledTimes(1)
   })
 
   it('goes to the next puzzle with the button, Enter or the right arrow', async () => {
-    vi.mocked(puzzlesApi.attempt).mockResolvedValue(attemptResult(false, 1500, 1489))
+    vi.mocked(puzzlesApi.attempt).mockResolvedValue(attemptResult(true, 1500, 1510))
     vi.mocked(puzzlesApi.next)
       .mockResolvedValueOnce(MATE_IN_2)
       .mockResolvedValueOnce(MATE_IN_1)
-      .mockResolvedValueOnce({ ...MATE_IN_2, id: 'm2b' })
-      .mockResolvedValue({ ...MATE_IN_1, id: 'm1b' })
+      .mockResolvedValueOnce({ ...MATE_IN_1, id: 'm1b' })
+      .mockResolvedValue({ ...MATE_IN_2, id: 'm2b' })
     const r = renderPage()
-    await r.ready()
-    // No next before it's over
-    expect(screen.queryByRole('button', { name: p.next })).not.toBeInTheDocument()
-    r.tap('h3', 'h2')
+    await solveMateIn2(r)
     await userEvent.click(await screen.findByRole('button', { name: p.next }))
     expect(await screen.findByText(p.find.WHITE)).toBeInTheDocument()
     await r.ready()
     // White at the bottom now
     await waitFor(() => expect(r.container.querySelector('[data-square]')?.getAttribute('data-square')).toBe('a8'))
-    r.tap('a1', 'a7')
-    await screen.findByText(p.wrong)
+    r.tap('a1', 'a8')
+    await screen.findByText(p.solved)
+    await waitFor(() => expect(puzzlesApi.attempt).toHaveBeenCalledTimes(2))
     fireEvent.keyDown(window, { key: 'Enter' })
-    expect(await screen.findByText(p.find.BLACK)).toBeInTheDocument()
-    await r.ready()
-    r.tap('h3', 'h2')
-    await screen.findByText(p.wrong)
-    fireEvent.keyDown(window, { key: 'ArrowRight' })
-    expect(await screen.findByText(p.find.WHITE)).toBeInTheDocument()
+    await waitFor(() => expect(puzzlesApi.next).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(r.pieceOn('a1')).toBe('wR'))
+    expect(r.status()).toBe('playing')
+    r.tap('a1', 'a8')
+    await screen.findByText(p.solved)
     await waitFor(() => expect(puzzlesApi.attempt).toHaveBeenCalledTimes(3))
-    expect(vi.mocked(puzzlesApi.attempt).mock.calls.map((c) => c[0])).toEqual(['m2', 'm1', 'm2b'])
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(await screen.findByText(p.find.BLACK)).toBeInTheDocument()
+    expect(vi.mocked(puzzlesApi.attempt).mock.calls.map((c) => c[0])).toEqual(['m2', 'm1', 'm1b'])
+  })
+
+  it('Enter and → do nothing while you are still solving', async () => {
+    const r = renderPage()
+    await r.ready()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(puzzlesApi.next).toHaveBeenCalledTimes(1)
+    expect(r.status()).toBe('playing')
+    expect(buttons()).toEqual([p.showSolution, p.hint])
   })
 
   it('filters by theme, with the themes translated', async () => {
@@ -210,19 +309,22 @@ describe('PuzzlesPage: the rated trainer', () => {
     expect(screen.getByText(p.historyCaption(3, 1480, 1500))).toBeInTheDocument()
   })
 
-  it('waits for the try to be saved before offering the next puzzle', async () => {
+  it('Next waits for the try to be saved, then goes on by itself', async () => {
     // Asked for sooner, the server would still think this puzzle unplayed and hand it out again
     let save: (r: PuzzleAttemptResult) => void = () => {}
     vi.mocked(puzzlesApi.attempt).mockImplementation(() => new Promise((res) => (save = res)))
+    vi.mocked(puzzlesApi.next).mockResolvedValueOnce(MATE_IN_2).mockResolvedValue(MATE_IN_1)
     const r = renderPage()
-    await r.ready()
-    r.tap('h3', 'h2')
+    await solveMateIn2(r)
     const nextButton = await screen.findByRole('button', { name: p.next })
-    expect(nextButton).toHaveAttribute('aria-disabled', 'true')
+    // Not disabled: you can ask for it, and it says it's busy
+    expect(nextButton).not.toHaveAttribute('aria-disabled')
     fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(screen.getByRole('button', { name: p.next })).toHaveAttribute('aria-busy', 'true'))
     expect(puzzlesApi.next).toHaveBeenCalledTimes(1)
-    act(() => save(attemptResult(false, 1500, 1489)))
-    await waitFor(() => expect(screen.getByRole('button', { name: p.next })).not.toHaveAttribute('aria-disabled'))
+    act(() => save(attemptResult(true, 1500, 1512)))
+    expect(await screen.findByText(p.find.WHITE)).toBeInTheDocument()
+    expect(puzzlesApi.next).toHaveBeenCalledTimes(2)
   })
 
   it('says so when the attempt can’t be saved', async () => {
@@ -232,7 +334,8 @@ describe('PuzzlesPage: the rated trainer', () => {
     r.tap('h3', 'h2')
     expect(await screen.findByText(en.errors.codes['puzzle.not_found'] as string)).toBeInTheDocument()
     // You can still move on
-    expect(screen.getByRole('button', { name: p.next })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: p.showSolution }))
+    await waitFor(() => expect(screen.getByRole('button', { name: p.next })).toBeEnabled(), { timeout: 3000 })
   })
 
   it('says so when there are no puzzles left', async () => {

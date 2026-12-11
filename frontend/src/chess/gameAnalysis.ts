@@ -9,7 +9,9 @@ import { assertEngineAllowed, EngineWithheld } from './fairPlay'
 /** One evaluation per position; null for a position the engine is off for. */
 export type ReviewEvals = (PositionEval | null)[]
 
-const PREFIX = 'tf-analysis:v1:'
+/** v2: with the second-best score of every position (only moves). Reviews remembered as v1 are dropped. */
+const PREFIX = 'tf-analysis:v2:'
+const OLD_PREFIXES = ['tf-analysis:v1:']
 
 /** A short, stable key for a move list (FNV-1a), so the same game isn't reviewed twice on this device. */
 export function cacheKey(sans: string[]): string {
@@ -36,6 +38,10 @@ export function cachedEvals(sans: string[]): PositionEval[] | null {
 
 function remember(sans: string[], evals: PositionEval[]) {
   try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i)
+      if (k && OLD_PREFIXES.some((p) => k.startsWith(p))) localStorage.removeItem(k)
+    }
     localStorage.setItem(cacheKey(sans), JSON.stringify(evals))
   } catch {
     // Storage full or blocked: the review still shows, it just isn't remembered
@@ -80,4 +86,24 @@ async function evaluateUnlessWithheld(engine: Pick<Engine, 'evaluate'>, fen: str
     if (e instanceof EngineWithheld) return null
     throw e
   }
+}
+
+/**
+ * Whether a review has the engine's second-best scores (asked for since only moves were added). A review
+ * saved before has none anywhere; a new one has one wherever there was more than one legal move.
+ */
+export function hasSecond(evals: readonly (PositionEval | null)[]): boolean {
+  return evals.some((e) => e?.second != null)
+}
+
+/**
+ * An older review with the second-best scores of a newer one of the same game filled in, where both picked
+ * the same best move (otherwise the two searches saw different things, and the older one is left as it was).
+ * The scores themselves stay the older review's, so accuracy doesn't change.
+ */
+export function withSecond(older: readonly (PositionEval | null)[], newer: readonly (PositionEval | null)[]): (PositionEval | null)[] {
+  return older.map((e, i) => {
+    const n = newer[i]
+    return e && e.second == null && n && n.best === e.best && n.second !== undefined ? { ...e, second: n.second } : e
+  })
 }

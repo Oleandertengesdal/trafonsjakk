@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { positions, type PositionEval } from './analysis'
 import { positionKey, readyLocks, setLocks } from './fairPlay'
-import { analyseGame, cacheKey } from './gameAnalysis'
+import { analyseGame, cacheKey, hasSecond, withSecond } from './gameAnalysis'
 
 const SANS = ['f3', 'e5', 'g4', 'Qh4#']
 const fens = positions(SANS).map((p) => p.fen)
@@ -59,5 +59,30 @@ describe('analyseGame', () => {
     expect(again.evaluate.mock.calls.map(([fen]) => fen)).toEqual([fens[1], fens[2]])
     expect(filled!.every((e) => e !== null)).toBe(true)
     expect(localStorage.getItem(cacheKey(SANS))).not.toBeNull()
+  })
+})
+
+describe('older reviews, from before the second-best score', () => {
+  it('are told apart from new ones', () => {
+    expect(hasSecond([{ score: { cp: 0 }, best: 'e2e4' }, { score: { mate: 0, by: 'b' }, best: null }])).toBe(false)
+    expect(hasSecond([{ score: { cp: 0 }, best: 'e2e4', second: { cp: -10 } }, null])).toBe(true)
+  })
+
+  it('take the second-best scores of a newer review where both agree on the best move, and keep their own scores', () => {
+    const older = [{ score: { cp: 20 }, best: 'e2e4' }, { score: { cp: 30 }, best: 'e7e5' }, null]
+    const newer = [
+      { score: { cp: 25 }, best: 'e2e4', second: { cp: 10 } },
+      { score: { cp: 35 }, best: 'c7c5', second: { cp: 40 } },
+      { score: { cp: 0 }, best: 'g1f3', second: { cp: 0 } },
+    ]
+    expect(withSecond(older, newer)).toEqual([{ score: { cp: 20 }, best: 'e2e4', second: { cp: 10 } }, { score: { cp: 30 }, best: 'e7e5' }, null])
+  })
+
+  it('forget reviews remembered in the old format', async () => {
+    setLocks(readyLocks('none', []))
+    localStorage.setItem('tf-analysis:v1:d14:4:abc', '[]')
+    await analyseGame(fakeEngine(), SANS)
+    expect(localStorage.getItem('tf-analysis:v1:d14:4:abc')).toBeNull()
+    expect(cacheKey(SANS).startsWith('tf-analysis:v2:')).toBe(true)
   })
 })

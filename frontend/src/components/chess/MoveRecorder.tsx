@@ -7,9 +7,9 @@ import { FlipVertical2, RotateCcw, Trash2 } from 'lucide-react'
 import type { GameResult } from '../../api/types'
 import { finalState, formatMoves, parseMoves } from '../../chess/moves'
 import { useI18n } from '../../i18n/I18nProvider'
-import { useBoardAnimation } from '../../lib/motion'
 import { Button } from '../ui/Button'
 import { Segmented } from '../ui/Segmented'
+import { usePieceMotion } from './pieceMotion'
 import { PromotionPicker, type Promotion } from './PromotionPicker'
 
 
@@ -38,7 +38,6 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
   const [textError, setTextError] = useState<{ move: string; token: string; valid: string[] } | null>(null)
   const [unreadable] = useState(!initial.ok)
   const [selected, setSelected] = useState<Square | null>(null)
-  const animation = useBoardAnimation()
   const [pendingPromotion, setPendingPromotion] = useState<{ from: Square; to: Square } | null>(null)
   const cancelPromotion = useCallback(() => setPendingPromotion(null), [])
   const [flipped, setFlipped] = useState(false)
@@ -104,6 +103,8 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
   }
 
   const whiteBottom = (orientation === 'white') !== flipped
+  const fen = chess.fen()
+  const motion = usePieceMotion(fen, whiteBottom ? 'white' : 'black')
   const status =
     state.kind === 'ongoing'
       ? state.turn === 'w'
@@ -142,16 +143,19 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
               <Chessboard
                 options={{
                   id: 'move-recorder',
-                  position: chess.fen(),
+                  position: fen,
                   boardOrientation: whiteBottom ? 'white' : 'black',
                   allowDragging: state.kind === 'ongoing',
-                  ...animation,
+                  ...motion.options,
                   lightSquareStyle: { backgroundColor: '#f3e6d0' },
                   darkSquareStyle: { backgroundColor: '#b86a58' },
                   canDragPiece: ({ piece }) => piece.pieceType[0] === chess.turn(),
                   onSquareClick: ({ square }) => onSquareClick(square as Square),
-                  onPieceDrop: ({ sourceSquare, targetSquare }) =>
-                    targetSquare ? tryMove(sourceSquare as Square, targetSquare as Square) : false,
+                  onPieceDrop: ({ sourceSquare, targetSquare }) => {
+                    if (!targetSquare || !tryMove(sourceSquare as Square, targetSquare as Square)) return false
+                    motion.dropped(sourceSquare, targetSquare)
+                    return true
+                  },
                   // With a squareRenderer the board ignores squareStyles, so the outline goes on here
                   squareRenderer: ({ square, children }) => (
                     <div

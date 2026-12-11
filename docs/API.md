@@ -175,21 +175,22 @@ Stockfish runs in the browser. The first person to analyse a game saves the eval
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/games/{id}/analysis` | → `Analysis`. 404 `analysis.not_found` if nobody has analysed it (or its moves have changed since). The evaluation of a position an online game being played is in is left out (`null` in its place; see Fair play under Online play). |
-| POST | `/games/{id}/analysis` | `{ depth, evals: Eval[] }` → `Analysis`. Saves it unless the game already has one, and returns the one that's kept (the first wins; 200 either way). `evals` needs one entry per position (the start and after every move, counted from the move text as the website reads it): 400 `analysis.wrong_length`. Each score is either `{cp}` (±100 000) or `{mate: 0–500, by: "w"|"b"}`, `best` is a UCI move or null, `depth` 1–99: otherwise 400 `analysis.invalid`. No moves: 409 `analysis.no_moves`. A game that goes through a position an online game being played is in: 409 `analysis.position_in_play` (a browser that plays fair can't have evaluated it; save once that game is over). The server computes the accuracies itself. |
+| POST | `/games/{id}/analysis` | `{ depth, evals: Eval[] }` → `Analysis`. Saves it unless the game already has one, and returns the one that's kept (the first wins; 200 either way). `evals` needs one entry per position (the start and after every move, counted from the move text as the website reads it): 400 `analysis.wrong_length`. Each score is either `{cp}` (±100 000) or `{mate: 0–500, by: "w"|"b"}`, `best` is a UCI move or null, `second` (optional) is a score of the same shape or null, `depth` 1–99: otherwise 400 `analysis.invalid`. No moves: 409 `analysis.no_moves`. A game that goes through a position an online game being played is in: 409 `analysis.position_in_play` (a browser that plays fair can't have evaluated it; save once that game is over). The server computes the accuracies itself. |
 | GET | `/users/{username}/accuracy` | → `PlayerAccuracy`: confirmed, analysed games where the player made at least 10 moves. |
 | GET | `/analysis/calibration` | → `Calibration`: "played like" fitted to the group's own ratings. |
 | DELETE | `/admin/games/{id}/analysis` | Admin: forget a game's analysis (the next person to analyse it saves a new one) → 204. |
 
 ```ts
 Eval            { score: { cp } | { mate, by: "w"|"b" },   // from White's side; only the fields that apply
-                  best: "e2e4" | null }                    // the engine's move in that position
+                  best: "e2e4" | null,                     // the engine's move in that position
+                  second?: { cp } | { mate, by } }         // the second-best move's score (MultiPV 2), for "only move"
 Analysis        { gameId, depth, evals: (Eval | null)[], white: { moves, accuracy }, black: { moves, accuracy }, analysedAt }  // null: withheld (fair play)
 PlayerAccuracy  { games, average: number | null, best: GameAccuracy | null, recent: GameAccuracy[] }  // recent: last 30, oldest first
 GameAccuracy    { gameId, accuracy, colour: "WHITE"|"BLACK", result, opponent: PlayerRef, playedAt }
 Calibration     { samples, minSamples: 30, intercept: number | null, slope: number | null, low: number | null, high: number | null }
 ```
 
-Accuracy is lichess's *game accuracy* (0–100), the same formula as the website. Changing a game's moves deletes its analysis. `Calibration` is a least-squares fit of each player's rating before the game on their accuracy in it, over analysed confirmed games with at least 10 of their moves; `low` and `high` are the lowest and highest rating among the samples; the website keeps an estimate between them, so a near-perfect game never reads as stronger than anyone in the group. All four stay null until there are `minSamples` samples and higher accuracy actually goes with a higher rating.
+`second` is stored as sent and returned only where there is one: it's absent in analyses saved before the website asked for it and where the position had a single legal move (no schema change: the evaluations are kept as JSON text). It never affects accuracy, which only uses `score`. Accuracy is lichess's *game accuracy* (0–100), the same formula as the website. Changing a game's moves deletes its analysis. `Calibration` is a least-squares fit of each player's rating before the game on their accuracy in it, over analysed confirmed games with at least 10 of their moves; `low` and `high` are the lowest and highest rating among the samples; the website keeps an estimate between them, so a near-perfect game never reads as stronger than anyone in the group. All four stay null until there are `minSamples` samples and higher accuracy actually goes with a higher rating.
 
 ## Improve your game
 

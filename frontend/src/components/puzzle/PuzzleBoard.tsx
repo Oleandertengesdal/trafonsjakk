@@ -1,17 +1,83 @@
-// A puzzle on the board: you play your moves, the opponent's replies come after a short pause, and the
-// result is reported once. Used by the puzzle trainer, the daily puzzle, Puzzle Rush and the training on
-// your own mistakes. Give it a `key` per puzzle: a new puzzle starts from scratch.
-import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { Chess } from 'chess.js'
-import { applyReply, puzzleColour, startPuzzle, tryPuzzleMove, type PuzzleState } from '../../chess/puzzle'
-import type { Mark } from '../chess/PlayBoard'
+// A puzzle on the board. `PuzzleBoardView` draws what the solver says (the position, marked squares, a ✓ on
+// a right move and a ✗ on a wrong one); `PuzzleBoard` plays a puzzle on its own, for Puzzle Rush, where a
+// wrong move ends the puzzle. Give either a `key` per puzzle: a new puzzle starts from scratch.
+import { lazy, Suspense, useEffect, useEffectEvent, useRef } from 'react'
+import { Check, X } from 'lucide-react'
+import type { Colour } from '../../api/types'
+import type { SolverPhase, SolverView } from '../../chess/puzzle'
+import { cn } from '../../lib/cn'
 import { Skeleton } from '../ui/Skeleton'
+import { usePuzzle } from './usePuzzle'
 
 const PlayBoard = lazy(() => import('../chess/PlayBoard'))
 
-/** How long the opponent "thinks" before replying, and between moves when showing the solution. */
-export const REPLY_MS = 350
-export const SOLUTION_STEP_MS = 650
+/** Where a square is on the board, in eighths from the top left. */
+function squareAt(square: string, orientation: Colour) {
+  const file = square.charCodeAt(0) - 97
+  const rank = Number(square[1]) - 1
+  return orientation === 'WHITE' ? { col: file, row: 7 - rank } : { col: 7 - file, row: rank }
+}
+
+/** A ✓ or ✗ in the top right corner of a square: how the move to it went. */
+function MoveBadge({ square, kind, orientation }: { square: string; kind: 'right' | 'wrong'; orientation: Colour }) {
+  const { col, row } = squareAt(square, orientation)
+  const Icon = kind === 'right' ? Check : X
+  return (
+    <span
+      aria-hidden
+      data-badge={kind}
+      className="pointer-events-none absolute z-10 grid w-[5.5%] min-w-4 -translate-x-[78%] -translate-y-[22%] place-items-center"
+      style={{ left: `${(col + 1) * 12.5}%`, top: `${row * 12.5}%` }}
+    >
+      <span
+        className={cn(
+          'grid aspect-square w-full motion-safe:animate-pop place-items-center rounded-full text-white shadow-[0_1px_3px_rgb(0_0_0/0.35)] ring-2 ring-white/90',
+          kind === 'right' ? 'bg-[#2f8a57]' : 'bg-[#c2412f]',
+        )}
+      >
+        <Icon className="size-[70%]" strokeWidth={3.25} />
+      </span>
+    </span>
+  )
+}
+
+/** Says when it's on the screen: inside the Suspense, that's when the lazy board has loaded. */
+function Shown({ onShown }: { onShown?: () => void }) {
+  const shown = useEffectEvent(() => onShown?.())
+  useEffect(() => shown(), [])
+  return null
+}
+
+export interface PuzzleBoardViewProps {
+  view: SolverView
+  orientation: Colour
+  phase: SolverPhase
+  onMove: (uci: string) => void
+  /** Called once the board is on the screen. */
+  onShown?: () => void
+}
+
+export function PuzzleBoardView({ view, orientation, phase, onMove, onShown }: PuzzleBoardViewProps) {
+  return (
+    <div data-puzzle-status={phase} className="relative">
+      <Suspense fallback={<Skeleton className="aspect-square w-full" />}>
+        <PlayBoard
+          fen={view.fen}
+          orientation={orientation}
+          movable={view.movable ? orientation : null}
+          lastMove={view.lastMove}
+          onMove={onMove}
+          marks={view.marks}
+        />
+        <Shown onShown={onShown} />
+        {/* Inside the board's 1 px border */}
+        <div className="pointer-events-none absolute inset-px">
+          {view.badge && <MoveBadge key={`${view.badge.square}-${view.badge.kind}`} {...view.badge} orientation={orientation} />}
+        </div>
+      </Suspense>
+    </div>
+  )
+}
 
 export interface PuzzleBoardProps {
   /** The position the line starts from (Lichess format: before the opponent's first move). */
@@ -20,88 +86,23 @@ export interface PuzzleBoardProps {
   moves: readonly string[]
   /** Whether the first move is the opponent's (default true); false when you are to move in `fen`. */
   setup?: boolean
-  /** Mark the piece to move. */
-  hint?: boolean
-  /** Play the rest of the solution on the board (after a miss, or giving up). */
-  showSolution?: boolean
-  /** Called once when the puzzle is solved or failed. */
-  onResult?: (result: 'solved' | 'failed', state: PuzzleState) => void
-  /** Called after every change (your move, a reply), e.g. to show whose move it is. */
-  onChange?: (state: PuzzleState) => void
+  /** Called once: solved, or failed on the first wrong move (no retries here). */
+  onResult?: (result: 'solved' | 'failed') => void
   replyMs?: number
+  introMs?: number
 }
 
-export function PuzzleBoard({ fen, moves, setup = true, hint = false, showSolution = false, onResult, onChange, replyMs = REPLY_MS }: PuzzleBoardProps) {
-  const [state, setState] = useState(() => startPuzzle(fen, moves, { setup }))
-  // The side you play, fixed for the puzzle (the board doesn't turn when the opponent replies)
-  const [colour] = useState(() => puzzleColour(state))
+/** A puzzle that ends at the first wrong move (Puzzle Rush). */
+export function PuzzleBoard({ fen, moves, setup = true, onResult, replyMs, introMs }: PuzzleBoardProps) {
+  const puzzle = usePuzzle({ fen, moves, setup, replyMs, introMs })
   const reported = useRef(false)
-  // While the solution is being shown: the positions along it and how far we are
-  const [step, setStep] = useState(0)
-  const line = useMemo(() => {
-    const out: { fen: string; lastMove: string }[] = []
-    const chess = new Chess(state.fen)
-    for (const uci of state.solution) {
-      chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] ?? 'q' })
-      out.push({ fen: chess.fen(), lastMove: uci })
-    }
-    return out
-  }, [state.fen, state.solution])
-  const showing = showSolution && state.status !== 'solved' && line.length > 0
-
-  // The opponent's reply, after a pause
-  useEffect(() => {
-    if (!state.reply) return
-    const timer = window.setTimeout(() => setState((s) => applyReply(s)), replyMs)
-    return () => window.clearTimeout(timer)
-  }, [state.reply, replyMs])
-
-  // Step through the solution
-  useEffect(() => {
-    if (!showing || step >= line.length) return
-    const timer = window.setTimeout(() => setStep((n) => n + 1), step === 0 ? 0 : SOLUTION_STEP_MS)
-    return () => window.clearTimeout(timer)
-  }, [showing, step, line.length])
-
-  const report = useEffectEvent((s: PuzzleState) => {
-    onChange?.(s)
-    if (s.status !== 'playing' && !reported.current) {
-      reported.current = true
-      onResult?.(s.status, s)
-    }
-  })
-  useEffect(() => report(state), [state])
-
   function onMove(uci: string) {
-    const r = tryPuzzleMove(state, uci)
-    if (r.result !== 'illegal') setState(r.state)
+    const next = puzzle.act({ type: 'move', uci })
+    if (reported.current || (next.phase !== 'solved' && next.phase !== 'mistake')) return
+    reported.current = true
+    onResult?.(next.phase === 'solved' ? 'solved' : 'failed')
   }
-
-  const shown = showing && step > 0 ? line[Math.min(step, line.length) - 1] : null
-  const marks: Record<string, Mark> = {}
-  if (!shown) {
-    if (state.status === 'failed' && state.wrongMove) {
-      marks[state.wrongMove.slice(0, 2)] = 'wrong'
-      marks[state.wrongMove.slice(2, 4)] = 'wrong'
-    } else if (state.status === 'solved' && state.lastMove) {
-      marks[state.lastMove.slice(2, 4)] = 'right'
-    } else if (hint && state.hint && !state.reply) {
-      marks[state.hint.slice(0, 2)] = 'hint'
-    }
-  }
-
   return (
-    <div data-puzzle-status={state.status}>
-      <Suspense fallback={<Skeleton className="aspect-square w-full" />}>
-        <PlayBoard
-          fen={shown?.fen ?? state.fen}
-          orientation={colour}
-          movable={state.status === 'playing' && !state.reply && !showing ? colour : null}
-          lastMove={shown?.lastMove ?? state.lastMove}
-          onMove={onMove}
-          marks={marks}
-        />
-      </Suspense>
-    </div>
+    <PuzzleBoardView view={puzzle.view} orientation={puzzle.state.colour} phase={puzzle.state.phase} onMove={onMove} onShown={puzzle.onBoardShown} />
   )
 }

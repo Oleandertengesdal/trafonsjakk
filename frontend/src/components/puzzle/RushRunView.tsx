@@ -1,6 +1,7 @@
 // A Puzzle Rush run being played: the clock (not in survival), your score and lives, and the puzzles one
 // after another. A wrong move is a strike and it's straight on to the next; the run ends when the time is
-// up, on the last strike, when you stop, or (rarely) when the puzzles run out.
+// up, on the last strike, when you stop, or (rarely) when the puzzles run out. No retries in Rush: the wrong
+// move stays on the board, marked, for a moment, and the next puzzle comes.
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { Heart, Square } from 'lucide-react'
 import type { RushRun } from '../../api/types'
@@ -8,13 +9,14 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
 import { Button } from '../ui/Button'
 import { PuzzleBoard } from './PuzzleBoard'
-import { SideSwatch } from './PuzzleStatus'
+import { SidePawn } from './PuzzleStatus'
 import { formatSeconds, puzzleSide } from './puzzleText'
 import { RushStrip, type RushEnd, type RushTry } from './RushStrip'
 
-/** Snappier than the trainer: the reply comes quickly, and the next puzzle right after a result. */
-const REPLY_MS = 150
-const NEXT_MS = 250
+/** Snappier than the trainer: the opponent's first move and replies come quickly, the next puzzle right after a result. */
+const REPLY_MS = 200
+const INTRO_MS = 250
+const NEXT_MS = 350
 
 export function RushRunView({ run, onEnd }: { run: RushRun; onEnd: (tries: RushTry[], reason: RushEnd) => void }) {
   const p = useI18n().t.puzzles
@@ -64,6 +66,8 @@ export function RushRunView({ run, onEnd }: { run: RushRun; onEnd: (tries: RushT
   }
 
   const puzzle = run.puzzles[Math.min(index, run.puzzles.length - 1)]
+  // How the puzzle on the board went, while it's still there
+  const current = tries.length > index ? tries[index] : null
   const side = puzzleSide(puzzle)
   const livesLeft = Math.max(0, run.lives - misses)
   const low = leftMs !== null && leftMs < 10_000
@@ -101,19 +105,21 @@ export function RushRunView({ run, onEnd }: { run: RushRun; onEnd: (tries: RushT
             ))}
           </span>
         </div>
-        <p aria-live="polite" className="flex items-center gap-2 font-medium">
-          <SideSwatch side={side} />
-          {p.find[side]}
-        </p>
         <div data-rush-puzzle={puzzle.id}>
           <PuzzleBoard
             key={`${index}-${puzzle.id}`}
             fen={puzzle.fen}
             moves={puzzle.moves}
             replyMs={REPLY_MS}
+            introMs={INTRO_MS}
             onResult={(result) => onResult(puzzle.id, result)}
           />
         </div>
+        {/* Under the board, as in the trainer: whose move, then how it went */}
+        <p aria-live="polite" className={cn('flex min-h-7 items-center gap-2.5 font-medium', current && (current.solved ? 'text-win' : 'text-loss'))}>
+          <SidePawn side={side} />
+          {current ? (current.solved ? p.rushRight : p.rushWrong) : p.find[side]}
+        </p>
       </div>
       <div className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-5">
         <RushStrip tries={tries} />

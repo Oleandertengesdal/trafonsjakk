@@ -23,6 +23,20 @@ export const MATE_IN_1: Puzzle = {
   openingTags: [],
 }
 
+/**
+ * White to move after ...Rxe7: three moves of yours. 1. Qxe7 Rf7 2. Qe8+ Kg7 3. Bh6+. A wrong second
+ * move: Qd8 (e7d8).
+ */
+export const LONG: Puzzle = {
+  id: 'l3',
+  fen: 'b3rrk1/qn2R3/1p3ppp/1P1p4/1Q1PnB2/P3P3/4BPPP/5RK1 b - - 0 28',
+  moves: ['e8e7', 'b4e7', 'f8f7', 'e7e8', 'g8g7', 'f4h6'],
+  rating: 1850,
+  themes: ['long', 'crushing'],
+  gameUrl: null,
+  openingTags: [],
+}
+
 export const puzzleRating = (over: Partial<PuzzleRating> = {}): PuzzleRating => ({
   rating: 1500,
   rd: 120,

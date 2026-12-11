@@ -8,7 +8,7 @@ import { memo, useCallback, useMemo, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
 import type { Colour } from '../../api/types'
 import { premoveTargets, type Premove } from '../../chess/premove'
-import { useBoardAnimation } from '../../lib/motion'
+import { usePieceMotion } from './pieceMotion'
 import { PromotionPicker, type Promotion } from './PromotionPicker'
 
 export interface PlayBoardProps {
@@ -59,7 +59,8 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
   const pendingPromotion = promotion?.fen === fen ? promotion : null
   const cancelPromotion = useCallback(() => setPromotion(null), [])
   const premoveSquares = useMemo(() => new Set(premoves.flatMap((p) => [p.from, p.to])), [premoves])
-  const animation = useBoardAnimation()
+  const boardOrientation = orientation === 'WHITE' ? 'white' : 'black'
+  const motion = usePieceMotion(fen, boardOrientation)
 
   const targets = useMemo(() => {
     if (!sel) return new Set<string>()
@@ -134,16 +135,21 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
           options={{
             id: 'play-board',
             position: fen,
-            boardOrientation: orientation === 'WHITE' ? 'white' : 'black',
+            boardOrientation,
             allowDragging: canMove || premoving,
             allowDrawingArrows: true,
-            ...animation,
+            ...motion.options,
             lightSquareStyle: { backgroundColor: '#f3e6d0' },
             darkSquareStyle: { backgroundColor: '#b86a58' },
             canDragPiece: ({ piece }) => (canMove && piece.pieceType[0] === chess.turn()) || (premoving && piece.pieceType[0] === myColour),
             onSquareClick: ({ square }) => onSquareClick(square as Square),
-            onPieceDrop: ({ sourceSquare, targetSquare }) =>
-              !targetSquare ? false : premoving ? setPremove(sourceSquare as Square, targetSquare as Square) : tryMove(sourceSquare as Square, targetSquare as Square),
+            onPieceDrop: ({ sourceSquare, targetSquare }) => {
+              if (!targetSquare) return false
+              const taken = premoving ? setPremove(sourceSquare as Square, targetSquare as Square) : tryMove(sourceSquare as Square, targetSquare as Square)
+              // Already on its square: it doesn't slide there again
+              if (taken) motion.dropped(sourceSquare, targetSquare)
+              return taken
+            },
             // With a squareRenderer the board ignores squareStyles, so the highlights go on here
             squareRenderer: ({ square, children }) => (
               <div

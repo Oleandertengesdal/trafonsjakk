@@ -1,4 +1,4 @@
-// The motion tokens for code that animates from JavaScript (the chess boards, a number counting), kept equal
+// The motion tokens for code that animates from JavaScript (the chess pieces, a number counting), kept equal
 // to the CSS ones in index.css (a test checks), and the reduced-motion preference as a hook.
 // See docs/DESIGN.md for which token is for what.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -32,15 +32,6 @@ function subscribe(onChange: () => void) {
 /** The reduced-motion preference, kept up to date if it changes while the page is open (WCAG 2.3.3). */
 export function useReducedMotion(): boolean {
   return useSyncExternalStore(subscribe, prefersReducedMotion, () => true)
-}
-
-/**
- * Options for react-chessboard so every board moves its pieces at the same speed (--dur-base), and not at
- * all when reduced motion is asked for.
- */
-export function useBoardAnimation(): { showAnimations: boolean; animationDurationInMs: number } {
-  const reduced = useReducedMotion()
-  return { showAnimations: !reduced, animationDurationInMs: reduced ? 0 : DURATION.base }
 }
 
 const easeOut = (p: number) => 1 - (1 - p) ** 3

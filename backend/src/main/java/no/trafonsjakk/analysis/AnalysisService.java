@@ -59,7 +59,15 @@ public class AnalysisService {
     public record ScoreDto(Integer cp, Integer mate, String by) {
     }
 
-    public record EvalDto(ScoreDto score, String best) {
+    /**
+     * One position: its score, the engine's move, and the score of its second-best move ({@code second}, for "only
+     * move" on the website). {@code second} is absent in analyses saved before it was asked for, and where there was
+     * only one legal move; it is checked and stored, but accuracy only uses {@code score}.
+     */
+    public record EvalDto(ScoreDto score, String best, @JsonInclude(JsonInclude.Include.NON_NULL) ScoreDto second) {
+        public EvalDto(ScoreDto score, String best) {
+            this(score, best, null);
+        }
     }
 
     public record SaveRequest(Integer depth, List<EvalDto> evals) {
@@ -136,13 +144,14 @@ public class AnalysisService {
         List<Score> scores = new ArrayList<>(evals.size());
         List<EvalDto> clean = new ArrayList<>(evals.size());
         for (EvalDto e : evals) {
-            Score s = validScore(e);
+            Score s = validScore(e == null ? null : e.score());
             String best = e.best();
             if (best != null && !UCI.matcher(best).matches()) {
                 throw ApiException.badRequest("analysis.invalid", "best must be a move like e2e4");
             }
+            Score second = e.second() == null ? null : validScore(e.second());
             scores.add(s);
-            clean.add(new EvalDto(s.cp() != null ? new ScoreDto(s.cp(), null, null) : new ScoreDto(null, s.mate(), String.valueOf(s.mateBy())), best));
+            clean.add(new EvalDto(dto(s), best, second == null ? null : dto(second)));
         }
         if (!fairPlay.lockedPlies(game.getMoves()).isEmpty()) {
             throw ApiException.conflict("analysis.position_in_play",
@@ -250,8 +259,11 @@ public class AnalysisService {
         return row;
     }
 
-    private static Score validScore(EvalDto e) {
-        ScoreDto s = e == null ? null : e.score();
+    private static ScoreDto dto(Score s) {
+        return s.cp() != null ? new ScoreDto(s.cp(), null, null) : new ScoreDto(null, s.mate(), String.valueOf(s.mateBy()));
+    }
+
+    private static Score validScore(ScoreDto s) {
         if (s == null || (s.cp() == null) == (s.mate() == null)) {
             throw ApiException.badRequest("analysis.invalid", "Every position needs a score: cp, or mate and by");
         }

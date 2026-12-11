@@ -1,10 +1,13 @@
 import { memo, useEffect, useRef } from 'react'
-import { glyph, type GameReview } from '../../chess/analysis'
+import type { GameReview } from '../../chess/analysis'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
-import { glyphColour } from './judgement'
+import { MoveBadge } from './MoveBadge'
 
-/** The moves, two to a row; tap one to go there. Only redraws when the move or the marks change. */
+/**
+ * The moves, two to a row; tap one to go there. Reviewed, each move has its class's badge (and the class in its
+ * accessible name: "g4, blunder"). Only redraws when the move or the review change.
+ */
 export const MoveList = memo(function MoveList({
   sans,
   ply,
@@ -28,16 +31,21 @@ export const MoveList = memo(function MoveList({
   const rows: { n: number; white: number; black: number | null }[] = []
   for (let i = 1; i <= sans.length; i += 2) rows.push({ n: (i + 1) / 2, white: i, black: i + 1 <= sans.length ? i + 1 : null })
   const move = (p: number) => {
-    const j = review?.moves[p - 1].judgement
+    const kind = review?.moves[p - 1].kind ?? null
     return (
       <button
         type="button"
         onClick={() => onSelect(p)}
         aria-current={p === ply ? 'true' : undefined}
-        className={cn('focus-inset rounded px-1.5 py-0.5 text-left transition-colors duration-(--dur-quick)', p === ply ? 'bg-brand text-on-accent' : 'hover:bg-raised')}
+        aria-label={kind ? t.review.moveLabel(sans[p - 1], t.review.classes[kind]) : undefined}
+        title={kind ? t.review.classes[kind] : undefined}
+        className={cn(
+          'focus-inset flex items-center justify-between gap-1 rounded px-1.5 py-0.5 text-left transition-colors duration-(--dur-quick)',
+          p === ply ? 'bg-brand text-on-accent' : 'hover:bg-raised',
+        )}
       >
-        {sans[p - 1]}
-        {j && <span className={cn('ml-0.5 font-sans font-semibold', p === ply ? 'text-on-accent' : glyphColour[j])}>{glyph[j]}</span>}
+        <span className="min-w-0 truncate">{sans[p - 1]}</span>
+        {kind && <MoveBadge kind={kind} ring={p === ply} className="size-3.5" />}
       </button>
     )
   }

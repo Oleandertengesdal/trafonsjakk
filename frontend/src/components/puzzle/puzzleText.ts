@@ -30,4 +30,9 @@ export function puzzleSide(puzzle: Pick<Puzzle, 'fen'>, setup = true): Colour {
   return toMove === 'WHITE' ? 'BLACK' : 'WHITE'
 }
 
+/** The position on Lichess's analysis board, from your side. */
+export function lichessAnalysisUrl(fen: string, side: Colour): string {
+  return `https://lichess.org/analysis/${fen.replace(/ /g, '_')}?color=${side === 'WHITE' ? 'white' : 'black'}`
+}
+
 export const RUSH_MODES: readonly RushMode[] = ['THREE_MINUTES', 'FIVE_MINUTES', 'SURVIVAL']

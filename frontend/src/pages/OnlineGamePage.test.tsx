@@ -38,6 +38,18 @@ vi.mock('../components/chess/GameViewer', () => ({
 vi.mock('../components/chess/GameComments', () => ({ GameComments: ({ game }: { game: { id: number } }) => <div data-testid="comments">{game.id}</div> }))
 vi.mock('../components/chess/KudosButton', () => ({ KudosButton: () => <div data-testid="kudos" /> }))
 vi.mock('../api/queryClient', async (orig) => ({ ...(await orig<object>()), invalidateResults: vi.fn() }))
+// How often the board is drawn (the real board still draws)
+const boardRenders = vi.hoisted(() => ({ count: 0 }))
+vi.mock('react-chessboard', async (importOriginal) => {
+  const real = await importOriginal<typeof import('react-chessboard')>()
+  return {
+    ...real,
+    Chessboard: (props: Parameters<typeof real.Chessboard>[0]) => {
+      boardRenders.count++
+      return <real.Chessboard {...props} />
+    },
+  }
+})
 vi.mock('../lib/sounds', () => ({
   playMove: vi.fn(),
   playLowTime: vi.fn(),
@@ -205,8 +217,20 @@ describe('OnlineGamePage', () => {
     expect(screen.getByRole('button', { name: p.offerDraw })).toBeInTheDocument()
   })
 
+  it("doesn't draw the board again for every tick of the clocks", async () => {
+    vi.mocked(onlineApi.get).mockResolvedValue(game({ plies: 2, canAbort: false, clock: { ...game().clock, firstMoveBy: null, whiteMs: 15_000 } }))
+    renderPage()
+    const clock = await screen.findByRole('timer', { name: p.clockOf(kari.realName) })
+    await waitFor(() => expect(document.querySelector('[data-square="e2"]')).toBeInTheDocument())
+    const shown = clock.textContent
+    const before = boardRenders.count
+    for (let i = 0; i < 7; i++) await act(() => new Promise((r) => setTimeout(r, 100)))
+    expect(clock.textContent).not.toBe(shown)
+    expect(boardRenders.count - before).toBeLessThanOrEqual(1)
+  })
+
   it('resigns after asking', async () => {
-    vi.mocked(onlineApi.get).mockResolvedValue(game({ plies: 2, canAbort: false, clock: { ...game().clock, firstMoveBy: null } }))
+    vi.mocked(onlineApi.get).mockResolvedValue(game({ plies: 2, canAbort: false, clock: { ...game().clock, firstMoveBy: null, whiteMs: 15_000 } }))
     vi.mocked(onlineApi.resign).mockResolvedValue(
       game({ status: 'FINISHED', result: 'BLACK_WIN', endReason: 'RESIGNATION', gameId: 77, clock: { ...game().clock, running: false } }),
     )

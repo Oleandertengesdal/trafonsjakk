@@ -2,7 +2,7 @@
 // goes through the fair-play gate first (chess/fairPlay.ts): one an online game being played is in never
 // reaches Stockfish.
 import { assertEngineAllowed } from './fairPlay'
-import { parseInfoLine, scoreFromInfo, type EngineLine, type PositionEval } from './analysis'
+import { parseInfoLine, scoreFromInfo, type EngineLine, type PositionEval, type Score } from './analysis'
 
 export const ENGINE_URL = '/engine/stockfish-18-lite-single.js'
 export const ENGINE_NAME = 'Stockfish 18'
@@ -10,6 +10,8 @@ export const ENGINE_NAME = 'Stockfish 18'
 export const DEPTH = 14
 /** …but never more than this per position, in case a position is very complex. */
 export const MAX_MS = 1500
+/** The review asks for the two best moves in every position: the second's score tells an only move (chess/classify.ts). */
+export const REVIEW_LINES = 2
 
 /** The bit of Worker the engine needs; tests pass a fake. */
 export interface EngineWorker {
@@ -50,26 +52,35 @@ export class Engine {
   }
 
   /**
-   * Evaluates one position (for the whole-game review); the score comes back from White's side. Waits its
-   * turn behind, and stops, any live search, so one engine can do both. Fails with EngineWithheld for a
-   * position the engine is off for (fair play).
+   * Evaluates one position (for the whole-game review): the score of the best move and of the second-best
+   * (null when there is only one legal move), from White's side. Waits its turn behind, and stops, any live
+   * search, so one engine can do both. Fails with EngineWithheld for a position the engine is off for (fair play).
    */
   evaluate(fen: string): Promise<PositionEval> {
     return this.enqueue(async () => {
       await this.halt()
       await assertEngineAllowed(fen)
-      this.setLines(1)
+      this.setLines(REVIEW_LINES)
       const toMove = fen.split(' ')[1] === 'b' ? 'b' : 'w'
-      let score: PositionEval['score'] | null = null
+      // The latest score of each line, with the depth it came from
+      const found: { score: Score; depth: number }[] = []
       this.worker.postMessage(`position fen ${fen}`)
       const done = await this.until(`go depth ${DEPTH} movetime ${MAX_MS}`, (line) => {
         if (line.startsWith('info') && !line.includes(' upperbound') && !line.includes(' lowerbound')) {
-          score = scoreFromInfo(line, toMove) ?? score
+          const score = scoreFromInfo(line, toMove)
+          const rank = Number(/\bmultipv (\d+)/.exec(line)?.[1] ?? 1)
+          if (score && rank <= REVIEW_LINES) found[rank - 1] = { score, depth: Number(/\bdepth (\d+)/.exec(line)?.[1] ?? 0) }
         }
         return line.startsWith('bestmove')
       })
       const best = done.split(' ')[1]
-      return { score: score ?? { cp: 0 }, best: best && best !== '(none)' ? best : null }
+      const [first, second] = found
+      return {
+        score: first?.score ?? { cp: 0 },
+        best: best && best !== '(none)' ? best : null,
+        // Searched as deep as the first line, or one less when time ran out in between
+        second: second && first && second.depth >= first.depth - 1 ? second.score : null,
+      }
     })
   }
 

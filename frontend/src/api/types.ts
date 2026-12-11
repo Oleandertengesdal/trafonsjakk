@@ -318,6 +318,8 @@ export interface AccuracyCategory {
 export interface SavedEval {
   score: { cp: number } | { mate: number; by: 'w' | 'b' }
   best: string | null
+  /** The second-best move's score; absent in analyses saved before it was asked for, and with one legal move. */
+  second?: { cp: number } | { mate: number; by: 'w' | 'b' } | null
 }
 
 /** A game's engine analysis, saved by the first browser that reviewed it. Accuracy computed by the server. */

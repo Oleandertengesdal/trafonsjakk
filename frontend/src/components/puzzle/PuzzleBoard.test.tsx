@@ -8,10 +8,11 @@ const MATE_IN_2 = {
   moves: ['d3f2', 'g5f3', 'g1h1', 'h3h2'],
 }
 
+// The Puzzle Rush board: a puzzle that ends at the first wrong move. (The trainer's retries, hints and
+// solution are tested with the page, in PuzzlesPage.test.tsx.)
 async function setup(over: Partial<PuzzleBoardProps> = {}) {
   const onResult = vi.fn()
-  const onChange = vi.fn()
-  const utils = render(<PuzzleBoard {...MATE_IN_2} replyMs={10} onResult={onResult} onChange={onChange} {...over} />)
+  const utils = render(<PuzzleBoard {...MATE_IN_2} replyMs={10} onResult={onResult} {...over} />)
   const square = (sq: string) => {
     const el = utils.container.querySelector(`[data-square="${sq}"]`)
     if (!el) throw new Error(`no square ${sq}`)
@@ -23,7 +24,11 @@ async function setup(over: Partial<PuzzleBoardProps> = {}) {
   }
   const status = () => utils.container.querySelector('[data-puzzle-status]')?.getAttribute('data-puzzle-status')
   const pieceOn = (sq: string) => square(sq).querySelector('[data-piece]')?.getAttribute('data-piece') ?? null
-  return { ...utils, square, tap, status, pieceOn, onResult, onChange }
+  const badge = () => {
+    const el = utils.container.querySelector('[data-badge]')
+    return el ? el.getAttribute('data-badge') : null
+  }
+  return { ...utils, square, tap, status, pieceOn, badge, onResult }
 }
 
 describe('PuzzleBoard', () => {
@@ -37,48 +42,33 @@ describe('PuzzleBoard', () => {
     expect(r.container.querySelector('[data-square]')?.getAttribute('data-square')).toBe('h1')
   })
 
-  it('plays the reply after your right move, and reports the solve once', async () => {
-    const r = await setup()
+  it('a right move gets a ✓ until the reply comes; the last one solves it, reported once', async () => {
+    const r = await setup({ replyMs: 150 })
     r.tap('g5', 'f3')
+    expect(r.badge()).toBe('right')
+    expect(r.square('f3').querySelector('[data-mark="right"]')).not.toBeNull()
     await waitFor(() => expect(r.pieceOn('h1')).toBe('wK'))
+    expect(r.badge()).toBeNull()
     r.tap('h3', 'h2')
     await waitFor(() => expect(r.status()).toBe('solved'))
     expect(r.onResult).toHaveBeenCalledTimes(1)
-    expect(r.onResult).toHaveBeenCalledWith('solved', expect.objectContaining({ status: 'solved' }))
+    expect(r.onResult).toHaveBeenCalledWith('solved')
     expect(r.square('h2').querySelector('[data-mark="right"]')).not.toBeNull()
+    expect(r.badge()).toBe('right')
   })
 
-  it('fails on a wrong move and marks it; the board stops taking moves', async () => {
+  it('a wrong move is played, marked with a ✗, and ends the puzzle (no retries in Rush)', async () => {
     const r = await setup()
     r.tap('h3', 'h2')
-    await waitFor(() => expect(r.status()).toBe('failed'))
-    expect(r.onResult).toHaveBeenCalledWith('failed', expect.objectContaining({ wrongMove: 'h3h2' }))
+    await waitFor(() => expect(r.status()).toBe('mistake'))
+    expect(r.onResult).toHaveBeenCalledWith('failed')
+    expect(r.pieceOn('h2')).toBe('bQ')
+    expect(r.pieceOn('h3')).toBeNull()
     expect(r.container.querySelectorAll('[data-mark="wrong"]')).toHaveLength(2)
-    expect(r.pieceOn('h3')).toBe('bQ')
+    expect(r.badge()).toBe('wrong')
     r.tap('g5', 'f3')
     expect(r.pieceOn('g5')).toBe('bN')
     expect(r.onResult).toHaveBeenCalledTimes(1)
-  })
-
-  it('marks the piece to move as a hint', async () => {
-    const r = await setup({ hint: true })
-    expect(r.square('g5').querySelector('[data-mark="hint"]')).not.toBeNull()
-    expect(r.container.querySelectorAll('[data-mark]')).toHaveLength(1)
-  })
-
-  it('plays the solution on the board when asked', async () => {
-    const r = await setup()
-    r.tap('h3', 'h2')
-    await waitFor(() => expect(r.status()).toBe('failed'))
-    r.rerender(<PuzzleBoard {...MATE_IN_2} replyMs={10} onResult={r.onResult} showSolution />)
-    await waitFor(() => expect(r.pieceOn('f3')).toBe('bN'), { timeout: 3000 })
-    await waitFor(() => expect(r.pieceOn('h2')).toBe('bQ'), { timeout: 3000 })
-  })
-
-  it('reports each change, so a page can say whose move it is', async () => {
-    const r = await setup()
-    r.tap('g5', 'f3')
-    await waitFor(() => expect(r.onChange).toHaveBeenLastCalledWith(expect.objectContaining({ lastMove: 'g1h1', reply: null })))
   })
 
   it('can start with you to move (your own mistakes)', async () => {

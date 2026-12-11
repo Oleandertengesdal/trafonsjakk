@@ -1,7 +1,7 @@
 // What Stockfish says about the position on the board: the evaluation, how deep it has looked, and its
 // three best continuations (tap one to play it, when the board allows your own moves). While the game is
 // being reviewed it shows the progress instead, and for a position the engine is off for (fair play) why.
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import { Cpu } from 'lucide-react'
 import { numberedLine, pvToSan, scoreText, winPercent, type EngineLine } from '../../chess/analysis'
 import { ENGINE_NAME, LIVE_DEPTH } from '../../chess/engine'
@@ -95,7 +95,11 @@ function Progress({ label, value }: { label: string; value?: number }) {
 
 const LineRow = memo(function LineRow({ line, fen, ply, onPlay }: { line: EngineLine; fen: string; ply: number; onPlay?: (uci: string) => void }) {
   const { t, f } = useI18n()
-  const moves = numberedLine(pvToSan(fen, line.pv, 8), ply)
+  // Every report of the engine is a new line, mostly with the same moves (a new depth, a new score): only
+  // new moves are worth chess.js working out their names again (on a phone that's most of a report's cost)
+  const pv = line.pv.slice(0, 8).join(' ')
+  const sans = useMemo(() => pvToSan(fen, pv.split(' ').filter(Boolean)), [fen, pv])
+  const moves = numberedLine(sans, ply)
   const score = scoreText(line.score, f.decimal1)
   const content = (
     <>

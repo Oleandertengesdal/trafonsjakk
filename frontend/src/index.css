@@ -54,6 +54,8 @@
   --animate-enter: enter-up var(--dur-enter) var(--ease-enter) both;
   --animate-fade-in: fade-in var(--dur-base) var(--ease-standard) both;
   --animate-pop: pop var(--dur-slow) var(--ease-spring) both;
+  /* A move's review badge settling onto its square: quick and quiet, no overshoot (it's information, not a prize) */
+  --animate-badge: badge-in var(--dur-enter) var(--ease-enter) both;
 
   @keyframes enter-up {
     from { opacity: 0; transform: translateY(var(--enter-distance, 8px)); }
@@ -63,6 +65,9 @@
   }
   @keyframes pop {
     from { opacity: 0; transform: scale(0.6); }
+  }
+  @keyframes badge-in {
+    from { opacity: 0; transform: scale(0.55) translateY(12%); }
   }
 }
 

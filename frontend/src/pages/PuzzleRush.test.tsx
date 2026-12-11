@@ -96,7 +96,16 @@ describe('Puzzle Rush', () => {
     r.tap('h3', 'h2')
     await waitFor(() => expect(screen.getByLabelText(p.score)).toHaveTextContent('1'))
 
-    for (const id of ['r2', 'r3', 'r4']) {
+    expect(screen.getByText(p.rushRight)).toBeInTheDocument()
+
+    await r.onBoard('r2')
+    expect(screen.getByText(p.find.BLACK)).toBeInTheDocument()
+    r.tap('h3', 'h2')
+    // A miss: said so, the wrong move shown, no retry (Rush moves straight on)
+    expect(await screen.findByText(p.rushWrong)).toBeInTheDocument()
+    expect(r.pieceOn('h2')).toBe('bQ')
+    expect(screen.queryByRole('button', { name: p.retry })).not.toBeInTheDocument()
+    for (const id of ['r3', 'r4']) {
       await r.onBoard(id)
       r.tap('h3', 'h2')
     }

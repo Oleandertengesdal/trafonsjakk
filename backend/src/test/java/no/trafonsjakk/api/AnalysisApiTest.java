@@ -121,6 +121,56 @@ class AnalysisApiTest extends IntegrationTest {
     }
 
     @Test
+    void keepsTheSecondBestScoreForOnlyMovesWithoutChangingTheAccuracy() {
+        long id = gameWithMoves();
+        List<Map<String, Object>> evals = evals(PLIES, 9);
+        evals.get(0).put("second", Map.of("cp", -380));
+        evals.get(5).put("second", Map.of("mate", 3, "by", "b"));
+        evals.get(6).put("second", null); // only one legal move
+        Response saved = alice.api().post("/api/games/" + id + "/analysis", body(evals));
+        assertThat(saved.status()).as("%s", saved).isEqualTo(200);
+        // Accuracy only looks at the scores of the best moves
+        GameAccuracy.Result want = expected(PLIES, 9);
+        assertThat(saved.json().path("white").path("accuracy").asDouble()).isCloseTo(want.white().accuracy(), within(1e-9));
+        assertThat(saved.json().path("black").path("accuracy").asDouble()).isCloseTo(want.black().accuracy(), within(1e-9));
+
+        JsonNode got = bob.api().get("/api/games/" + id + "/analysis").json().path("evals");
+        assertThat(got.get(0).path("second").path("cp").asInt()).isEqualTo(-380);
+        assertThat(got.get(0).path("second").has("mate")).isFalse();
+        assertThat(got.get(5).path("second").path("mate").asInt()).isEqualTo(3);
+        assertThat(got.get(5).path("second").path("by").asString()).isEqualTo("b");
+        // Absent where there is none, as in analyses saved before it was asked for
+        assertThat(got.get(6).has("second")).isFalse();
+        assertThat(got.get(1).has("second")).isFalse();
+        assertThat(got.get(1).has("best")).isTrue();
+    }
+
+    @Test
+    void analysesWithoutTheSecondBestScoreAreStillAccepted() {
+        long id = gameWithMoves();
+        assertThat(alice.api().post("/api/games/" + id + "/analysis", body(evals(PLIES, 9))).status()).isEqualTo(200);
+        JsonNode first = alice.api().get("/api/games/" + id + "/analysis").json().path("evals").get(0);
+        assertThat(first.has("second")).isFalse();
+        assertThat(first.path("score").path("cp").asInt()).isEqualTo(20);
+    }
+
+    @Test
+    void refusesASecondBestScoreThatIsntOne() {
+        long id = gameWithMoves();
+        String url = "/api/games/" + id + "/analysis";
+        List<Map<String, Object>> both = evals(PLIES, 99);
+        both.get(2).put("second", Map.of("cp", 10, "mate", 2, "by", "w"));
+        assertThat(alice.api().post(url, body(both)).code()).isEqualTo("analysis.invalid");
+        List<Map<String, Object>> huge = evals(PLIES, 99);
+        huge.get(2).put("second", Map.of("cp", 1_000_000));
+        assertThat(alice.api().post(url, body(huge)).code()).isEqualTo("analysis.invalid");
+        List<Map<String, Object>> empty = evals(PLIES, 99);
+        empty.get(2).put("second", Map.of());
+        assertThat(alice.api().post(url, body(empty)).code()).isEqualTo("analysis.invalid");
+        assertThat(alice.api().get(url).status()).as("nothing was saved").isEqualTo(404);
+    }
+
+    @Test
     void refusesAnythingThatIsntAnAnalysisOfThisGame() {
         long id = gameWithMoves();
         String url = "/api/games/" + id + "/analysis";

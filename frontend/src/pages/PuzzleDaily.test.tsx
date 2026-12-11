@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { puzzlesApi } from '../api/endpoints'
@@ -85,6 +86,29 @@ describe('the daily puzzle', () => {
     expect(await screen.findByLabelText(en.rating.change('+8'))).toBeInTheDocument()
     await waitFor(() => expect(within(screen.getByRole('list', { name: p.solvedToday })).getByText(kari.realName)).toBeInTheDocument())
     expect(puzzlesApi.attempt).toHaveBeenCalledTimes(1)
+    // On to the trainer from here
+    expect(screen.getByRole('link', { name: p.morePuzzles })).toHaveAttribute('href', '/puzzles')
+  })
+
+  it('a wrong move counts as a miss; trying again goes on from that position, and isn’t reported again', async () => {
+    vi.mocked(puzzlesApi.daily).mockResolvedValue(daily())
+    vi.mocked(puzzlesApi.attempt).mockResolvedValue(attemptResult(false, 1500, 1490))
+    const r = renderAt('/puzzles/daily')
+    await waitFor(() => r.square('g5'))
+    r.tap('g5', 'f3')
+    await waitFor(() => expect(r.pieceOn('h1')).toBe('wK'))
+    // Qxg3 is wrong (Qxh2 mates)
+    r.tap('h3', 'g3')
+    expect(await screen.findByText(p.notQuite)).toBeInTheDocument()
+    await waitFor(() => expect(puzzlesApi.attempt).toHaveBeenCalledWith('d1', false, expect.any(Number)))
+    await userEvent.click(screen.getByRole('button', { name: p.retry }))
+    await waitFor(() => expect(r.pieceOn('h3')).toBe('bQ'))
+    expect(r.pieceOn('f3')).toBe('bN')
+    expect(r.pieceOn('h1')).toBe('wK')
+    r.tap('h3', 'h2')
+    expect(await screen.findByText(p.solved)).toBeInTheDocument()
+    expect(screen.getByText(p.noLongerRated)).toBeInTheDocument()
+    expect(puzzlesApi.attempt).toHaveBeenCalledTimes(1)
   })
 
   it('when you have done it today: your result, and another go doesn’t count', async () => {
@@ -94,7 +118,7 @@ describe('the daily puzzle', () => {
     expect(screen.getByText(p.againForFun)).toBeInTheDocument()
     await waitFor(() => r.square('h3'))
     r.tap('h3', 'h2')
-    expect(await screen.findByText(p.wrong)).toBeInTheDocument()
+    expect(await screen.findByText(p.notQuite)).toBeInTheDocument()
     expect(puzzlesApi.attempt).not.toHaveBeenCalled()
   })
 
@@ -104,7 +128,7 @@ describe('the daily puzzle', () => {
     expect(await screen.findByText(p.dailySeenBefore)).toBeInTheDocument()
     await waitFor(() => r.square('h3'))
     r.tap('h3', 'h2')
-    expect(await screen.findByText(p.wrong)).toBeInTheDocument()
+    expect(await screen.findByText(p.notQuite)).toBeInTheDocument()
     expect(puzzlesApi.attempt).not.toHaveBeenCalled()
   })
 

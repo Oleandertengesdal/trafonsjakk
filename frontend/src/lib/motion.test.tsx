@@ -2,7 +2,7 @@ import { act, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { DURATION, prefersReducedMotion, useAnimatedNumber, useBoardAnimation, useReducedMotion } from './motion'
+import { DURATION, prefersReducedMotion, useAnimatedNumber, useReducedMotion } from './motion'
 
 /** A matchMedia that says motion is fine (`no-preference`) or not, and can change its mind. */
 function stubMotion(allowed: boolean) {
@@ -61,15 +61,6 @@ describe('useReducedMotion', () => {
     expect(result.current).toBe(false)
     act(() => media.set(false))
     expect(result.current).toBe(true)
-  })
-})
-
-describe('useBoardAnimation', () => {
-  it('moves pieces at the base duration, and not at all with reduced motion', () => {
-    stubMotion(true)
-    expect(renderHook(() => useBoardAnimation()).result.current).toEqual({ showAnimations: true, animationDurationInMs: DURATION.base })
-    stubMotion(false)
-    expect(renderHook(() => useBoardAnimation()).result.current).toEqual({ showAnimations: false, animationDurationInMs: 0 })
   })
 })
 

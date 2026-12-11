@@ -70,6 +70,7 @@ function DailyView({ daily }: { daily: Daily }) {
         puzzle={daily.puzzle}
         rated={rated}
         note={note}
+        moreTo="/puzzles"
         onReported={() => {
           void qc.invalidateQueries({ queryKey: puzzleKeys.daily })
         }}

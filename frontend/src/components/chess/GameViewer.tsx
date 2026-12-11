@@ -28,6 +28,7 @@ import { moveSquares, moveStats, parseMoves } from '../../chess/moves'
 import { ARROW_DEPTH, useAnalysisMode, useStockfish } from '../../chess/useStockfish'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
+import { STEP_KEYS, StepKeysHint } from './StepKeysHint'
 import { Button } from '../ui/Button'
 import { AnalysisBoard } from './AnalysisBoard'
 import { AnalyseButton, EnginePanel } from './EnginePanel'
@@ -227,6 +228,7 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
       aria-label={v.title}
       tabIndex={0}
       onKeyDown={onKeyDown}
+      aria-keyshortcuts={`${STEP_KEYS} ArrowUp ArrowDown`}
       className="grid grid-cols-1 gap-5 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent sm:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]"
     >
       <div className="flex min-w-0 flex-col gap-3">
@@ -256,6 +258,7 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
             <Button variant="secondary" size="sm" aria-label={v.end} title={v.end} disabled={!line && ply === sans.length} onClick={() => go(sans.length)}>
               <ChevronLast aria-hidden className="size-4.5" />
             </Button>
+            <StepKeysHint className="ml-1.5" />
           </div>
           <div className="flex gap-1">
             <AnalyseButton on={analysing} onClick={toggleAnalysis} />
@@ -287,7 +290,7 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
               onClick={() => go(line.from)}
               aria-label={e.backToGame}
               title={e.backToGame}
-              className="-mr-1 shrink-0 rounded-[8px] p-1.5 text-muted transition-colors hover:bg-raised hover:text-ink"
+              className="tap -mr-1 shrink-0 rounded-[8px] p-1.5 text-muted hover:bg-raised hover:text-ink"
             >
               <X aria-hidden className="size-4.5" />
             </button>
@@ -323,7 +326,7 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
         ) : (
           !on && <GameNumbers sans={sans} whiteName={whiteName} blackName={blackName} />
         )}
-        <p className="hidden text-[0.75rem] text-faint sm:block">{on ? e.tryMoves : v.keyboard}</p>
+        {on && <p className="hidden text-[0.75rem] text-faint sm:block">{e.tryMoves}</p>}
       </div>
     </div>
   )

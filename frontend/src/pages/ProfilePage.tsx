@@ -25,6 +25,7 @@ import { isNotFound } from '../api/client'
 import { NotFoundPage } from './NotFoundPage'
 import { PlayerName } from '../components/chess/PlayerName'
 import { firstName, plainName } from '../lib/names'
+import { usePageTitle } from '../lib/usePageTitle'
 
 export function ProfilePage() {
   const username = useParams().username ?? ''
@@ -32,6 +33,7 @@ export function ProfilePage() {
   const pr = t.profile
   const q = useQuery({ queryKey: ['stats', username], queryFn: () => usersApi.stats(username), enabled: !!username })
   const games = useQuery({ queryKey: ['games', { player: username, page: 0, size: 8 }], queryFn: () => gamesApi.list({ player: username, size: 8 }), enabled: !!username })
+  usePageTitle(q.data ? plainName(q.data.player.realName) : null)
 
   if (q.isPending) return <ProfileSkeleton />
   if (q.isError) {

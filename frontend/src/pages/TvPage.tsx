@@ -18,6 +18,7 @@ import { cn } from '../lib/cn'
 import { applyTheme } from '../lib/theme'
 import { PlayerName } from '../components/chess/PlayerName'
 import { plainName } from '../lib/names'
+import { usePageTitle } from '../lib/usePageTitle'
 
 const LiveBoard = lazy(() => import('../components/chess/LiveBoard'))
 
@@ -30,6 +31,7 @@ const LiveBoard = lazy(() => import('../components/chess/LiveBoard'))
 export function TvPage() {
   const { t } = useI18n()
   const tv = t.tv
+  usePageTitle(t.live.tvMode)
   const live = useQuery({ queryKey: ['live'], queryFn: liveApi.running, refetchInterval: 4_000 })
   const board = useQuery({ queryKey: ['leaderboard'], queryFn: () => leaderboardApi.get(), refetchInterval: 60_000 })
   const recent = useQuery({

@@ -20,6 +20,7 @@ import { Panel } from '../components/ui/Panel'
 import { Segmented } from '../components/ui/Segmented'
 import { SkeletonRows } from '../components/ui/Skeleton'
 import { useI18n } from '../i18n/I18nProvider'
+import { usePageTitle } from '../lib/usePageTitle'
 
 type Filter = 'all' | 'blunders' | 'unsolved'
 
@@ -35,6 +36,7 @@ type Session = { queue: Mistake[]; index: number; view: number }
 export function ImprovePage() {
   const { t } = useI18n()
   const i = t.improve
+  usePageTitle(i.title)
   const overview = useQuery({ queryKey: IMPROVE_KEY, queryFn: improveApi.overview })
   const engine = useLazyEngine()
   const analyser = useAnalyseGames(engine.get)

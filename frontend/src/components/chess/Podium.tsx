@@ -43,7 +43,7 @@ function Place({ row, place }: { row: LeaderboardRow; place: number }) {
       <Link
         to={`/players/${row.player.username}`}
         aria-label={`${t.podium.place(place)}: ${row.player.realName}`}
-        className="group flex w-full min-w-0 flex-col items-center gap-2 px-1 pb-3"
+        className="group tap flex w-full min-w-0 flex-col items-center gap-2 rounded-panel px-1 pb-3 [--press-scale:var(--press-scale-card)]"
       >
         <span className="relative flex flex-col items-center">
           {first && (
@@ -56,14 +56,14 @@ function Place({ row, place }: { row: LeaderboardRow; place: number }) {
             name={row.player.realName}
             seed={row.player.username}
             size={first ? 'xl' : 'lg'}
-            className="transition-transform duration-200 group-hover:-translate-y-0.5"
+            className="transition-transform duration-(--dur-base) ease-standard group-hover:-translate-y-0.5"
           />
         </span>
         <PlayerName
           name={row.player.realName}
           fit="clamp"
           nickname="below"
-          className={cn('w-full font-display leading-tight group-hover:text-accent', first ? 'text-[0.9375rem] font-bold sm:text-lg' : 'text-sm font-semibold sm:text-base')}
+          className={cn('w-full font-display leading-tight transition-colors duration-(--dur-quick) group-hover:text-accent', first ? 'text-[0.9375rem] font-bold sm:text-lg' : 'text-sm font-semibold sm:text-base')}
         />
         <Rating value={row.player.rating} provisional={row.player.provisional} className={cn('font-display font-bold tracking-tight', first ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl')} />
       </Link>

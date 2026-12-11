@@ -38,6 +38,12 @@ describe('GameViewer', () => {
     expect(r.piece('g1')).toBe('wK')
   })
 
+  it('makes the arrow keys discoverable: aria-keyshortcuts and a quiet hint by the buttons', () => {
+    setup()
+    expect(screen.getByRole('group', { name: v.title })).toHaveAttribute('aria-keyshortcuts', expect.stringContaining('ArrowLeft ArrowRight'))
+    expect(screen.getByText(v.stepKeys)).toHaveAttribute('data-step-keys-hint')
+  })
+
   it('steps back and forward with the buttons', async () => {
     const r = setup()
     await userEvent.click(screen.getByRole('button', { name: v.prev }))

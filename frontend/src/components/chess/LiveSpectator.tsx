@@ -8,6 +8,7 @@ import { numberedLine, positions, terminalScore } from '../../chess/analysis'
 import { moveSquares, parseMoves } from '../../chess/moves'
 import { ARROW_DEPTH, useAnalysisMode, useStockfish } from '../../chess/useStockfish'
 import { useI18n } from '../../i18n/I18nProvider'
+import { STEP_KEYS, StepKeysHint } from './StepKeysHint'
 import { Button } from '../ui/Button'
 import { Panel } from '../ui/Panel'
 import { AnalysisBoard } from './AnalysisBoard'
@@ -52,6 +53,7 @@ export default function LiveSpectator({ game }: { game: LiveGame }) {
       aria-label={v.title}
       tabIndex={0}
       onKeyDown={onKeyDown}
+      aria-keyshortcuts={STEP_KEYS}
       className="grid grid-cols-1 gap-6 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]"
     >
       <div className="flex min-w-0 flex-col gap-3">
@@ -74,6 +76,7 @@ export default function LiveSpectator({ game }: { game: LiveGame }) {
             <Button variant="secondary" size="sm" aria-label={v.next} title={v.next} disabled={following} onClick={() => go(ply + 1)}>
               <ChevronRight aria-hidden className="size-4.5" />
             </Button>
+            <StepKeysHint className="ml-1.5" />
           </div>
           <div className="flex gap-1">
             <AnalyseButton on={analysing} onClick={toggleAnalysis} />

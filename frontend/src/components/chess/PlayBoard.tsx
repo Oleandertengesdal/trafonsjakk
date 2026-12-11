@@ -8,6 +8,7 @@ import { memo, useCallback, useMemo, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
 import type { Colour } from '../../api/types'
 import { premoveTargets, type Premove } from '../../chess/premove'
+import { useBoardAnimation } from '../../lib/motion'
 import { PromotionPicker, type Promotion } from './PromotionPicker'
 
 export interface PlayBoardProps {
@@ -58,6 +59,7 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
   const pendingPromotion = promotion?.fen === fen ? promotion : null
   const cancelPromotion = useCallback(() => setPromotion(null), [])
   const premoveSquares = useMemo(() => new Set(premoves.flatMap((p) => [p.from, p.to])), [premoves])
+  const animation = useBoardAnimation()
 
   const targets = useMemo(() => {
     if (!sel) return new Set<string>()
@@ -135,7 +137,7 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
             boardOrientation: orientation === 'WHITE' ? 'white' : 'black',
             allowDragging: canMove || premoving,
             allowDrawingArrows: true,
-            animationDurationInMs: 150,
+            ...animation,
             lightSquareStyle: { backgroundColor: '#f3e6d0' },
             darkSquareStyle: { backgroundColor: '#b86a58' },
             canDragPiece: ({ piece }) => (canMove && piece.pieceType[0] === chess.turn()) || (premoving && piece.pieceType[0] === myColour),
@@ -145,7 +147,7 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
             // With a squareRenderer the board ignores squareStyles, so the highlights go on here
             squareRenderer: ({ square, children }) => (
               <div
-                className="relative size-full"
+                className="board-square relative size-full"
                 style={squareStyles[square]}
                 data-last-move={lastMove?.includes(square) || undefined}
                 data-premove={premoveSquares.has(square) || undefined}

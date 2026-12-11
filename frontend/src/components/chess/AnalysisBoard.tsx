@@ -5,10 +5,10 @@ import { memo, useMemo } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { scoreText, winPercent, type Score } from '../../chess/analysis'
 import { useI18n } from '../../i18n/I18nProvider'
+import { useBoardAnimation } from '../../lib/motion'
+import { BOARD_DARK, BOARD_LIGHT } from './boardStyle'
 import { EvalBar } from './EvalGraph'
 
-const LIGHT = { backgroundColor: '#f3e6d0' }
-const DARK = { backgroundColor: '#b86a58' }
 const LAST = { backgroundColor: 'rgb(226 177 74 / 0.5)' }
 const PICKED = { boxShadow: 'inset 0 0 0 3px rgb(31 41 51 / 0.55)' }
 const ARROW = 'rgb(43 106 75 / 0.85)'
@@ -57,6 +57,7 @@ const Board = memo(function Board({ id, fen, orientation, lastMove, best, intera
     }),
     [lastMove, selected],
   )
+  const animation = useBoardAnimation()
   return (
     <Chessboard
       options={{
@@ -68,9 +69,9 @@ const Board = memo(function Board({ id, fen, orientation, lastMove, best, intera
         onPieceDrop: ({ sourceSquare, targetSquare }) => (interactive && targetSquare && onMove ? onMove(sourceSquare, targetSquare) : false),
         onSquareClick: ({ square }) => interactive && onSquare?.(square),
         arrows,
-        animationDurationInMs: 150,
-        lightSquareStyle: LIGHT,
-        darkSquareStyle: DARK,
+        ...animation,
+        lightSquareStyle: BOARD_LIGHT,
+        darkSquareStyle: BOARD_DARK,
         squareStyles,
       }}
     />

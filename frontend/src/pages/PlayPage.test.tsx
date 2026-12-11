@@ -177,4 +177,29 @@ describe('PlayPage', () => {
     await queryClient.refetchQueries({ queryKey: ['online', 'lobby'] })
     expect(await screen.findByText('board')).toBeInTheDocument()
   })
+
+  it('takes a declined challenge away at once and says so', async () => {
+    vi.mocked(onlineApi.lobby).mockResolvedValueOnce(lobby({ challengesToMe: [challenge()] })).mockResolvedValue(lobby())
+    let answer: () => void = () => {}
+    vi.mocked(onlineApi.decline).mockReturnValue(new Promise<void>((r) => (answer = r)))
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: p.decline }))
+    // Gone before the server has answered
+    await waitFor(() => expect(screen.queryByRole('button', { name: p.decline })).not.toBeInTheDocument())
+    // The button you pressed is gone; focus lands on the page, not lost on <body>
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).toBeVisible()
+    answer()
+    expect(await screen.findByText(p.challengeDeclined('Ola Hansen'))).toBeInTheDocument()
+  })
+
+  it('puts the challenge back and says why when declining fails', async () => {
+    const { ApiError } = await import('../api/client')
+    vi.mocked(onlineApi.lobby).mockResolvedValue(lobby({ challengesToMe: [challenge()] }))
+    vi.mocked(onlineApi.decline).mockRejectedValue(new ApiError(409, 'closed', { code: 'online.challenge_closed' }))
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: p.decline }))
+    expect(await screen.findByText(en.errors.codes['online.challenge_closed'] as string)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: p.decline })).toBeEnabled()
+  })
 })

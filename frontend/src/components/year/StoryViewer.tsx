@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { ChevronLeft, ChevronRight, Loader2, Share2, X } from 'lucide-react'
@@ -27,8 +27,10 @@ export function Stage({ tone, header, closeTo, children }: { tone: Tone; header:
   const { t } = useI18n()
   const navigate = useNavigate()
   // The story is a modal over the whole app: rendered on <body> so no stacking context in the app can
-  // put the header or tab bar on top of it, and the app behind it is inert (no focus, not read out)
-  useEffect(() => {
+  // put the header or tab bar on top of it, and the app behind it is inert (no focus, not read out).
+  // A layout effect, so the app is usable again in the same commit the story leaves (a passive cleanup waits
+  // for the page cross-fade to finish, leaving the app unclickable for a moment after Esc).
+  useLayoutEffect(() => {
     const app = document.getElementById('root')
     app?.setAttribute('inert', '')
     return () => app?.removeAttribute('inert')

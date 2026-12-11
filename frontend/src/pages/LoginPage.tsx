@@ -7,10 +7,12 @@ import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
 import { safeAppPath } from '../lib/safePath'
 import { AuthLayout } from './AuthLayout'
+import { usePageTitle } from '../lib/usePageTitle'
 
 export function LoginPage() {
   const { login, status } = useAuth()
   const { t } = useI18n()
+  usePageTitle(t.auth.login.title)
   const errorText = useErrorText()
   const navigate = useNavigate()
   const location = useLocation()

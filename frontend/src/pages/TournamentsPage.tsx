@@ -6,15 +6,17 @@ import type { TournamentSummary } from '../api/types'
 import { PageHeader } from '../components/layout/PageHeader'
 import { ButtonLink } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
-import { ErrorNotice } from '../components/ui/ErrorNotice'
 import { Panel } from '../components/ui/Panel'
 import { SkeletonRows } from '../components/ui/Skeleton'
 import { useI18n } from '../i18n/I18nProvider'
 import { cn } from '../lib/cn'
 import { plainName } from '../lib/names'
+import { usePageTitle } from '../lib/usePageTitle'
+import { queryFallback } from '../components/feedback/PageState'
 
 export function TournamentsPage() {
   const { t } = useI18n()
+  usePageTitle(t.tournaments.title)
   const q = useQuery({ queryKey: ['tournaments'], queryFn: tournamentsApi.list })
   const newButton = (
     <ButtonLink to="/tournaments/new" className="gap-2">
@@ -27,21 +29,21 @@ export function TournamentsPage() {
   return (
     <>
       <PageHeader icon={<Trophy />} title={t.tournaments.title} description={t.tournaments.description} action={newButton} />
-      {q.isPending ? (
-        <Panel>
-          <SkeletonRows rows={4} />
-        </Panel>
-      ) : q.isError ? (
-        <Panel>
-          <ErrorNotice error={q.error} onRetry={() => q.refetch()} />
-        </Panel>
-      ) : q.data.length === 0 ? (
-        <Panel>
-          <EmptyState icon={<Trophy />} title={t.tournaments.emptyTitle} action={newButton}>
-            {t.tournaments.emptyBody}
-          </EmptyState>
-        </Panel>
-      ) : (
+      {queryFallback(q, {
+        skeleton: (
+          <Panel>
+            <SkeletonRows rows={4} />
+          </Panel>
+        ),
+        isEmpty: (list) => list.length === 0,
+        empty: (
+          <Panel>
+            <EmptyState icon={<Trophy />} title={t.tournaments.emptyTitle} action={newButton}>
+              {t.tournaments.emptyBody}
+            </EmptyState>
+          </Panel>
+        ),
+      }) ?? (
         <div className="flex flex-col gap-8">
           {live.length > 0 && <Section title={t.tournaments.running} items={live} />}
           {past.length > 0 && <Section title={t.tournaments.finished} items={past} />}
@@ -64,7 +66,7 @@ function Section({ title, items }: { title: string; items: TournamentSummary[] }
           <li key={x.id} className="flex">
             <Link
               to={`/tournaments/${x.id}`}
-              className="group flex w-full flex-col gap-4 rounded-panel border border-line bg-surface p-4 shadow-panel transition-[border-color,box-shadow] hover:border-faint/60 hover:shadow-lift sm:p-5"
+              className="group lift flex w-full flex-col gap-4 rounded-panel border border-line bg-surface p-4 shadow-panel hover:border-faint/60 sm:p-5"
             >
               <span className="flex items-start gap-3.5">
                 <span

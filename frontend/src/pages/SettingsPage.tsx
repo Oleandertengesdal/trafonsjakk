@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Download, Moon, Settings, Sun, Trash2 } from 'lucide-react'
+import { ApiError } from '../api/client'
 import { usersApi } from '../api/endpoints'
 import { invalidateResults } from '../api/queryClient'
 import { useAuth } from '../auth/AuthProvider'
@@ -15,17 +16,27 @@ import { useToast } from '../components/ui/Toast'
 import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
 import { getTheme, setTheme, type Theme } from '../lib/theme'
+import { usePageTitle } from '../lib/usePageTitle'
+import { useFocusInvalid } from '../lib/useFocusInvalid'
 
 export function SettingsPage() {
   const { me, setMe, logout } = useAuth()
   const { t } = useI18n()
   const st = t.settings
+  usePageTitle(st.title)
   const errorText = useErrorText()
   const toast = useToast()
   const [realName, setRealName] = useState(me!.realName)
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [theme, setThemeState] = useState<Theme>(getTheme)
+  const [nameError, setNameError] = useState<string>()
+  const [pwErrors, setPwErrors] = useState<{ current?: string; next?: string }>({})
+  const [deleteError, setDeleteError] = useState<string>()
+  const { ref: nameFormRef, focusInvalid: focusNameError } = useFocusInvalid()
+  const { ref: passwordFormRef, focusInvalid: focusPasswordError } = useFocusInvalid()
+  const { ref: deleteFormRef, focusInvalid: focusDeleteError } = useFocusInvalid()
+  const wrongPassword = (e: unknown) => e instanceof ApiError && e.code === 'auth.wrong_current_password'
 
   const saveName = useMutation({
     mutationFn: () => usersApi.updateMe(realName.trim()),
@@ -41,10 +52,18 @@ export function SettingsPage() {
     onSuccess: () => {
       setCurrent('')
       setNext('')
+      setPwErrors({})
       toast(st.passwordChanged)
     },
-    onError: (e) => toast(errorText(e), 'error'),
+    // A wrong current password is said at that field, not in a toast that goes away
+    onError: (e) => {
+      if (wrongPassword(e)) {
+        setPwErrors({ current: errorText(e) })
+        focusPasswordError()
+      } else toast(errorText(e), 'error')
+    },
   })
+  const checkNext = (v: string) => (v.length < 10 ? st.errNewTooShort : undefined)
 
   const [deleting, setDeleting] = useState(false)
   const [deletePassword, setDeletePassword] = useState('')
@@ -67,7 +86,12 @@ export function SettingsPage() {
       toast(st.deleted)
       await logout()
     },
-    onError: (e) => toast(errorText(e), 'error'),
+    onError: (e) => {
+      if (wrongPassword(e)) {
+        setDeleteError(errorText(e))
+        focusDeleteError()
+      } else toast(errorText(e), 'error')
+    },
   })
 
   return (
@@ -76,18 +100,35 @@ export function SettingsPage() {
 
       <Panel title={st.nameTitle}>
         <form
+          ref={nameFormRef}
+          noValidate
           className="flex flex-col gap-4 px-5 pt-2 pb-5 sm:flex-row sm:items-start"
           onSubmit={(e: FormEvent) => {
             e.preventDefault()
-            if (realName.trim() && realName.trim() !== me!.realName) saveName.mutate()
+            if (!realName.trim()) {
+              setNameError(st.errName)
+              focusNameError()
+            } else if (realName.trim() !== me!.realName) saveName.mutate()
           }}
         >
           <div className="flex-1">
-            <Field label={st.nameLabel} hint={st.nameHint(me!.username)}>
-              {(p) => <Input {...p} value={realName} maxLength={60} onChange={(e) => setRealName(e.target.value)} />}
+            <Field label={st.nameLabel} hint={st.nameHint(me!.username)} error={nameError}>
+              {(p) => (
+                <Input
+                  {...p}
+                  value={realName}
+                  maxLength={60}
+                  autoComplete="name"
+                  onChange={(e) => {
+                    setRealName(e.target.value)
+                    if (e.target.value.trim()) setNameError(undefined)
+                  }}
+                />
+              )}
             </Field>
           </div>
-          <Button type="submit" variant="secondary" loading={saveName.isPending} disabled={!realName.trim() || realName.trim() === me!.realName} className="sm:mt-[1.875rem]">
+          {/* Nothing to save until the name changes; an empty name is explained at the field */}
+          <Button type="submit" variant="secondary" loading={saveName.isPending} disabled={realName.trim() === me!.realName} className="sm:mt-[1.875rem]">
             {st.saveName}
           </Button>
         </form>
@@ -95,20 +136,51 @@ export function SettingsPage() {
 
       <Panel title={st.passwordTitle}>
         <form
+          ref={passwordFormRef}
+          noValidate
           className="flex flex-col gap-4 px-5 pt-2 pb-5"
           onSubmit={(e: FormEvent) => {
             e.preventDefault()
-            if (current && next.length >= 10) savePassword.mutate()
+            const errs = { current: current ? undefined : st.errCurrent, next: checkNext(next) }
+            setPwErrors(errs)
+            if (errs.current || errs.next) focusPasswordError()
+            else savePassword.mutate()
           }}
         >
-          <Field label={st.currentPassword}>
-            {(p) => <Input {...p} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />}
+          {/* Lets password managers know whose password changes */}
+          <input type="text" name="username" autoComplete="username" value={me!.username} readOnly hidden />
+          <Field label={st.currentPassword} error={pwErrors.current}>
+            {(p) => (
+              <Input
+                {...p}
+                type="password"
+                autoComplete="current-password"
+                value={current}
+                onChange={(e) => {
+                  setCurrent(e.target.value)
+                  if (pwErrors.current) setPwErrors((x) => ({ ...x, current: undefined }))
+                }}
+              />
+            )}
           </Field>
-          <Field label={st.newPassword} hint={st.newPasswordHint}>
-            {(p) => <Input {...p} type="password" autoComplete="new-password" value={next} maxLength={72} onChange={(e) => setNext(e.target.value)} />}
+          <Field label={st.newPassword} hint={st.newPasswordHint} error={pwErrors.next}>
+            {(p) => (
+              <Input
+                {...p}
+                type="password"
+                autoComplete="new-password"
+                value={next}
+                maxLength={72}
+                onChange={(e) => {
+                  setNext(e.target.value)
+                  if (pwErrors.next && !checkNext(e.target.value)) setPwErrors((x) => ({ ...x, next: undefined }))
+                }}
+                onBlur={(e) => e.target.value && setPwErrors((x) => ({ ...x, next: checkNext(e.target.value) }))}
+              />
+            )}
           </Field>
           <div>
-            <Button type="submit" variant="secondary" loading={savePassword.isPending} disabled={!current || next.length < 10}>
+            <Button type="submit" variant="secondary" loading={savePassword.isPending}>
               {st.changePassword}
             </Button>
           </div>
@@ -168,20 +240,37 @@ export function SettingsPage() {
           if (deleteAccount.isPending) return
           setDeleting(false)
           setDeletePassword('')
+          setDeleteError(undefined)
         }}
         title={st.deleteConfirmTitle}
       >
         <form
+          ref={deleteFormRef}
+          noValidate
           className="flex flex-col gap-4"
           onSubmit={(e: FormEvent) => {
             e.preventDefault()
             if (deletePassword) deleteAccount.mutate()
+            else {
+              setDeleteError(st.errDeletePassword)
+              focusDeleteError()
+            }
           }}
         >
           <p className="text-[0.9375rem] text-muted">{st.deleteConfirmBody}</p>
-          <Field label={st.deletePassword}>
+          <input type="text" name="username" autoComplete="username" value={me!.username} readOnly hidden />
+          <Field label={st.deletePassword} error={deleteError}>
             {(p) => (
-              <Input {...p} type="password" autoComplete="current-password" value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)} />
+              <Input
+                {...p}
+                type="password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(e) => {
+                  setDeletePassword(e.target.value)
+                  setDeleteError(undefined)
+                }}
+              />
             )}
           </Field>
           <div className="mt-2 flex justify-end gap-2">
@@ -192,11 +281,12 @@ export function SettingsPage() {
               onClick={() => {
                 setDeleting(false)
                 setDeletePassword('')
+                setDeleteError(undefined)
               }}
             >
               {st.cancel}
             </Button>
-            <Button type="submit" variant="danger" loading={deleteAccount.isPending} disabled={!deletePassword}>
+            <Button type="submit" variant="danger" loading={deleteAccount.isPending}>
               {st.deleteFinal}
             </Button>
           </div>

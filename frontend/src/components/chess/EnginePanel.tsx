@@ -120,7 +120,7 @@ const LineRow = memo(function LineRow({ line, fen, ply, onPlay }: { line: Engine
           onClick={() => onPlay(line.pv[0])}
           title={t.engine.play(moves.first)}
           aria-label={`${score} ${moves.first} ${moves.rest}. ${t.engine.play(moves.first)}`}
-          className="-mx-1.5 flex h-9 w-[calc(100%+0.75rem)] items-center gap-3 rounded-[8px] px-1.5 text-left transition-colors hover:bg-raised"
+          className="-mx-1.5 flex h-9 w-[calc(100%+0.75rem)] items-center gap-3 rounded-[8px] px-1.5 text-left row"
         >
           {content}
         </button>

@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Swords } from 'lucide-react'
-import { isNotFound } from '../api/client'
 import { rivalryApi, usersApi } from '../api/endpoints'
 import type { PlayerRef, RivalryRecord } from '../api/types'
 import { Avatar } from '../components/chess/Avatar'
@@ -20,6 +19,9 @@ import { useI18n } from '../i18n/I18nProvider'
 import { NotFoundPage } from './NotFoundPage'
 import { PlayerName } from '../components/chess/PlayerName'
 import { firstName, plainName } from '../lib/names'
+import { usePageTitle } from '../lib/usePageTitle'
+import { BackLink } from '../components/feedback/BackLink'
+import { GameSkeleton, queryFallback } from '../components/feedback/PageState'
 
 export function RivalryPage() {
   const { a = '', b = '' } = useParams()
@@ -30,23 +32,18 @@ export function RivalryPage() {
   const sa = useQuery({ queryKey: ['stats', a], queryFn: () => usersApi.stats(a), enabled: !!a })
   const sb = useQuery({ queryKey: ['stats', b], queryFn: () => usersApi.stats(b), enabled: !!b })
   const users = useQuery({ queryKey: ['users'], queryFn: usersApi.list })
+  usePageTitle(q.data ? r.title(plainName(q.data.a.realName), plainName(q.data.b.realName)) : null)
 
-  if (q.isPending) return <Skeleton className="h-96 w-full rounded-panel" />
-  if (q.isError) {
-    if (isNotFound(q.error)) return <NotFoundPage what="player" />
-    return (
-      <Panel>
-        <ErrorNotice error={q.error} onRetry={() => q.refetch()} />
-      </Panel>
-    )
-  }
-  const d = q.data
+  const state = queryFallback(q, { skeleton: <GameSkeleton board={false} />, notFound: <NotFoundPage what="player" /> })
+  if (state) return state
+  const d = q.data!
   const first = (p: PlayerRef) => firstName(p.realName)
   const side = (s: 'A' | 'B' | null) => (s === 'A' ? first(d.a) : s === 'B' ? first(d.b) : null)
   const o = d.overall
 
   return (
     <div className="flex flex-col gap-6">
+      <BackLink to={`/players/${d.a.username}`} className="-mb-3">{plainName(d.a.realName)}</BackLink>
       <section aria-label={r.title(d.a.realName, d.b.realName)} className="flex flex-col gap-5">
         <h1 className="sr-only">{r.title(d.a.realName, d.b.realName)}</h1>
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-6">

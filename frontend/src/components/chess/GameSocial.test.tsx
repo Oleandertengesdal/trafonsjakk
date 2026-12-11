@@ -86,6 +86,18 @@ describe('KudosButton', () => {
     expect(pressed).toHaveTextContent('3')
   })
 
+  it('giving kudos can be undone from the toast (the same DELETE as pressing again)', async () => {
+    vi.mocked(socialApi.giveKudos).mockResolvedValue({ count: 3, givenByMe: true, givers: [kari, per, ola] })
+    vi.mocked(socialApi.takeKudos).mockResolvedValue({ count: 2, givenByMe: false, givers: [kari, per] })
+    wrap(<KudosButton game={pendingGame({ status: 'CONFIRMED', kudosCount: 2, canGiveKudos: true })} />)
+    await userEvent.click(screen.getByRole('button', { name: s.giveKudos }))
+    const toast = await screen.findByRole('status')
+    expect(toast).toHaveTextContent(s.kudosGiven)
+    await userEvent.click(within(toast).getByRole('button', { name: en.common.undo }))
+    expect(socialApi.takeKudos).toHaveBeenCalledWith(42)
+    expect(await screen.findByRole('button', { name: s.giveKudos })).toHaveTextContent('2')
+  })
+
   it('takes kudos back', async () => {
     vi.mocked(socialApi.kudos).mockResolvedValue({ count: 2, givenByMe: true, givers: [kari, per] })
     vi.mocked(socialApi.takeKudos).mockResolvedValue({ count: 1, givenByMe: false, givers: [kari] })

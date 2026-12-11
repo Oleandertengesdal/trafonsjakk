@@ -14,18 +14,18 @@ import { ResultMark } from '../components/chess/ResultMark'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Button } from '../components/ui/Button'
 import { Dialog } from '../components/ui/Dialog'
-import { ErrorNotice } from '../components/ui/ErrorNotice'
 import { Panel } from '../components/ui/Panel'
-import { Skeleton } from '../components/ui/Skeleton'
 import { useToast } from '../components/ui/Toast'
 import { useI18n } from '../i18n/I18nProvider'
 import { roundName } from '../i18n/rounds'
 import { useErrorText } from '../i18n/useErrorText'
 import { cn } from '../lib/cn'
-import { isNotFound } from '../api/client'
 import { NotFoundPage } from './NotFoundPage'
 import { PlayerName } from '../components/chess/PlayerName'
 import { plainName } from '../lib/names'
+import { usePageTitle } from '../lib/usePageTitle'
+import { BackLink } from '../components/feedback/BackLink'
+import { DetailSkeleton, queryFallback } from '../components/feedback/PageState'
 
 type Action = 'join' | 'leave' | 'start' | 'cancel'
 
@@ -36,45 +36,37 @@ export function TournamentDetailPage() {
   const { t } = useI18n()
   const td = t.tournamentDetail
   const q = useQuery({ queryKey: ['tournament', id], queryFn: () => tournamentsApi.get(id), enabled: valid })
+  usePageTitle(q.data?.summary.name)
 
   if (!valid) return <NotFoundPage what="tournament" />
-  if (q.isPending)
-    return (
-      <div className="flex flex-col gap-6" role="status" aria-label={t.common.loading}>
-        <Skeleton className="h-12 w-72" />
-        <Skeleton className="h-96 rounded-panel" />
-      </div>
-    )
-  if (q.isError && isNotFound(q.error)) return <NotFoundPage what="tournament" />
-  if (q.isError)
-    return (
-      <Panel>
-        <ErrorNotice error={q.error} onRetry={() => q.refetch()} />
-      </Panel>
-    )
-  const d = q.data
+  const state = queryFallback(q, { skeleton: <DetailSkeleton />, notFound: <NotFoundPage what="tournament" /> })
+  if (state) return state
+  const d = q.data!
   const s = d.summary
   const formatLabel = s.doubleRoundRobin ? `${t.format[s.format]} (${t.format.double})` : t.format[s.format]
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        icon={<Trophy />}
-        title={s.name}
-        description={
-          <>
-            {td.meta(formatLabel, t.common.players(s.participantCount), plainName(s.createdBy.realName))}{' '}
-            <span className={cn(s.status === 'IN_PROGRESS' && 'text-win', s.status === 'REGISTRATION' && 'text-gold')}>
-              {t.tournamentStatus[s.status]}
-              {s.status === 'IN_PROGRESS' &&
-                (s.format === 'SWISS'
-                  ? ` ${td.roundProgress(d.rounds.length, d.totalRounds)}`
-                  : d.totalMatches > 0 && ` ${td.progress(d.completedMatches, d.totalMatches)}`)}
-            </span>
-          </>
-        }
-        action={<Actions detail={d} />}
-      />
+      <div>
+        <BackLink to="/tournaments" className="mb-3">{t.nav.tournaments}</BackLink>
+        <PageHeader
+          icon={<Trophy />}
+          title={s.name}
+          description={
+            <>
+              {td.meta(formatLabel, t.common.players(s.participantCount), plainName(s.createdBy.realName))}{' '}
+              <span className={cn(s.status === 'IN_PROGRESS' && 'text-win', s.status === 'REGISTRATION' && 'text-gold')}>
+                {t.tournamentStatus[s.status]}
+                {s.status === 'IN_PROGRESS' &&
+                  (s.format === 'SWISS'
+                    ? ` ${td.roundProgress(d.rounds.length, d.totalRounds)}`
+                    : d.totalMatches > 0 && ` ${td.progress(d.completedMatches, d.totalMatches)}`)}
+              </span>
+            </>
+          }
+          action={<Actions detail={d} />}
+        />
+      </div>
 
       {s.winner && (
         <div className="brick flex items-center gap-4 rounded-t-[2rem] rounded-b-panel px-6 py-5 text-on-accent">
@@ -131,7 +123,10 @@ function Actions({ detail: d }: { detail: TournamentDetail }) {
     onSuccess: async (_, a) => {
       setConfirmCancel(false)
       await invalidateResults()
-      toast({ join: td.joined, leave: td.left, start: td.started, cancel: td.cancelled }[a])
+      const message = { join: td.joined, leave: td.left, start: td.started, cancel: td.cancelled }[a]
+      // Left by mistake: sign-up is still open, so joining again is the undo (the server refuses if it filled up)
+      if (a === 'leave') toast(message, { action: { label: t.common.undo, onClick: () => run.mutate('join') } })
+      else toast(message)
     },
     onError: (e) => toast(errorText(e), 'error'),
   })

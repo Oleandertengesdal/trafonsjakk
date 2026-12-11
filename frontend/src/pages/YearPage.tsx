@@ -11,6 +11,7 @@ import { Stage, StageTabs, StoryViewer } from '../components/year/StoryViewer'
 import { ErrorNotice } from '../components/ui/ErrorNotice'
 import { useI18n } from '../i18n/I18nProvider'
 import { cn } from '../lib/cn'
+import { usePageTitle } from '../lib/usePageTitle'
 
 const EARLIEST = 2000
 
@@ -35,6 +36,7 @@ export function YearPage() {
   const group = useQuery({ queryKey: ['year', year, 'group'], queryFn: () => yearApi.group(year), enabled: valid && !username })
   const q = username ? player : group
   const base = (yr: number) => (username ? `/year/${yr}/${username}` : `/year/${yr}`)
+  usePageTitle(valid ? y.title(year) : null)
 
   const header = (light: boolean) => (
     <div className="flex items-center gap-1">

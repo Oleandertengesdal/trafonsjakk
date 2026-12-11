@@ -59,7 +59,7 @@ export function PromotionPicker({ square, colour, orientation, onPick, onCancel 
               aria-label={names[p]}
               title={names[p]}
               onClick={() => onPick(p)}
-              className="aspect-square w-full p-[6%] transition-colors hover:bg-accent-soft focus-visible:bg-accent-soft focus-visible:outline-none"
+              className="aspect-square w-full p-[6%] tap focus-inset hover:bg-accent-soft focus-visible:bg-accent-soft"
             >
               {defaultPieces[piece]?.({ svgStyle: { width: '100%', height: '100%' } })}
             </button>
@@ -70,7 +70,7 @@ export function PromotionPicker({ square, colour, orientation, onPick, onCancel 
           aria-label={m.cancelPromotion}
           title={m.cancelPromotion}
           onClick={onCancel}
-          className="flex h-7 w-full items-center justify-center bg-raised text-muted transition-colors hover:text-ink"
+          className="tap focus-inset flex h-7 w-full items-center justify-center bg-raised text-muted hover:text-ink"
         >
           <X aria-hidden className="size-4" />
         </button>

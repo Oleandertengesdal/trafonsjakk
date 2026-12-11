@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -218,11 +218,11 @@ describe('PuzzlesPage: the rated trainer', () => {
     await r.ready()
     r.tap('h3', 'h2')
     const nextButton = await screen.findByRole('button', { name: p.next })
-    expect(nextButton).toBeDisabled()
+    expect(nextButton).toHaveAttribute('aria-disabled', 'true')
     fireEvent.keyDown(window, { key: 'Enter' })
     expect(puzzlesApi.next).toHaveBeenCalledTimes(1)
     act(() => save(attemptResult(false, 1500, 1489)))
-    await waitFor(() => expect(screen.getByRole('button', { name: p.next })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: p.next })).not.toHaveAttribute('aria-disabled'))
   })
 
   it('says so when the attempt can’t be saved', async () => {
@@ -249,5 +249,13 @@ describe('PuzzlesPage: the rated trainer', () => {
     await userEvent.click(within(tabs).getByRole('link', { name: p.tabs.daily }))
     expect(await screen.findByRole('heading', { name: p.dailyTitle })).toBeInTheDocument()
     expect(within(tabs).getByRole('link', { name: p.tabs.daily })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('names each tab in the browser tab, and leaves a wrong address to the 404 page', async () => {
+    renderPage('/puzzles/rush')
+    await waitFor(() => expect(document.title.startsWith(`${p.tabs.rush} · ${p.title}`)).toBe(true))
+    cleanup()
+    renderPage('/puzzles/nothing-here')
+    await waitFor(() => expect(document.title.startsWith(en.errorPage.notFound.page.title)).toBe(true))
   })
 })

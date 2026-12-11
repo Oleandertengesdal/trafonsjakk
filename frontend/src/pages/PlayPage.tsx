@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock, Swords } from 'lucide-react'
-import { LOBBY_KEY } from '../api/lobbyCache'
+import { LOBBY_KEY, lobbyWithoutChallenge } from '../api/lobbyCache'
+import { optimistic } from '../api/optimistic'
+import { moveFocusFrom } from '../lib/focusAfterRemoval'
 import { YourMoveRow } from '../components/play/YourMoves'
 import { useNow } from '../lib/useNow'
 import { cn } from '../lib/cn'
@@ -24,11 +26,13 @@ import { useToast } from '../components/ui/Toast'
 import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
 import { DAILY_PRESETS, LIVE_PRESETS, presetLabel } from '../lib/onlineClock'
+import { usePageTitle } from '../lib/usePageTitle'
 
 
 /** Online play: challenges to and from you, your games, and games to watch. */
 export function PlayPage() {
   const p = useI18n().t.play
+  usePageTitle(p.title)
   const navigate = useNavigate()
   const q = useQuery({ queryKey: LOBBY_KEY, queryFn: onlineApi.lobby, refetchInterval: 4_000 })
 
@@ -220,21 +224,32 @@ function ChallengeRow({ challenge: c, kind }: { challenge: Challenge; kind: 'toM
   const errorText = useErrorText()
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
+  const rowRef = useRef<HTMLLIElement>(null)
   const who = kind === 'mine' ? c.opponent : c.createdBy
 
-  async function run(action: () => Promise<unknown>) {
+  async function accept() {
     setBusy(true)
     try {
-      const res = await action()
-      if (res && typeof res === 'object' && 'fen' in res) {
-        navigate(`/play/${(res as OnlineGame).id}`)
-        return
-      }
-      void qc.invalidateQueries({ queryKey: LOBBY_KEY })
+      const game: OnlineGame = await onlineApi.accept(c.id)
+      navigate(`/play/${game.id}`)
     } catch (e) {
       toast(errorText(e), 'error')
       void qc.invalidateQueries({ queryKey: LOBBY_KEY })
-    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Declining and withdrawing can't go wrong in a way we can't predict: the row goes at once, comes back if
+  // the server says no, and a toast says what happened (the poll would take up to 4 s).
+  async function remove(action: () => Promise<unknown>, done: string) {
+    setBusy(true)
+    // The last row in Waiting for you takes the section with it
+    moveFocusFrom(rowRef.current, { sectionGoesToo: !rowRef.current?.previousElementSibling && !rowRef.current?.nextElementSibling })
+    try {
+      await optimistic<Lobby | undefined, unknown>(qc, LOBBY_KEY, (lobby) => lobby && lobbyWithoutChallenge(lobby, c.id), action)
+      toast(done)
+    } catch (e) {
+      toast(errorText(e), 'error')
       setBusy(false)
     }
   }
@@ -249,7 +264,7 @@ function ChallengeRow({ challenge: c, kind }: { challenge: Challenge; kind: 'toM
 
   return (
     // Phones: the buttons go under the text, lined up with it, so neither gets squeezed
-    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 px-5 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+    <li ref={rowRef} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 px-5 py-3.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
       {who ? <Avatar name={who.realName} seed={who.username} size="sm" /> : <Swords aria-hidden className="size-5 text-muted" />}
       <span className="min-w-0">
         <span className="block font-medium [overflow-wrap:anywhere]">
@@ -266,16 +281,16 @@ function ChallengeRow({ challenge: c, kind }: { challenge: Challenge; kind: 'toM
       </span>
       <span className="col-start-2 flex flex-wrap gap-2 sm:col-start-auto">
         {kind === 'mine' ? (
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => onlineApi.cancel(c.id))}>
+          <Button variant="ghost" size="sm" loading={busy} onClick={() => void remove(() => onlineApi.cancel(c.id), p.challengeWithdrawn)}>
             {p.withdraw}
           </Button>
         ) : (
           <>
-            <Button size="sm" loading={busy} onClick={() => void run(() => onlineApi.accept(c.id))}>
+            <Button size="sm" loading={busy} onClick={() => void accept()}>
               {kind === 'toMe' ? p.accept : p.take}
             </Button>
             {kind === 'toMe' && (
-              <Button variant="secondary" size="sm" disabled={busy} onClick={() => void run(() => onlineApi.decline(c.id))}>
+              <Button variant="secondary" size="sm" disabled={busy} onClick={() => void remove(() => onlineApi.decline(c.id), p.challengeDeclined(plainName(c.createdBy.realName)))}>
                 {p.decline}
               </Button>
             )}
@@ -338,6 +353,7 @@ function ChallengeForm() {
           exclude={me?.id}
           placeholder={p.anyone}
         />
+        {players.isError && <ErrorNotice error={players.error} onRetry={() => void players.refetch()} />}
       </div>
       <Segmented
         label={p.timeControl}

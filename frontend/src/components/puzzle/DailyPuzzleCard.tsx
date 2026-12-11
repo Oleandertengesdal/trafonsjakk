@@ -18,7 +18,7 @@ export function DailyPuzzleCard() {
   return (
     <Link
       to={to}
-      className="group flex items-center gap-4 rounded-panel border border-line bg-surface px-5 py-4 transition-colors hover:border-faint"
+      className="group lift flex items-center gap-4 rounded-panel border border-line bg-surface px-5 py-4 hover:border-faint"
     >
       <span className="grid size-11 shrink-0 place-items-center rounded-control bg-accent-soft text-accent">
         <Puzzle aria-hidden className="size-5.5" />

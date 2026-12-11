@@ -23,6 +23,7 @@ import { useI18n } from '../i18n/I18nProvider'
 import { cn } from '../lib/cn'
 import { NotFoundPage } from './NotFoundPage'
 import { firstName, plainName } from '../lib/names'
+import { usePageTitle } from '../lib/usePageTitle'
 
 const SCORE = { WHITE_WIN: '1–0', BLACK_WIN: '0–1', DRAW: '½–½' } as const
 type Colour = 'both' | 'white' | 'black'
@@ -30,6 +31,7 @@ type Colour = 'both' | 'white' | 'black'
 export function OpeningsPage() {
   const { t, f } = useI18n()
   const o = t.openings
+  usePageTitle(o.title)
   const [params, setParams] = useSearchParams()
   const player = params.get('player') ?? ''
   const rawColour = params.get('colour')

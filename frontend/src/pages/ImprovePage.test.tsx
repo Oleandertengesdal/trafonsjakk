@@ -403,7 +403,7 @@ describe('ImprovePage', () => {
       expect(await screen.findByText(i.analysing(1, 2), { exact: false })).toBeInTheDocument()
       await waitFor(() => expect(screen.getByRole('progressbar', { name: i.analysing(1, 2) })).toHaveAttribute('aria-valuetext', i.positions(0, 5)))
       await userEvent.click(screen.getByRole('button', { name: i.stop }))
-      expect(screen.getByRole('button', { name: i.stopping })).toBeDisabled()
+      expect(screen.getByRole('button', { name: i.stopping })).toHaveAttribute('aria-disabled', 'true')
       await act(async () => release())
       expect(await screen.findByText(i.stopped(0))).toBeInTheDocument()
       expect(engine.evaluate).toHaveBeenCalledTimes(1)

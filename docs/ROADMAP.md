@@ -168,6 +168,16 @@ Verified by: perft (20 positions up to depth 4) and 47 rules tests (notation and
 - **Improve your game:** your own mistakes and blunders from analysed games as exercises (find a better move; the engine in the browser judges moves that aren't its own), and games without an analysis can be analysed right there.
 - Puzzle and training data are in the data export and go with the account.
 
+## UX pass (December 2026)
+
+An audit against Nielsen's heuristics, WCAG 2.2 AA and mobile conventions, then one behaviour everywhere (see ARCHITECTURE §4.5a):
+
+- Every page names itself in the browser tab; the game page got its missing `<h1>`.
+- One pattern for loading / error / empty on every page, with skeletons shaped like the page. Fixed: a failed list of live games looked like "no games", and a failed list of players left an empty picker on Log game, Live and Challenge.
+- A back link at the top of every detail page.
+- Forms focus the first field to fix, check fields when you leave them, and say what's wrong at the field (a wrong current password, a missing player) instead of greyed-out buttons or toasts that disappear.
+- Declining or withdrawing a challenge and revoking an invite show at once (optimistic, rolled back on error) with a toast; the draw/abort button you pressed shows its spinner.
+
 ## Later ideas
 
 - Nynorsk as a third language

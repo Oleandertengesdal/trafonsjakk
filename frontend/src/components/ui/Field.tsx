@@ -1,8 +1,10 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { cn } from '../../lib/cn'
 
+// Focused, the border turns red and the app's focus ring closes up against it: one 3 px red edge, the same
+// ring as every other control (WCAG 2.4.7)
 const control =
-  'w-full rounded-control border border-line bg-surface px-3 text-ink placeholder:text-faint transition-colors focus:border-accent focus:outline-none aria-[invalid=true]:border-accent'
+  'w-full rounded-control border border-line bg-surface px-3 text-ink placeholder:text-faint transition-colors duration-(--dur-quick) hover:border-faint focus:border-accent focus-visible:outline-offset-0 aria-[invalid=true]:border-accent'
 
 interface FieldProps {
   label: string

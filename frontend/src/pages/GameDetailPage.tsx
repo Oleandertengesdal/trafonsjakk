@@ -13,14 +13,16 @@ import { GameContextPanel } from '../components/chess/GameContextPanel'
 import { GameMoves } from '../components/chess/GameMoves'
 import { KudosButton } from '../components/chess/KudosButton'
 import { RatingDelta, ResultMark } from '../components/chess/ResultMark'
-import { ErrorNotice } from '../components/ui/ErrorNotice'
 import { Panel } from '../components/ui/Panel'
-import { Skeleton } from '../components/ui/Skeleton'
 import { useI18n } from '../i18n/I18nProvider'
+import { notation } from '../i18n/format'
 import { cn } from '../lib/cn'
-import { isNotFound } from '../api/client'
 import { NotFoundPage } from './NotFoundPage'
 import { PlayerName } from '../components/chess/PlayerName'
+import { plainName } from '../lib/names'
+import { usePageTitle } from '../lib/usePageTitle'
+import { BackLink } from '../components/feedback/BackLink'
+import { GameSkeleton, queryFallback } from '../components/feedback/PageState'
 
 export function GameDetailPage() {
   const { id: rawId } = useParams()
@@ -30,21 +32,20 @@ export function GameDetailPage() {
   const q = useQuery({ queryKey: ['games', 'detail', id], queryFn: () => gamesApi.get(id), enabled: Number.isInteger(id) && id > 0 })
   // Shared with the context panel below; only a confirmed result can be an upset.
   const ctx = useQuery({ queryKey: ['games', 'context', id], queryFn: () => gamesApi.context(id), enabled: q.data?.status === 'CONFIRMED' })
+  usePageTitle(q.data ? `${plainName(q.data.white.realName)} ${t.common.vs} ${plainName(q.data.black.realName)}` : null)
 
   if (!Number.isInteger(id) || id <= 0) return <NotFoundPage what="game" />
-  if (q.isPending) return <Skeleton className="h-72 w-full rounded-panel" />
-  if (q.isError && isNotFound(q.error)) return <NotFoundPage what="game" />
-  if (q.isError) return <Panel><ErrorNotice error={q.error} onRetry={() => q.refetch()} /></Panel>
-  const g = q.data
+  const state = queryFallback(q, { skeleton: <GameSkeleton />, notFound: <NotFoundPage what="game" /> })
+  if (state) return state
+  const g = q.data!
   const d = t.gameDetail
   const statusTone = { PENDING: 'text-gold', DISPUTED: 'text-accent', CONFIRMED: 'text-win', VOIDED: 'text-faint' }[g.status]
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
+      <h1 className="sr-only">{`${plainName(g.white.realName)} ${t.common.vs} ${plainName(g.black.realName)}, ${notation[g.result]}`}</h1>
       <div className="flex flex-wrap items-center justify-between gap-2 text-[0.9375rem]">
-        <Link to="/games" className="text-muted hover:text-accent">
-          {d.breadcrumb}
-        </Link>
+        <BackLink to="/games">{d.breadcrumb}</BackLink>
         <span className={cn('font-medium', statusTone)}>{t.gameStatus[g.status]}</span>
       </div>
 

@@ -10,6 +10,7 @@ import { Panel } from '../components/ui/Panel'
 import { Skeleton } from '../components/ui/Skeleton'
 import { useI18n } from '../i18n/I18nProvider'
 import { useNow } from '../lib/useNow'
+import { usePageTitle } from '../lib/usePageTitle'
 
 /** Daily games shown before "Show all": they're the small part of the page. */
 const DAILY_SHOWN = 6
@@ -21,6 +22,7 @@ const DAILY_SHOWN = 6
 export function WatchPage() {
   const { t } = useI18n()
   const w = t.watch
+  usePageTitle(w.title)
   const q = useWatch()
   return (
     <div className="flex flex-col gap-6">

@@ -7,6 +7,8 @@ import { Field, Input } from '../components/ui/Field'
 import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText, useFieldErrors } from '../i18n/useErrorText'
 import { AuthLayout } from './AuthLayout'
+import { usePageTitle } from '../lib/usePageTitle'
+import { useFocusInvalid } from '../lib/useFocusInvalid'
 
 type Form = { inviteCode: string; username: string; realName: string; password: string }
 
@@ -21,6 +23,8 @@ export function RegisterPage() {
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({})
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
+  usePageTitle(t.auth.register.title)
+  const { ref: formRef, focusInvalid } = useFocusInvalid()
 
   if (status === 'authenticated') return <Navigate to="/" replace />
 
@@ -36,7 +40,10 @@ export function RegisterPage() {
     if (!form.inviteCode.trim()) local.inviteCode = r.errInvite
     setErrors(local)
     setError(null)
-    if (Object.keys(local).length) return
+    if (Object.keys(local).length) {
+      focusInvalid()
+      return
+    }
 
     setBusy(true)
     try {
@@ -47,6 +54,7 @@ export function RegisterPage() {
       else if (err instanceof ApiError && err.code === 'invite.invalid') setErrors({ inviteCode: errorText(err) })
       else if (err instanceof ApiError && err.code === 'auth.username_taken') setErrors({ username: errorText(err) })
       else setError(err)
+      focusInvalid()
     } finally {
       setBusy(false)
     }
@@ -65,9 +73,9 @@ export function RegisterPage() {
         </>
       }
     >
-      <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
+      <form ref={formRef} onSubmit={submit} className="flex flex-col gap-5" noValidate>
         <Field label={r.inviteCode} error={errors.inviteCode}>
-          {(p) => <Input {...p} value={form.inviteCode} onChange={set('inviteCode')} autoCapitalize="characters" spellCheck={false} placeholder="K7QX4-MZP2R" />}
+          {(p) => <Input {...p} value={form.inviteCode} onChange={set('inviteCode')} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="K7QX4-MZP2R" />}
         </Field>
         <Field label={r.realName} hint={r.realNameHint} error={errors.realName}>
           {(p) => <Input {...p} value={form.realName} onChange={set('realName')} autoComplete="name" maxLength={60} />}

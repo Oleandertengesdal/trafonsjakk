@@ -351,7 +351,7 @@ function ActionButton({ className, active, ...props }: React.ComponentProps<'but
     <button
       type="button"
       className={cn(
-        'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[0.8125rem] font-medium transition-colors hover:bg-raised disabled:opacity-60',
+        'tap inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[0.8125rem] font-medium hover:bg-raised disabled:opacity-60',
         active ? 'text-accent' : 'text-muted hover:text-ink',
         className,
       )}

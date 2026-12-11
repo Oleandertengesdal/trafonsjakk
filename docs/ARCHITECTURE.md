@@ -703,13 +703,16 @@ On the frontend:
 src/
 ├── main.tsx, App.tsx            router + providers
 ├── api/                         client.ts (fetch wrapper: CSRF header, 401→refresh→retry),
-│                                endpoint modules, types.ts (DTOs)
+│                                endpoint modules, types.ts (DTOs), optimistic.ts (optimistic update + rollback)
 ├── auth/                        AuthProvider, RequireAuth, RequireAdmin
 ├── components/
 │   ├── brand/                   LogoMark (pawn in an arched window), TrafonFacade (building drawing)
-│   ├── layout/                  AppShell (sidebar ≥ md, bottom tab bar on mobile), PageHeader
+│   ├── layout/                  AppShell (sidebar ≥ md, bottom tab bar on mobile), PageHeader,
+│   │                            RouteTransition (page cross-fades), RouteProgress, useActiveIndicator,
+│   │                            useScrollRestoration
 │   ├── ui/                      Button/ButtonLink, Field/Input/Select/Textarea, Panel, Skeleton,
-│   │                            EmptyState, ErrorNotice, Dialog, Toast, Segmented, LanguageSwitch
+│   │                            EmptyState, ErrorNotice, Dialog, Toast, Segmented, LanguageSwitch,
+│   │                            SuccessCheck
 │   ├── chess/                   Avatar, PlayerLink/Rating, ResultMark/RatingDelta/FormStrip, GameRow,
 │   │                            GameActions, AdminResolveControls, RatingChart, ActivityBars,
 │   │                            Crosstable, Bracket, PlayerSelect, MoveRecorder, GameMoves,
@@ -729,6 +732,7 @@ src/
 │   ├── year/                    StoryViewer, StoryCard, player and group slides, shareCard (card → PNG),
 │   │                            YearBanner (home, December–January)
 │   ├── errors/                  ErrorBoundary, CrashPage, ErrorScene
+│   ├── feedback/                PageState (QueryState, queryFallback, layout-shaped skeletons), BackLink
 │   ├── settings/                NotificationsPanel
 │   └── admin/                   ResetLinkButton
 ├── chess/                       moves.ts (chess.js: legality, PGN, move statistics), movetext.ts, explorer.ts
@@ -744,7 +748,9 @@ src/
 │                                dates/numbers), rounds.ts, useErrorText.ts (server error codes → text)
 └── lib/                         cn.ts, theme.ts, gameResult.ts, safePath.ts, contact.ts, onlineClock.ts
                                  (the online clock as shown: counting down between polls, presets), sounds.ts,
-                                 push.ts, errorReporting.ts, staleChunks.ts
+                                 push.ts, errorReporting.ts, staleChunks.ts, motion.ts (motion tokens for JS,
+                                 useReducedMotion, useBoardAnimation, useAnimatedNumber), documentTitle.ts +
+                                 usePageTitle.ts (the tab title), useFocusInvalid.ts (focus the first invalid field)
 ```
 
 ### 4.4 Engine analysis (Stockfish in the browser)
@@ -803,8 +809,19 @@ The year-in-review story cards use the facade's colours as **fixed** values (bri
 - **Arched windows** recur as a motif: avatars (initials in an arched window), the logo (a pawn in an arch), the tops of the hero and game cards.
 - **Illustration:** `TrafonFacade` is a hand-drawn SVG of the building, in full colour on the login page and as a single-colour outline on red surfaces.
 - **Type:** Bricolage Grotesque for headings and big numbers, IBM Plex Sans for UI text, tabular figures for every rating and score. Results always use scoresheet notation (1–0, ½–½, 0–1), which is the same in both languages.
-- **Motion:** 150–200 ms transitions, one rising-number animation on the rating, skeleton loaders, and `prefers-reduced-motion` respected.
+- **Motion:** one token set (100–400 ms, Material 3 easings) and a few primitives (`tap`, `lift`, `row`): buttons and cards press in, pages cross-fade through the View Transitions API, navigation indicators slide, dialogs and toasts animate in and out, ratings count to new values, and `prefers-reduced-motion` turns it all off. See [DESIGN.md](DESIGN.md).
 - **Themes:** light by default; dark is a separately tuned evening palette (Settings → Appearance), remembered per device.
+
+### 4.5a How every page behaves (UX conventions)
+
+The same things work the same way on every page, so people learn them once:
+
+- **Page states** (`components/feedback/PageState`): everything that loads goes through `QueryState` (a list inside a panel) or `queryFallback` (a whole page, as an early return). Loading shows a skeleton shaped like what's coming (`SkeletonRows`, `DetailSkeleton`, `GameSkeleton`, `BoardSkeleton`), never a spinner and never an empty list; an error shows `ErrorNotice` (what happened + Try again), a 404 the `NotFoundPage`; nothing to show is an `EmptyState` (icon, one sentence, the action that fills it). A failed background refetch keeps the data on screen.
+- **Page titles** (`lib/usePageTitle`, WCAG 2.4.2): every page names itself in the tab, matching its `<h1>`. `lib/documentTitle` composes the parts: waiting count, a page's prefix, the page's name, the site: "(2) Ditt trekk · Alice mot Bob · Trafonsjakk". Pass null while the name is loading.
+- **Back links** (`components/feedback/BackLink`): every detail page (game, tournament, new tournament, online and live game, rivalry) has "‹ List" at the top left, to the list it belongs to. On a phone the online game shows only the chevron so the board stays first.
+- **Mutations:** the button that was pressed shows its spinner (`Button loading`); success is a toast (or the page changing, like the board opening); failure is a toast with the translated reason, or, for a field, an inline message. Where the result is predictable (a challenge declined or withdrawn, an invite code revoked) the change shows at once with `api/optimistic` and is rolled back on error. Irreversible actions (resign, delete account, cancel a tournament) are confirmed in a `Dialog`; Esc closes it and focus returns to the button that opened it.
+- **Forms:** every field has a label through `Field` (which wires `aria-invalid` and `aria-describedby`). Checks run on submit for all fields, on leaving a field for that field, and while typing only to remove a message once it's fixed. After a failed submit `lib/useFocusInvalid` focuses the first invalid field (opening a collapsed `<details>`) and scrolls it into view. Server errors about a field (a wrong current password) are shown at that field, not in a toast. Buttons stay enabled and explain, rather than being greyed out without a reason; the exception is "Save" when nothing has changed. Inputs say what they are (`type`, `autocomplete`, `inputmode`); password forms include a hidden username so password managers update the right entry. Everything typed is kept when sending fails.
+- **Words:** one term per concept (nb: *parti*, *utfordring*, *nettparti*, *nettrating*, *på nett*, *registrere* a result, *bekrefte*/*bestride*), sentence case, buttons are verbs, and a toast uses the button's verb ("Trekk tilbake" → "Utfordringen er trukket tilbake.").
 
 ### 4.6 Languages (i18n)
 

@@ -1,5 +1,6 @@
-// A small, still picture of a position (no interaction, no animation), for lists like "your move" on the
-// home page. Same colours and pieces as the real board.
+// A small, still picture of a position (no interaction), for lists like "your move" on the home page. Same
+// colours and pieces as the real board. When the position changes in place (a game being watched), the
+// last-move squares fade to their new places (.board-square, --dur-base).
 import { memo, useMemo } from 'react'
 import { defaultPieces } from 'react-chessboard'
 import type { Colour } from '../../api/types'
@@ -57,7 +58,7 @@ function MiniBoard({ fen, orientation, lastMove, label, className }: MiniBoardPr
             data-square={sq}
             data-last-move={marked.has(sq) || undefined}
             style={{ backgroundColor: marked.has(sq) ? (dark ? '#c98f52' : '#ecc98a') : dark ? '#b86a58' : '#f3e6d0' }}
-            className="relative"
+            className="board-square relative"
           >
             {piece && (
               <span data-piece={piece} className="absolute inset-0">

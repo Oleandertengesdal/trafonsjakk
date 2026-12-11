@@ -18,11 +18,22 @@ export function KudosButton({ game }: { game: Game }) {
   const givers = useQuery({ queryKey: key, queryFn: () => socialApi.kudos(game.id), enabled: game.kudosCount > 0 })
   const state: Pick<Kudos, 'count' | 'givenByMe'> = givers.data ?? { count: game.kudosCount, givenByMe: game.kudosGivenByMe }
 
+  const settle = (k: Kudos) => {
+    qc.setQueryData(key, k)
+    void qc.invalidateQueries({ queryKey: ['games'], refetchType: 'none' })
+  }
   const toggle = useMutation({
-    mutationFn: () => (state.givenByMe ? socialApi.takeKudos(game.id) : socialApi.giveKudos(game.id)),
-    onSuccess: (k) => {
-      qc.setQueryData(key, k)
-      void qc.invalidateQueries({ queryKey: ['games'], refetchType: 'none' })
+    mutationFn: (give: boolean) => (give ? socialApi.giveKudos(game.id) : socialApi.takeKudos(game.id)),
+    onSuccess: (k, give) => {
+      settle(k)
+      // Given by mistake? Taking it back is the same request as the button's second press (DELETE)
+      if (give)
+        toast(s.kudosGiven, {
+          action: {
+            label: t.common.undo,
+            onClick: () => socialApi.takeKudos(game.id).then(settle, (e: unknown) => toast(errorText(e), 'error')),
+          },
+        })
     },
     onError: (e) => toast(errorText(e), 'error'),
   })
@@ -38,13 +49,14 @@ export function KudosButton({ game }: { game: Game }) {
           aria-pressed={state.givenByMe}
           aria-label={state.givenByMe ? s.takeKudos : s.giveKudos}
           disabled={toggle.isPending}
-          onClick={() => toggle.mutate()}
+          onClick={() => toggle.mutate(!state.givenByMe)}
           className={cn(
-            'inline-flex h-10 items-center gap-2 rounded-full border px-4 font-medium tabular-nums transition-[background-color,border-color,color,transform] active:translate-y-px disabled:opacity-60',
+            'tap inline-flex h-10 items-center gap-2 rounded-full border px-4 font-medium tabular-nums disabled:opacity-60',
             state.givenByMe ? 'border-brand bg-brand text-on-accent' : 'border-line bg-surface text-ink hover:border-faint',
           )}
         >
-          <ThumbsUp aria-hidden className={cn('size-4.5', state.givenByMe && 'fill-current')} />
+          {/* Given: the thumb pops (keyed, so it plays each time) */}
+          <ThumbsUp key={String(state.givenByMe)} aria-hidden className={cn('size-4.5', state.givenByMe && 'animate-pop fill-current')} />
           {state.count}
         </button>
       ) : (

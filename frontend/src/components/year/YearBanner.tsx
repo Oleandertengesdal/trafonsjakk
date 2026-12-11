@@ -35,7 +35,7 @@ export function YearBanner({ now = new Date() }: { now?: Date }) {
       <div className="relative mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
         <Link
           to={`/year/${year}/${me!.username}`}
-          className="inline-flex h-11 items-center rounded-full bg-[#f3cf86] px-5 font-display font-bold text-[#23252a] hover:bg-[#f7dba4] active:translate-y-px"
+          className="tap inline-flex h-11 items-center rounded-full bg-[#f3cf86] px-5 font-display font-bold text-[#23252a] hover:bg-[#f7dba4]"
         >
           {y.bannerOpen}
         </Link>

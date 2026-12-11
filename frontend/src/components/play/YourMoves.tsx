@@ -67,7 +67,7 @@ export function YourMoveRow({ game: g, now }: { game: OnlineGame; now: number })
       <Link
         to={`/play/${g.id}`}
         aria-label={`${p.playMove}: ${opponent.realName}`}
-        className="group flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-raised sm:gap-4 sm:px-5"
+        className="group row flex items-center gap-3 px-4 py-3.5 sm:gap-4 sm:px-5"
       >
         <MiniBoard
           fen={g.fen}
@@ -86,7 +86,7 @@ export function YourMoveRow({ game: g, now }: { game: OnlineGame; now: number })
             </span>
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-1 rounded-full bg-ink px-3.5 py-1.5 text-[0.875rem] font-medium text-page transition-transform group-hover:translate-x-0.5">
+        <span className="flex shrink-0 items-center gap-1 rounded-full bg-ink px-3.5 py-1.5 text-[0.875rem] font-medium text-page transition-transform duration-(--dur-base) ease-standard group-hover:translate-x-0.5 group-active:scale-(--press-scale)">
           {p.playMove}
           <ChevronRight aria-hidden className="size-4" />
         </span>

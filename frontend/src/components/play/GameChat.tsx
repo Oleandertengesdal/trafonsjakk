@@ -83,7 +83,7 @@ export function GameChat({ messages, me, opponent, onSend }: GameChatProps) {
             type="button"
             onClick={() => void send(reply)}
             disabled={sending}
-            className="rounded-full border border-line px-2.5 py-1 text-[0.8125rem] text-muted transition-colors hover:border-accent/50 hover:text-ink disabled:opacity-50"
+            className="tap hit-target relative rounded-full border border-line px-2.5 py-1 text-[0.8125rem] text-muted hover:border-accent/50 hover:text-ink disabled:opacity-50"
           >
             {reply}
           </button>

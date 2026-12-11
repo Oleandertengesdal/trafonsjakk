@@ -20,7 +20,7 @@ export function PuzzleTabs() {
           end={tab.end}
           className={({ isActive }) =>
             cn(
-              'truncate rounded-full px-2 py-1.5 text-center font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent sm:px-3.5',
+              'tap truncate rounded-full px-2 py-1.5 text-center font-medium sm:px-3.5',
               isActive ? 'bg-ink text-page' : 'text-muted hover:text-ink',
             )
           }

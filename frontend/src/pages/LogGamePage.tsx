@@ -23,6 +23,9 @@ import { cn } from '../lib/cn'
 import { toResult, type Outcome } from '../lib/gameResult'
 import { PlayerName } from '../components/chess/PlayerName'
 import { firstName } from '../lib/names'
+import { usePageTitle } from '../lib/usePageTitle'
+import { useFocusInvalid } from '../lib/useFocusInvalid'
+import { ErrorNotice } from '../components/ui/ErrorNotice'
 
 // The board and chess.js load only if someone records the moves
 const MoveRecorder = lazy(() => import('../components/chess/MoveRecorder'))
@@ -38,6 +41,8 @@ function earliestForMembers(): string {
 }
 
 type Errors = Partial<Record<'players' | 'playedAt' | 'eco' | 'opening' | 'notes' | 'moves', string>>
+
+const ECO = /^[A-Ea-e]\d{2}$/
 
 export function LogGamePage() {
   const { me } = useAuth()
@@ -56,6 +61,8 @@ export function LogGamePage() {
 
   const isAdmin = me!.role === 'ADMIN'
   const [forOthers, setForOthers] = useState(false)
+  // Opened by you or by an error in it; stays open once open, so fixing a field doesn't fold it away
+  const [moreOpen, setMoreOpen] = useState(false)
   const [opponentId, setOpponentId] = useState<number | ''>('')
   const [colour, setColour] = useState<Colour>('WHITE')
   const [outcome, setOutcome] = useState<Outcome>('WIN')
@@ -71,6 +78,7 @@ export function LogGamePage() {
   const [swapped, setSwapped] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const l = t.logGame
+  usePageTitle(l.title)
 
   // Tournament game: the players are fixed; colours can be swapped if you played the other way round.
   const matchPair = useMemo(() => {
@@ -101,10 +109,33 @@ export function LogGamePage() {
       navigate(`/games/${g.id}`)
     },
     onError: (e) => {
-      if (e instanceof ApiError && Object.keys(e.fieldErrors).length) setErrors(fieldErrors(e))
-      else toast(errorText(e), 'error')
+      // Everything typed stays; the fields the server didn't accept are marked and the first one focused
+      if (e instanceof ApiError && Object.keys(e.fieldErrors).length) {
+        setErrors(fieldErrors(e))
+        focusInvalid()
+      } else toast(errorText(e), 'error')
     },
   })
+  const { ref: formRef, focusInvalid } = useFocusInvalid()
+
+  // One check per field: on submit for all of them, on leaving a field for that one, and while typing only to
+  // take a message away once it's fixed (never to complain before someone is done).
+  const checks = {
+    playedAt: (v: string) => {
+      const when = v ? new Date(v) : null
+      if (!when || Number.isNaN(when.getTime())) return l.errWhen
+      if (when.getTime() > Date.now() + 10 * 60_000) return l.errFuture
+      return undefined
+    },
+    eco: (v: string) => (v && !ECO.test(v) ? l.errEco : undefined),
+  }
+  const recheck = (field: keyof typeof checks, v: string, onlyToClear = false) =>
+    setErrors((errs) => {
+      const message = checks[field](v)
+      if (onlyToClear && (message || !errs[field])) return errs
+      return { ...errs, [field]: message }
+    })
+  const clearPlayersError = () => setErrors((errs) => (errs.players ? { ...errs, players: undefined } : errs))
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -112,11 +143,15 @@ export function LogGamePage() {
     if (!derived.white || !derived.black) local.players = forOthers ? l.errBothPlayers : l.errOpponent
     else if (derived.white === derived.black) local.players = l.errSamePlayer
     const when = playedAt ? new Date(playedAt) : null
-    if (!when || Number.isNaN(when.getTime())) local.playedAt = l.errWhen
-    else if (when.getTime() > Date.now() + 10 * 60_000) local.playedAt = l.errFuture
-    if (eco && !/^[A-Ea-e]\d{2}$/.test(eco)) local.eco = l.errEco
+    local.playedAt = checks.playedAt(playedAt)
+    local.eco = checks.eco(eco)
+    if (!local.playedAt) delete local.playedAt
+    if (!local.eco) delete local.eco
     setErrors(local)
-    if (Object.keys(local).length || !when) return
+    if (Object.keys(local).length || !when) {
+      focusInvalid()
+      return
+    }
     create.mutate({
       whiteId: Number(derived.white),
       blackId: Number(derived.black),
@@ -154,7 +189,7 @@ export function LogGamePage() {
         </p>
       )}
 
-      <form onSubmit={submit} noValidate>
+      <form ref={formRef} onSubmit={submit} noValidate>
         <Panel className="flex flex-col gap-6 p-5 sm:p-6">
           {loading ? (
             <div className="flex flex-col gap-4" role="status" aria-label={t.common.loading}>
@@ -162,6 +197,9 @@ export function LogGamePage() {
               <Skeleton className="h-14" />
               <Skeleton className="h-14" />
             </div>
+          ) : players.isError ? (
+            // Without the list of players there's nobody to choose: say so, and try again
+            <ErrorNotice error={players.error} onRetry={() => void players.refetch()} />
           ) : matchPair ? (
             <div className="flex flex-col gap-4">
               <div className="flex items-center gap-2 text-[0.9375rem] text-accent">
@@ -184,16 +222,16 @@ export function LogGamePage() {
           ) : forOthers ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label={t.common.white} error={errors.players}>
-                {(p) => <PlayerSelect {...p} players={players.data ?? []} value={whiteId} onChange={setWhiteId} exclude={blackId} placeholder={l.choosePlayer} />}
+                {(p) => <PlayerSelect {...p} players={players.data ?? []} value={whiteId} onChange={(v) => { setWhiteId(v); clearPlayersError() }} exclude={blackId} placeholder={l.choosePlayer} />}
               </Field>
               <Field label={t.common.black}>
-                {(p) => <PlayerSelect {...p} players={players.data ?? []} value={blackId} onChange={setBlackId} exclude={whiteId} placeholder={l.choosePlayer} />}
+                {(p) => <PlayerSelect {...p} players={players.data ?? []} value={blackId} onChange={(v) => { setBlackId(v); clearPlayersError() }} exclude={whiteId} placeholder={l.choosePlayer} />}
               </Field>
             </div>
           ) : (
             <>
               <Field label={l.opponent} error={errors.players}>
-                {(p) => <PlayerSelect {...p} players={players.data ?? []} value={opponentId} onChange={setOpponentId} exclude={me!.id} placeholder={l.choosePlayer} />}
+                {(p) => <PlayerSelect {...p} players={players.data ?? []} value={opponentId} onChange={(v) => { setOpponentId(v); clearPlayersError() }} exclude={me!.id} placeholder={l.choosePlayer} />}
               </Field>
               <Segmented<Colour>
                 label={l.youPlayed}
@@ -228,10 +266,23 @@ export function LogGamePage() {
           )}
 
           <Field label={l.when} error={errors.playedAt}>
-            {(p) => <Input {...p} type="datetime-local" value={playedAt} min={isAdmin ? undefined : earliestForMembers()} max={toLocalInput(new Date())} onChange={(e) => setPlayedAt(e.target.value)} />}
+            {(p) => (
+              <Input
+                {...p}
+                type="datetime-local"
+                value={playedAt} min={isAdmin ? undefined : earliestForMembers()} max={toLocalInput(new Date())}
+                onChange={(e) => {
+                  setPlayedAt(e.target.value)
+                  recheck('playedAt', e.target.value, true)
+                }}
+                onBlur={(e) => recheck('playedAt', e.target.value)}
+              />
+            )}
           </Field>
 
-          <details className="rounded-control border border-line [&_summary::-webkit-details-marker]:hidden" open={!!(errors.eco || errors.opening || errors.notes)}>
+          <details className="rounded-control border border-line [&_summary::-webkit-details-marker]:hidden" open={moreOpen || !!(errors.eco || errors.opening || errors.notes)}
+            onToggle={(e) => setMoreOpen(e.currentTarget.open)}
+          >
             <summary className="cursor-pointer list-none px-4 py-3 text-[0.9375rem] font-medium text-muted hover:text-ink">
               {l.details} <span className="text-faint">({t.common.optional})</span>
             </summary>
@@ -241,7 +292,23 @@ export function LogGamePage() {
                   {(p) => <Input {...p} value={opening} maxLength={80} onChange={(e) => setOpening(e.target.value)} placeholder={l.openingPlaceholder} />}
                 </Field>
                 <Field label={l.eco} error={errors.eco}>
-                  {(p) => <Input {...p} value={eco} maxLength={3} onChange={(e) => setEco(e.target.value.toUpperCase())} placeholder="C50" spellCheck={false} />}
+                  {(p) => (
+                    <Input
+                      {...p}
+                      value={eco}
+                      maxLength={3}
+                      onChange={(e) => {
+                        const v = e.target.value.toUpperCase()
+                        setEco(v)
+                        recheck('eco', v, true)
+                      }}
+                      onBlur={(e) => recheck('eco', e.target.value)}
+                      placeholder="C50"
+                      autoCapitalize="characters"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  )}
                 </Field>
               </div>
               <Field label={l.notes} error={errors.notes}>
@@ -278,7 +345,7 @@ export function LogGamePage() {
             ) : (
               <span />
             )}
-            <Button type="submit" size="lg" loading={create.isPending} disabled={loading}>
+            <Button type="submit" size="lg" loading={create.isPending} disabled={loading || players.isError}>
               {l.submit}
             </Button>
           </div>

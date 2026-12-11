@@ -19,6 +19,9 @@ import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
 import { cn } from '../lib/cn'
 import { PlayerName } from '../components/chess/PlayerName'
+import { usePageTitle } from '../lib/usePageTitle'
+import { useFocusInvalid } from '../lib/useFocusInvalid'
+import { BackLink } from '../components/feedback/BackLink'
 
 const MAX_PLAYERS = 32
 
@@ -26,6 +29,7 @@ export function TournamentNewPage() {
   const { me } = useAuth()
   const { t } = useI18n()
   const tn = t.tournamentNew
+  usePageTitle(tn.title)
   const errorText = useErrorText()
   const navigate = useNavigate()
   const toast = useToast()
@@ -68,10 +72,13 @@ export function TournamentNewPage() {
     })
   }
 
+  const { ref: formRef, focusInvalid } = useFocusInvalid()
+
   function submit(e: FormEvent) {
     e.preventDefault()
     if (!name.trim()) {
       setNameError(tn.nameRequired)
+      focusInvalid()
       return
     }
     setNameError(undefined)
@@ -85,12 +92,25 @@ export function TournamentNewPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto flex max-w-2xl flex-col">
+      <BackLink to="/tournaments" className="mb-3">{t.nav.tournaments}</BackLink>
       <PageHeader icon={<Trophy />} title={tn.title} description={tn.description} />
-      <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+      <form ref={formRef} onSubmit={submit} noValidate className="flex flex-col gap-6">
         <Panel className="flex flex-col gap-6 p-5 sm:p-6">
           <Field label={tn.name} error={nameError}>
-            {(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={tn.namePlaceholder} />}
+            {(p) => (
+              <Input
+                {...p}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  if (e.target.value.trim()) setNameError(undefined)
+                }}
+                maxLength={80}
+                placeholder={tn.namePlaceholder}
+                autoComplete="off"
+              />
+            )}
           </Field>
           <Segmented<TournamentFormat>
             label={tn.format}

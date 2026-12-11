@@ -15,6 +15,7 @@ import {
 } from '../../chess/explore'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
+import { StepKeysHint } from '../chess/StepKeysHint'
 import { Button } from '../ui/Button'
 import { Skeleton } from '../ui/Skeleton'
 
@@ -85,10 +86,10 @@ export function ExploreBoard({ gameId, fen, plies, orientation, onClose }: Explo
       </Suspense>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-1">
-          <Button variant="secondary" size="sm" aria-label={v.start} title={v.start} disabled={line.at === 0} onClick={() => setLine(goTo(line, 0))}>
+          <Button variant="secondary" size="sm" aria-label={v.start} title={v.start} aria-keyshortcuts="Home" disabled={line.at === 0} onClick={() => setLine(goTo(line, 0))}>
             <ChevronFirst aria-hidden className="size-4.5" />
           </Button>
-          <Button variant="secondary" size="sm" aria-label={v.prev} title={v.prev} disabled={line.at === 0} onClick={() => setLine(goTo(line, line.at - 1))}>
+          <Button variant="secondary" size="sm" aria-label={v.prev} title={v.prev} aria-keyshortcuts="ArrowLeft" disabled={line.at === 0} onClick={() => setLine(goTo(line, line.at - 1))}>
             <ChevronLeft aria-hidden className="size-4.5" />
           </Button>
           <Button
@@ -96,6 +97,7 @@ export function ExploreBoard({ gameId, fen, plies, orientation, onClose }: Explo
             size="sm"
             aria-label={v.next}
             title={v.next}
+            aria-keyshortcuts="ArrowRight"
             disabled={line.at === line.moves.length}
             onClick={() => setLine(goTo(line, line.at + 1))}
           >
@@ -106,11 +108,13 @@ export function ExploreBoard({ gameId, fen, plies, orientation, onClose }: Explo
             size="sm"
             aria-label={v.end}
             title={v.end}
+            aria-keyshortcuts="End"
             disabled={line.at === line.moves.length}
             onClick={() => setLine(goTo(line, line.moves.length))}
           >
             <ChevronLast aria-hidden className="size-4.5" />
           </Button>
+          <StepKeysHint className="ml-1.5" />
         </div>
         <div className="flex gap-1">
           <Button variant="ghost" size="sm" onClick={() => setLine(startExploration(fen))} disabled={line.moves.length === 0 && !movedOn}>

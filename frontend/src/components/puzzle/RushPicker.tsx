@@ -29,7 +29,7 @@ export function RushPicker({ onStart, starting }: { onStart: (mode: RushMode) =>
               type="button"
               onClick={() => onStart(mode)}
               disabled={starting !== null}
-              className="group flex flex-col items-start gap-1 rounded-panel border border-line bg-surface p-5 text-left transition-[border-color,transform] hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
+              className="group lift flex flex-col items-start gap-1 rounded-panel border border-line bg-surface p-5 text-left hover:border-accent/60 disabled:pointer-events-none disabled:opacity-60"
             >
               <span className="flex w-full items-center justify-between gap-2 font-display text-xl font-semibold">
                 {p.modes[mode]}

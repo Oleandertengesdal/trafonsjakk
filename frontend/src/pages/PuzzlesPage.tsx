@@ -1,5 +1,5 @@
 // Puzzles: the rated trainer, the daily puzzle, Puzzle Rush and the group's puzzle leaderboard.
-import { Route, Routes } from 'react-router'
+import { Route, Routes, useParams } from 'react-router'
 import { Puzzle } from 'lucide-react'
 import { PageHeader } from '../components/layout/PageHeader'
 import { DailyPuzzle } from '../components/puzzle/DailyPuzzle'
@@ -9,9 +9,14 @@ import { PuzzleTabs } from '../components/puzzle/PuzzleTabs'
 import { PuzzleTrainer } from '../components/puzzle/PuzzleTrainer'
 import { useI18n } from '../i18n/I18nProvider'
 import { NotFoundPage } from './NotFoundPage'
+import { usePageTitle } from '../lib/usePageTitle'
 
 export function PuzzlesPage() {
   const t = useI18n().t.puzzles
+  // Each tab names itself in the browser tab; an unknown sub-path leaves the title to the 404 page
+  const sub = useParams()['*'] ?? ''
+  const tab = ({ '': null, daily: t.tabs.daily, rush: t.tabs.rush, leaderboard: t.tabs.leaderboard } as Record<string, string | null>)[sub.replace(/\/$/, '')]
+  usePageTitle(tab === undefined ? null : tab ? `${tab} · ${t.title}` : t.title)
   return (
     <>
       <div className="-mb-2 sm:-mb-3">

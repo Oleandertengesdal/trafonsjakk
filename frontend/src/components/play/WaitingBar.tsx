@@ -43,7 +43,7 @@ export function WaitingBar({ waiting: w }: { waiting: Waiting | null }) {
       <Link
         to={w.to}
         className={cn(
-          'flex shrink-0 items-center gap-0.5 rounded-full px-3.5 py-1.5 text-[0.875rem] font-semibold transition-transform active:translate-y-px',
+          'tap hit-target relative flex shrink-0 items-center gap-0.5 rounded-full px-3.5 py-1.5 text-[0.875rem] font-semibold',
           w.urgent ? 'bg-on-accent text-brand' : 'bg-ink text-page',
         )}
       >

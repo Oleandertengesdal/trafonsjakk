@@ -34,7 +34,7 @@ export const MoveList = memo(function MoveList({
         type="button"
         onClick={() => onSelect(p)}
         aria-current={p === ply ? 'true' : undefined}
-        className={cn('rounded px-1.5 py-0.5 text-left transition-colors', p === ply ? 'bg-brand text-on-accent' : 'hover:bg-raised')}
+        className={cn('focus-inset rounded px-1.5 py-0.5 text-left transition-colors duration-(--dur-quick)', p === ply ? 'bg-brand text-on-accent' : 'hover:bg-raised')}
       >
         {sans[p - 1]}
         {j && <span className={cn('ml-0.5 font-sans font-semibold', p === ply ? 'text-on-accent' : glyphColour[j])}>{glyph[j]}</span>}

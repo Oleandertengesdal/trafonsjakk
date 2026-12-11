@@ -19,7 +19,7 @@ export function LanguageSwitch({ className }: { className?: string }) {
           aria-label={o.label}
           title={o.label}
           onClick={() => setLang(o.value)}
-          className={cn('rounded-full px-2.5 py-1 transition-colors', lang === o.value ? 'bg-ink text-page' : 'text-muted hover:text-ink')}
+          className={cn('tap hit-target relative rounded-full px-2.5 py-1', lang === o.value ? 'bg-ink text-page' : 'text-muted hover:text-ink')}
         >
           {o.short}
         </button>

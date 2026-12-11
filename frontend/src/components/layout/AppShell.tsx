@@ -19,6 +19,9 @@ import { WaitingBar } from '../play/WaitingBar'
 import { waitingFor } from '../play/waiting'
 import { setWaitingCount } from '../../lib/documentTitle'
 import { useNow } from '../../lib/useNow'
+import { useActiveIndicator } from './useActiveIndicator'
+import { useRouteFocus } from './useRouteFocus'
+import { useScrollRestoration } from './useScrollRestoration'
 
 type NavItem = { to: string; label: string; icon: typeof House; end?: boolean; badge?: number; urgent?: boolean }
 
@@ -40,9 +43,11 @@ export function AppShell() {
     return () => setWaitingCount(0)
   }, [playCount])
   const online = useOnline()
-  useEffect(() => {
-    window.scrollTo({ top: 0 })
-  }, [pathname])
+  useScrollRestoration()
+  useRouteFocus()
+  // One pill under the active item of each navigation, sliding when the page changes
+  const { container: sideNav, indicator: sidePill } = useActiveIndicator<HTMLDivElement, HTMLSpanElement>(pathname)
+  const { container: tabBar, indicator: tabPill } = useActiveIndicator<HTMLElement, HTMLSpanElement>(pathname, '[aria-current="page"] [data-tab-slot]')
   if (!me) return null
 
   const primaryNav: NavItem[] = [
@@ -73,7 +78,8 @@ export function AppShell() {
 
       {/* Desktop sidebar */}
       <div className="hidden border-r border-line bg-surface md:block">
-        <aside className="sticky top-0 flex h-dvh flex-col px-4 py-5">
+        {/* On a short screen the sidebar scrolls rather than squeezing its items */}
+        <aside className="sticky top-0 flex h-dvh flex-col overflow-y-auto px-4 py-5 [&>*]:shrink-0">
           <Link to="/" className="flex items-center gap-2.5 px-2">
             <LogoMark className="size-8" />
             <Wordmark className="text-[1.3rem]" />
@@ -81,22 +87,29 @@ export function AppShell() {
 
           <Link
             to="/log"
-            className="mt-7 flex h-12 items-center justify-center gap-2 rounded-full bg-brand font-semibold text-on-accent shadow-[inset_0_-3px_0_rgb(0_0_0/0.18)] transition-[background-color,transform] hover:bg-brand-hover active:translate-y-px"
+            className="tap mt-7 flex h-12 items-center justify-center gap-2 rounded-full bg-brand font-semibold text-on-accent shadow-[inset_0_-3px_0_rgb(0_0_0/0.18)] hover:bg-brand-hover"
           >
             <Plus aria-hidden className="size-5" />
             {t.nav.logGame}
           </Link>
 
-          <nav aria-label={t.nav.main} className="mt-6 flex flex-col gap-0.5">
-            {primaryNav.map((item) => (
-              <SideLink key={item.to} {...item} badgeLabel={t.nav.waitingForYou} />
-            ))}
-          </nav>
-          <nav aria-label={t.nav.account} className="mt-6 flex flex-col gap-0.5 border-t border-line pt-6">
-            {secondaryNav.map((item) => (
-              <SideLink key={item.to} {...item} badgeLabel={t.nav.waitingForYou} />
-            ))}
-          </nav>
+          <div ref={sideNav} className="relative isolate">
+            <span
+              ref={sidePill}
+              aria-hidden
+              className="pointer-events-none absolute top-0 left-0 -z-10 rounded-control bg-accent-soft opacity-0 transition-[transform,opacity] duration-(--dur-base) ease-standard"
+            />
+            <nav aria-label={t.nav.main} className="mt-6 flex flex-col gap-0.5">
+              {primaryNav.map((item) => (
+                <SideLink key={item.to} {...item} badgeLabel={t.nav.waitingForYou} />
+              ))}
+            </nav>
+            <nav aria-label={t.nav.account} className="mt-6 flex flex-col gap-0.5 border-t border-line pt-6">
+              {secondaryNav.map((item) => (
+                <SideLink key={item.to} {...item} badgeLabel={t.nav.waitingForYou} />
+              ))}
+            </nav>
+          </div>
 
           <div className="mt-auto flex flex-col gap-3">
             <LanguageSwitch className="self-start" />
@@ -111,7 +124,7 @@ export function AppShell() {
               <button
                 type="button"
                 onClick={() => void logout()}
-                className="rounded-md p-2 text-muted hover:bg-raised hover:text-ink"
+                className="tap hit-target relative rounded-md p-2 text-muted hover:bg-raised hover:text-ink"
                 aria-label={t.nav.logOut}
                 title={t.nav.logOut}
               >
@@ -123,7 +136,8 @@ export function AppShell() {
       </div>
 
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-page/90 px-4 py-3 backdrop-blur md:hidden">
+      {/* Its shadow appears once the page scrolls under it; it keeps its own layer in page transitions */}
+      <header className="scroll-shadow sticky top-0 z-30 flex items-center justify-between border-b border-line bg-page/90 px-4 py-3 backdrop-blur [view-transition-name:app-header] md:hidden">
         <Link to="/" className="flex items-center gap-2">
           <LogoMark className="size-7" />
           <Wordmark className="text-lg" />
@@ -131,12 +145,12 @@ export function AppShell() {
         <AccountMenu label={t.nav.accountMenu}>
           {/* The tab bar only has room for four; the rest live here */}
           {[...primaryNav.slice(4), ...secondaryNav].map((item) => (
-            <Link key={item.to} to={item.to} className="flex items-center gap-3 rounded-md px-3 py-2.5 hover:bg-raised">
+            <Link key={item.to} to={item.to} className="row flex items-center gap-3 rounded-md px-3 py-2.5">
               <item.icon aria-hidden className="size-4.5 text-muted" />
               {item.label}
             </Link>
           ))}
-          <button type="button" onClick={() => void logout()} className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left hover:bg-raised">
+          <button type="button" onClick={() => void logout()} className="row flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left">
             <LogOut aria-hidden className="size-4.5 text-muted" />
             {t.nav.logOut}
           </button>
@@ -169,13 +183,19 @@ export function AppShell() {
 
       {/* Mobile tab bar with the red "Log game" button in the middle */}
       <nav
+        ref={tabBar}
         aria-label={t.nav.main}
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-end border-t border-line bg-surface/95 px-1 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-end border-t border-line bg-surface/95 px-1 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur [view-transition-name:app-tabbar] md:hidden"
       >
+        <span
+          ref={tabPill}
+          aria-hidden
+          className="pointer-events-none absolute top-0 left-0 rounded-full bg-accent-soft opacity-0 transition-[transform,opacity] duration-(--dur-base) ease-standard"
+        />
         <TabLink {...primaryNav[0]} badgeLabel={t.nav.waitingForYou} />
         <TabLink {...primaryNav[1]} badgeLabel={t.nav.waitingForYou} />
-        <Link to="/log" className="flex flex-col items-center gap-1">
-          <span className="-mt-6 flex size-14 items-center justify-center rounded-full border-4 border-page bg-brand text-on-accent shadow-[inset_0_-3px_0_rgb(0_0_0/0.2)]">
+        <Link to="/log" className="group flex flex-col items-center gap-1 [-webkit-tap-highlight-color:transparent]">
+          <span className="tap -mt-6 flex size-14 items-center justify-center rounded-full border-4 border-page bg-brand text-on-accent shadow-[inset_0_-3px_0_rgb(0_0_0/0.2)] group-active:scale-(--press-scale)">
             <Plus aria-hidden className="size-6" />
           </span>
           <span className="max-w-full text-center text-[0.6875rem] leading-tight text-muted">{t.nav.logGame}</span>
@@ -193,17 +213,20 @@ function SideLink({ to, label, icon: Icon, end, badge = 0, urgent = false, badge
       to={to}
       end={end}
       className={({ isActive }) =>
+        // The active item's background is the sliding pill behind the list (see AppShell)
         cn(
-          'flex items-center gap-3 rounded-control px-3 py-2 text-[0.9375rem] transition-colors',
-          isActive ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-raised hover:text-ink',
+          'tap flex items-center gap-3 rounded-control px-3 py-2 text-[0.9375rem] [--press-scale:var(--press-scale-card)]',
+          isActive ? 'font-medium text-accent' : 'text-muted hover:bg-raised hover:text-ink',
         )
       }
     >
       <Icon aria-hidden className="size-4.5" />
       <span className="flex-1">{label}</span>
       {badge > 0 && (
+        // Keyed by the count, so it pops again whenever the count changes
         <span
-          className={cn('min-w-5 rounded-full bg-brand px-1.5 text-center text-xs leading-5 font-semibold text-on-accent', urgent && 'motion-safe:animate-pulse')}
+          key={badge}
+          className={cn('min-w-5 rounded-full bg-brand px-1.5 text-center text-xs leading-5 font-semibold text-on-accent', urgent ? 'motion-safe:animate-pulse' : 'animate-pop')}
           aria-label={badgeLabel(badge)}
         >
           {badge}
@@ -218,16 +241,25 @@ function TabLink({ to, label, icon: Icon, end, badge = 0, urgent = false, badgeL
     <NavLink
       to={to}
       end={end}
-      className={({ isActive }) => cn('relative flex min-w-0 flex-col items-center gap-1 py-1 text-[0.6875rem]', isActive ? 'text-accent' : 'text-muted')}
+      className={({ isActive }) =>
+        cn(
+          'group relative flex min-w-0 flex-col items-center gap-0.5 pb-1 text-[0.6875rem] transition-colors duration-(--dur-quick) [-webkit-tap-highlight-color:transparent]',
+          isActive ? 'font-medium text-accent' : 'text-muted',
+        )
+      }
     >
-      <Icon aria-hidden className="size-5.5" />
+      {/* The slot the sliding pill covers when this tab is active (Material's navigation bar indicator) */}
+      <span data-tab-slot className="tap flex h-8 w-14 items-center justify-center rounded-full group-active:scale-(--press-scale)">
+        <Icon aria-hidden className="size-5.5" />
+      </span>
       <span className="max-w-full text-center leading-tight">{label}</span>
       {badge > 0 && (
         <span
+          key={badge}
           aria-label={badgeLabel(badge)}
           className={cn(
-            'absolute -top-0.5 left-[calc(50%+0.25rem)] min-w-4.5 rounded-full border-2 border-surface bg-brand px-1 text-center text-[0.6875rem] leading-[1.05rem] font-bold text-on-accent',
-            urgent && 'motion-safe:animate-pulse',
+            'absolute -top-1 left-[calc(50%+0.375rem)] min-w-4.5 rounded-full border-2 border-surface bg-brand px-1 text-center text-[0.6875rem] leading-[1.05rem] font-bold text-on-accent',
+            urgent ? 'motion-safe:animate-pulse' : 'animate-pop',
           )}
         >
           {badge}
@@ -256,10 +288,10 @@ function AccountMenu({ children, label }: { children: ReactNode; label: string }
   if (!me) return null
   return (
     <details ref={ref} className="relative">
-      <summary className="list-none rounded-full [&::-webkit-details-marker]:hidden" aria-label={label}>
+      <summary className="tap hit-target relative list-none rounded-full [&::-webkit-details-marker]:hidden" aria-label={label}>
         <Avatar name={me.realName} seed={me.username} size="sm" />
       </summary>
-      <div className="absolute right-0 z-40 mt-2 w-60 rounded-panel border border-line bg-surface p-1.5 shadow-[0_16px_40px_-12px_rgb(0_0_0/0.35)]">{children}</div>
+      <div className="absolute right-0 z-40 mt-2 w-60 origin-top-right animate-enter rounded-panel border border-line bg-surface p-1.5 shadow-[0_16px_40px_-12px_rgb(0_0_0/0.35)] [--enter-distance:-4px]">{children}</div>
     </details>
   )
 }

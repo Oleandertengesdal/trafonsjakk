@@ -19,11 +19,13 @@ import { useErrorText } from '../i18n/useErrorText'
 import { ResetLinkButton } from '../components/admin/ResetLinkButton'
 import { PlayerName } from '../components/chess/PlayerName'
 import { plainName } from '../lib/names'
+import { usePageTitle } from '../lib/usePageTitle'
 
 export function AdminPage() {
   const { me } = useAuth()
   const { t, f } = useI18n()
   const a = t.admin
+  usePageTitle(a.title)
   const errorText = useErrorText()
   const toast = useToast()
   const disputed = useQuery({ queryKey: ['disputed'], queryFn: adminApi.disputed })

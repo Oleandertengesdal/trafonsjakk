@@ -40,3 +40,14 @@ export function lobbyWithGame(lobby: Lobby, game: OnlineGame): Lobby {
 export function syncLobby(qc: QueryClient, game: OnlineGame) {
   qc.setQueryData<Lobby>(LOBBY_KEY, (lobby) => (lobby ? lobbyWithGame(lobby, game) : lobby))
 }
+
+/** The lobby without one challenge (declined, withdrawn or taken). */
+export function lobbyWithoutChallenge(lobby: Lobby, id: number): Lobby {
+  const keep = (c: { id: number }) => c.id !== id
+  return {
+    ...lobby,
+    challengesToMe: lobby.challengesToMe.filter(keep),
+    myChallenges: lobby.myChallenges.filter(keep),
+    openChallenges: lobby.openChallenges.filter(keep),
+  }
+}

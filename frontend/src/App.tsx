@@ -5,6 +5,8 @@ import { queryClient } from './api/queryClient'
 import { AuthProvider } from './auth/AuthProvider'
 import { RequireAdmin, RequireAuth } from './auth/RequireAuth'
 import { AppShell } from './components/layout/AppShell'
+import { RouteProgress } from './components/layout/RouteProgress'
+import { RouteTransition } from './components/layout/RouteTransition'
 import { Skeleton } from './components/ui/Skeleton'
 import { ToastProvider } from './components/ui/Toast'
 import { I18nProvider } from './i18n/I18nProvider'
@@ -40,7 +42,22 @@ const PuzzlesPage = lazy(() => import('./pages/PuzzlesPage').then((m) => ({ defa
 const ImprovePage = lazy(() => import('./pages/ImprovePage').then((m) => ({ default: m.ImprovePage })))
 const GameDetailPage = lazy(() => import('./pages/GameDetailPage').then((m) => ({ default: m.GameDetailPage })))
 
-const page = (node: ReactNode) => <Suspense fallback={<Skeleton className="h-96 w-full rounded-panel" />}>{node}</Suspense>
+// Every page cross-fades in and out (RouteTransition); a lazily loaded one shows a placeholder and the
+// progress bar while its code arrives
+const screen = (node: ReactNode) => <RouteTransition>{node}</RouteTransition>
+const page = (node: ReactNode) =>
+  screen(
+    <Suspense
+      fallback={
+        <>
+          <RouteProgress />
+          <Skeleton className="h-96 w-full rounded-panel" />
+        </>
+      }
+    >
+      {node}
+    </Suspense>,
+  )
 
 export function App() {
   return (
@@ -58,11 +75,11 @@ export function App() {
             >
               <BrowserRouter>
                 <Routes>
-                  <Route path="/login" element={<LoginPage />} />
-                  <Route path="/register" element={<RegisterPage />} />
+                  <Route path="/login" element={screen(<LoginPage />)} />
+                  <Route path="/register" element={screen(<RegisterPage />)} />
                   {/* Public on purpose: people who can't log in can report that too */}
-                  <Route path="/feedback" element={<FeedbackPage />} />
-                  <Route path="/reset-password" element={<ResetPasswordPage />} />
+                  <Route path="/feedback" element={screen(<FeedbackPage />)} />
+                  <Route path="/reset-password" element={screen(<ResetPasswordPage />)} />
                   {/* Full screen, without the app's navigation */}
                   <Route path="/tv" element={<RequireAuth>{page(<TvPage />)}</RequireAuth>} />
                   <Route
@@ -72,16 +89,16 @@ export function App() {
                       </RequireAuth>
                     }
                   >
-                    <Route index element={<HomePage />} />
-                    <Route path="log" element={<LogGamePage />} />
-                    <Route path="games" element={<GamesPage />} />
+                    <Route index element={screen(<HomePage />)} />
+                    <Route path="log" element={screen(<LogGamePage />)} />
+                    <Route path="games" element={screen(<GamesPage />)} />
                     <Route path="games/:id" element={page(<GameDetailPage />)} />
                     <Route path="live" element={page(<LivePage />)} />
                     <Route path="live/:id" element={page(<LiveGamePage />)} />
                     <Route path="play" element={page(<PlayPage />)} />
                     <Route path="play/:id" element={page(<OnlineGamePage />)} />
                     <Route path="watch" element={page(<WatchPage />)} />
-                    <Route path="leaderboard" element={<LeaderboardPage />} />
+                    <Route path="leaderboard" element={screen(<LeaderboardPage />)} />
                     <Route path="openings" element={page(<OpeningsPage />)} />
                     <Route path="puzzles/*" element={page(<PuzzlesPage />)} />
                     <Route path="improve" element={page(<ImprovePage />)} />
@@ -89,13 +106,13 @@ export function App() {
                     <Route path="players/:username" element={page(<ProfilePage />)} />
                     <Route path="year/:year" element={page(<YearPage />)} />
                     <Route path="year/:year/:username" element={page(<YearPage />)} />
-                    <Route path="tournaments" element={<TournamentsPage />} />
+                    <Route path="tournaments" element={screen(<TournamentsPage />)} />
                     <Route path="tournaments/new" element={page(<TournamentNewPage />)} />
                     <Route path="tournaments/:id" element={page(<TournamentDetailPage />)} />
                     <Route path="invites" element={page(<InvitesPage />)} />
                     <Route path="settings" element={page(<SettingsPage />)} />
                     <Route path="admin" element={<RequireAdmin>{page(<AdminPage />)}</RequireAdmin>} />
-                    <Route path="*" element={<NotFoundPage />} />
+                    <Route path="*" element={screen(<NotFoundPage />)} />
                   </Route>
                 </Routes>
               </BrowserRouter>

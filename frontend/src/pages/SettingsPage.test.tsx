@@ -60,11 +60,18 @@ describe('SettingsPage: your data', () => {
     renderPage()
     await userEvent.click(screen.getByRole('button', { name: st.deleteButton }))
     const confirm = screen.getByRole('button', { name: st.deleteFinal })
-    expect(confirm).toBeDisabled()
-
-    await userEvent.type(screen.getByLabelText(st.deletePassword), 'guess')
+    // Without a password it says so at the field instead of a button that does nothing
     await userEvent.click(confirm)
-    expect(await screen.findByText(en.errors.codes['auth.wrong_current_password'] as string)).toBeInTheDocument()
+    const password = screen.getByLabelText(st.deletePassword)
+    expect(password).toHaveAccessibleDescription(st.errDeletePassword)
+    await waitFor(() => expect(password).toHaveFocus())
+    expect(usersApi.deleteAccount).not.toHaveBeenCalled()
+
+    await userEvent.type(password, 'guess')
+    await userEvent.click(confirm)
+    // A wrong password is marked at the field, which gets the focus back
+    await waitFor(() => expect(password).toHaveAccessibleDescription(en.errors.codes['auth.wrong_current_password'] as string))
+    await waitFor(() => expect(password).toHaveFocus())
     expect(auth.logout).not.toHaveBeenCalled()
 
     await userEvent.clear(screen.getByLabelText(st.deletePassword))
@@ -72,5 +79,28 @@ describe('SettingsPage: your data', () => {
     await userEvent.click(confirm)
     await waitFor(() => expect(auth.logout).toHaveBeenCalled())
     expect(usersApi.deleteAccount).toHaveBeenLastCalledWith('my real password')
+  })
+
+  it('says what is wrong with a password change at the field instead of disabling the button', async () => {
+    vi.mocked(usersApi.changePassword)
+      .mockRejectedValueOnce(new ApiError(400, 'wrong', { code: 'auth.wrong_current_password' }))
+      .mockResolvedValue(undefined)
+    renderPage()
+    const change = screen.getByRole('button', { name: st.changePassword })
+    expect(change).toBeEnabled()
+    await userEvent.click(change)
+    const current = screen.getByLabelText(st.currentPassword)
+    expect(current).toHaveAccessibleDescription(st.errCurrent)
+    await waitFor(() => expect(current).toHaveFocus())
+    expect(screen.getByLabelText(st.newPassword)).toHaveAccessibleDescription(st.errNewTooShort)
+
+    await userEvent.type(current, 'old one')
+    await userEvent.type(screen.getByLabelText(st.newPassword), 'a much longer one')
+    await userEvent.click(change)
+    await waitFor(() => expect(current).toHaveAccessibleDescription(en.errors.codes['auth.wrong_current_password'] as string))
+    expect(screen.getByLabelText(st.newPassword)).toHaveValue('a much longer one')
+
+    await userEvent.click(change)
+    await waitFor(() => expect(usersApi.changePassword).toHaveBeenLastCalledWith('old one', 'a much longer one'))
   })
 })

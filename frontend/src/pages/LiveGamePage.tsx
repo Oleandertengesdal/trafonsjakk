@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, CloudOff, Loader2, Sun } from 'lucide-react'
-import { ApiError, isNotFound } from '../api/client'
+import { ApiError } from '../api/client'
 import { liveApi } from '../api/endpoints'
 import { invalidateResults } from '../api/queryClient'
 import type { GameResult, LiveGame } from '../api/types'
@@ -11,7 +11,6 @@ import { PageHeader } from '../components/layout/PageHeader'
 import { Button, ButtonLink } from '../components/ui/Button'
 import { Dialog } from '../components/ui/Dialog'
 import { EmptyState } from '../components/ui/EmptyState'
-import { ErrorNotice } from '../components/ui/ErrorNotice'
 import { Panel } from '../components/ui/Panel'
 import { Skeleton } from '../components/ui/Skeleton'
 import { useToast } from '../components/ui/Toast'
@@ -21,6 +20,10 @@ import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
 import { NotFoundPage } from './NotFoundPage'
 import { PlayerName } from '../components/chess/PlayerName'
+import { plainName } from '../lib/names'
+import { usePageTitle } from '../lib/usePageTitle'
+import { BackLink } from '../components/feedback/BackLink'
+import { BoardSkeleton, queryFallback } from '../components/feedback/PageState'
 
 const MoveRecorder = lazy(() => import('../components/chess/MoveRecorder'))
 const LiveSpectator = lazy(() => import('../components/chess/LiveSpectator'))
@@ -41,18 +44,15 @@ export function LiveGamePage() {
     refetchInterval: (query) => (query.state.data?.status === 'LIVE' && !query.state.data.canRecord ? 3_000 : false),
   })
   useWakeLock(q.data?.status === 'LIVE')
+  const g0 = q.data
+  usePageTitle(g0 ? `${plainName(g0.white.realName)} ${t.common.vs} ${plainName(g0.black.realName)}` : null)
 
-  if (q.isPending) return <Skeleton className="h-[32rem] w-full rounded-panel" />
-  if (q.isError && isNotFound(q.error)) return <NotFoundPage what="live" />
-  if (q.isError)
-    return (
-      <Panel>
-        <ErrorNotice error={q.error} onRetry={() => void q.refetch()} />
-      </Panel>
-    )
-  const g = q.data
+  const state = queryFallback(q, { skeleton: <BoardSkeleton />, notFound: <NotFoundPage what="live" /> })
+  if (state) return state
+  const g = q.data!
   return (
     <div className="flex flex-col gap-6">
+      <BackLink to="/live" className="-mb-3">{t.nav.live}</BackLink>
       <PageHeader
         title={
           <>

@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef
 import { useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Flag, Handshake, Loader2, RotateCcw, Telescope, Volume2, VolumeX, X } from 'lucide-react'
-import { ApiError, isNotFound } from '../api/client'
+import { ApiError } from '../api/client'
 import { gamesApi, onlineApi } from '../api/endpoints'
 import { LOBBY_KEY, syncLobby } from '../api/lobbyCache'
 import { setTitlePrefix } from '../lib/documentTitle'
@@ -19,7 +19,6 @@ import { RatingDelta } from '../components/chess/ResultMark'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Button, ButtonLink } from '../components/ui/Button'
 import { Dialog } from '../components/ui/Dialog'
-import { ErrorNotice } from '../components/ui/ErrorNotice'
 import { Panel } from '../components/ui/Panel'
 import { Skeleton } from '../components/ui/Skeleton'
 import { useToast } from '../components/ui/Toast'
@@ -33,6 +32,9 @@ import { playLowTime, playMove, setSoundOn, soundOn, unlockSound } from '../lib/
 import { NotFoundPage } from './NotFoundPage'
 import { PlayerName } from '../components/chess/PlayerName'
 import { plainName } from '../lib/names'
+import { usePageTitle } from '../lib/usePageTitle'
+import { BackLink } from '../components/feedback/BackLink'
+import { BoardSkeleton, queryFallback } from '../components/feedback/PageState'
 
 const PlayBoard = lazy(() => import('../components/chess/PlayBoard'))
 const GameViewer = lazy(() => import('../components/chess/GameViewer'))
@@ -86,15 +88,11 @@ export function OnlineGamePage() {
   })
   const g = q.data
   useWakeLock(!!g && g.status === 'ACTIVE' && g.myColour !== null && g.timeControl.kind === 'LIVE')
+  const vs = useI18n().t.common.vs
+  usePageTitle(g ? `${plainName(g.white.realName)} ${vs} ${plainName(g.black.realName)}` : null)
 
-  if (q.isPending) return <Skeleton className="h-[32rem] w-full rounded-panel" />
-  if (q.isError && isNotFound(q.error)) return <NotFoundPage what="online" />
-  if (q.isError || !g)
-    return (
-      <Panel>
-        <ErrorNotice error={q.error} onRetry={() => void q.refetch()} />
-      </Panel>
-    )
+  const state = queryFallback(q, { skeleton: <BoardSkeleton />, notFound: <NotFoundPage what="online" /> })
+  if (state || !g) return state
   return <Game game={g} offline={q.isRefetchError} />
 }
 
@@ -106,7 +104,10 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
   const errorText = useErrorText()
   const navigate = useNavigate()
   const [pending, setPending] = useState<{ fen: string; uci: string; ply: number } | null>(null)
-  const [busy, setBusy] = useState(false)
+  // Which action is on its way, so that button shows it and the others wait
+  const [doing, setDoing] = useState<string | null>(null)
+  const busy = doing !== null
+  const setBusy = (on: boolean) => setDoing(on ? 'other' : null)
   const [confirmResign, setConfirmResign] = useState(false)
   const [exploring, setExploring] = useState(false)
 
@@ -169,8 +170,8 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
     }
   }
 
-  async function act(call: () => Promise<OnlineGame>) {
-    setBusy(true)
+  async function act(call: () => Promise<OnlineGame>, what = 'other') {
+    setDoing(what)
     try {
       const res = await call()
       publish(res)
@@ -285,14 +286,17 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
   const chat = mine !== null && <GameChatPanel game={g} mine={mine} onSend={say} />
 
   const header = (
-    <PageHeader
-      title={
-        <>
-          <PlayerName name={g.white.realName} nickname="hide" /> <span className="font-normal text-muted">{p.vs}</span> <PlayerName name={g.black.realName} nickname="hide" />
-        </>
-      }
-      description={`${g.timeControl.kind === 'DAILY' ? p.dailySummary(g.timeControl.daysPerMove, g.rated) : p.challengeSummary(g.timeControl.label, g.rated)}`}
-    />
+    <>
+      <BackLink to="/play" className="mb-3">{t.nav.play}</BackLink>
+      <PageHeader
+        title={
+          <>
+            <PlayerName name={g.white.realName} nickname="hide" /> <span className="font-normal text-muted">{p.vs}</span> <PlayerName name={g.black.realName} nickname="hide" />
+          </>
+        }
+        description={`${g.timeControl.kind === 'DAILY' ? p.dailySummary(g.timeControl.daysPerMove, g.rated) : p.challengeSummary(g.timeControl.label, g.rated)}`}
+      />
+    </>
   )
 
   // ---- the game is over: the page becomes its review ----
@@ -354,8 +358,9 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
     <div className="flex flex-col gap-6">
       {/* On a phone the board comes first: just a line above it */}
       <div className="hidden lg:block">{header}</div>
-      <div className="-mb-3 flex items-baseline justify-between gap-3 lg:hidden">
-        <h1 className="min-w-0 font-display text-[1.0625rem] leading-snug font-semibold text-balance">
+      <div className="-mt-2 -mb-3 flex items-center justify-between gap-1 lg:hidden">
+        <BackLink to="/play" compact>{t.nav.play}</BackLink>
+        <h1 className="min-w-0 flex-1 font-display text-[1.0625rem] leading-snug font-semibold text-balance">
           <PlayerName name={g.white.realName} nickname="hide" /> <span className="font-normal text-muted">{p.vs}</span> <PlayerName name={g.black.realName} nickname="hide" />
         </h1>
         <span className="shrink-0 text-sm text-muted">{g.timeControl.kind === 'DAILY' ? p.days(g.timeControl.daysPerMove) : g.timeControl.label}</span>
@@ -407,10 +412,10 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
                 <div className="flex flex-wrap items-center gap-3 rounded-control bg-accent-soft px-3 py-2.5">
                   <span className="min-w-0 text-[0.9375rem] [overflow-wrap:anywhere]">{p.drawOfferedToYou(plainName(player(opponentColour).realName))}</span>
                   <span className="ml-auto flex gap-2">
-                    <Button size="sm" onClick={() => void act(() => onlineApi.acceptDraw(g.id))} disabled={busy}>
+                    <Button size="sm" onClick={() => void act(() => onlineApi.acceptDraw(g.id), 'acceptDraw')} disabled={busy} loading={doing === 'acceptDraw'}>
                       {p.acceptDraw}
                     </Button>
-                    <Button size="sm" variant="secondary" onClick={() => void act(() => onlineApi.declineDraw(g.id))} disabled={busy}>
+                    <Button size="sm" variant="secondary" onClick={() => void act(() => onlineApi.declineDraw(g.id), 'declineDraw')} disabled={busy} loading={doing === 'declineDraw'}>
                       {p.declineDraw}
                     </Button>
                   </span>
@@ -421,13 +426,13 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
               {mine !== null && (
                 <div className="flex flex-wrap gap-2">
                   {g.canAbort ? (
-                    <Button variant="secondary" size="sm" onClick={() => void act(() => onlineApi.abort(g.id))} disabled={busy}>
+                    <Button variant="secondary" size="sm" onClick={() => void act(() => onlineApi.abort(g.id), 'abort')} disabled={busy} loading={doing === 'abort'}>
                       <X aria-hidden className="size-4" />
                       {p.abort}
                     </Button>
                   ) : (
                     <>
-                      <Button variant="secondary" size="sm" onClick={() => void act(() => onlineApi.offerDraw(g.id))} disabled={busy || drawFromMe}>
+                      <Button variant="secondary" size="sm" onClick={() => void act(() => onlineApi.offerDraw(g.id), 'offerDraw')} disabled={busy || drawFromMe} loading={doing === 'offerDraw'}>
                         <Handshake aria-hidden className="size-4" />
                         {p.offerDraw}
                       </Button>

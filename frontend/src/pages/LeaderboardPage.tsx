@@ -19,10 +19,12 @@ import { signed } from '../i18n/format'
 import { useI18n } from '../i18n/I18nProvider'
 import { cn } from '../lib/cn'
 import { RANKED_MIN_GAMES } from '../lib/ranking'
+import { usePageTitle } from '../lib/usePageTitle'
 
 export function LeaderboardPage() {
   const { t, f } = useI18n()
   const lb = t.leaderboard
+  usePageTitle(lb.title)
   const [params, setParams] = useSearchParams()
   const pool: GameMode = params.get('pool') === 'online' ? 'ONLINE' : 'OTB'
   const online = pool === 'ONLINE'
@@ -91,7 +93,7 @@ export function LeaderboardPage() {
                       </th>
                     </tr>
                   )}
-                  <tr className="border-t border-line transition-colors hover:bg-raised/60">
+                  <tr className="row border-t border-line">
                     <td className={cn('px-3 py-3 font-display font-semibold tabular-nums sm:px-5', r.rank === 1 ? 'text-accent' : 'text-faint')}>{r.rank ?? ''}</td>
                     <td className="w-full max-w-0 py-3">
                       <Link to={`/players/${r.player.username}`} className="flex min-w-[8rem] items-center gap-3 hover:text-accent">

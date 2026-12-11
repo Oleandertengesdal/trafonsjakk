@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Check, Copy, Mail } from 'lucide-react'
+import { Copy, Mail } from 'lucide-react'
 import { useI18n } from '../i18n/I18nProvider'
 import { SUPPORT_EMAIL } from '../lib/contact'
 import { safeAppPath } from '../lib/safePath'
 import { ErrorReference } from '../components/errors/ErrorScene'
+import { SuccessCheck } from '../components/ui/SuccessCheck'
 import { AuthLayout } from './AuthLayout'
+import { usePageTitle } from '../lib/usePageTitle'
 
 /** "Found a problem?": how to email the admin. Public, so it also helps people who can't log in. */
 export function FeedbackPage() {
   const { t } = useI18n()
   const f = t.feedback
+  usePageTitle(f.title)
   const [params] = useSearchParams()
   const from = safeAppPath(params.get('from'))
   // An error code from an error page; only the shape the app makes is accepted
@@ -79,9 +82,9 @@ export function FeedbackPage() {
           <button
             type="button"
             onClick={() => void copy()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-muted transition-colors hover:bg-raised hover:text-ink"
+            className="tap inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-muted hover:bg-raised hover:text-ink"
           >
-            {copied ? <Check aria-hidden className="size-4 text-accent" /> : <Copy aria-hidden className="size-4" />}
+            {copied ? <SuccessCheck className="size-4 text-accent" /> : <Copy aria-hidden className="size-4" />}
             {copied ? f.copied : f.copy}
           </button>
         </div>

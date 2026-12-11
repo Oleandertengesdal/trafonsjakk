@@ -41,7 +41,7 @@ export function GameRow({ game, perspective }: { game: Game; perspective?: strin
       {outcome && <span aria-hidden className={cn('absolute inset-y-2.5 left-0 w-[3px] rounded-r-full', edge[outcome])} />}
       <Link
         to={`/games/${game.id}`}
-        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-3 transition-colors hover:bg-raised/70 @md:gap-3 @md:px-5 @2xl:grid-cols-[4.5rem_minmax(0,1fr)_auto_minmax(0,1fr)_8rem]"
+        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] row items-center gap-2 px-3 py-3 @md:gap-3 @md:px-5 @2xl:grid-cols-[4.5rem_minmax(0,1fr)_auto_minmax(0,1fr)_8rem]"
       >
         <span className="hidden text-sm text-muted @2xl:block">{f.shortDate(game.playedAt)}</span>
         <Side name={game.white.realName} seed={game.white.username} delta={rc?.white} winner={game.result === 'WHITE_WIN'} align="end" colourLabel={t.common.white} light />

@@ -184,4 +184,49 @@ describe('LogGamePage', () => {
     await waitFor(() => expect(gamesApi.create).toHaveBeenCalledTimes(1))
     expect(sent()).toMatchObject({ whiteId: 2, blackId: 3, result: 'BLACK_WIN' })
   })
+
+  it('focuses the first field that needs fixing, and clears its message once it is fixed', async () => {
+    renderForm()
+    const select = await screen.findByLabelText(l.opponent)
+    await submit()
+    expect(select).toHaveAccessibleDescription(l.errOpponent)
+    await waitFor(() => expect(select).toHaveFocus())
+    await userEvent.selectOptions(select, String(ola.id))
+    expect(select).not.toHaveAccessibleDescription(l.errOpponent)
+    expect(gamesApi.create).not.toHaveBeenCalled()
+  })
+
+  it('checks the ECO code when you leave the field, not while you type', async () => {
+    renderForm()
+    await chooseOpponent()
+    await userEvent.click(screen.getByText(l.details))
+    const eco = screen.getByLabelText(l.eco)
+    await userEvent.type(eco, 'Z9')
+    expect(eco).not.toHaveAccessibleDescription(l.errEco)
+    await userEvent.tab()
+    expect(eco).toHaveAccessibleDescription(l.errEco)
+    await userEvent.clear(eco)
+    await userEvent.type(eco, 'c50')
+    expect(eco).toHaveValue('C50')
+    expect(eco).not.toHaveAccessibleDescription(l.errEco)
+    // Fixing it doesn't fold the section away from under the field you're typing in
+    expect(eco.closest('details')).toHaveAttribute('open')
+    expect(eco).toHaveFocus()
+  })
+
+  it('a field the server refuses is marked and focused, and what you typed stays', async () => {
+    const { ApiError } = await import('../api/client')
+    vi.mocked(gamesApi.create).mockRejectedValue(
+      new ApiError(400, 'validation', { code: 'validation', fieldErrors: { notes: 'too long' }, fieldCodes: { notes: 'Size' } }),
+    )
+    renderForm()
+    await chooseOpponent()
+    await userEvent.click(screen.getByText(l.details))
+    await userEvent.type(screen.getByLabelText(l.notes), 'A long story')
+    await submit()
+    const notes = screen.getByLabelText(l.notes)
+    await waitFor(() => expect(notes).toHaveFocus())
+    expect(notes).toHaveAttribute('aria-invalid', 'true')
+    expect(notes).toHaveValue('A long story')
+  })
 })

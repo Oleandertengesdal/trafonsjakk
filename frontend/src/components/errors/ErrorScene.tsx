@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { Copy } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { TrafonFacade } from '../brand/TrafonFacade'
+import { SuccessCheck } from '../ui/SuccessCheck'
 
 /**
  * The frame for the error pages: the Trafon facade (lights on or off, the status code on its house
@@ -49,7 +50,7 @@ export function ErrorReference({ value, className }: { value: string; className?
       <span className="font-display font-semibold tracking-[0.08em] tabular-nums">{value}</span>
       <button
         type="button"
-        className="rounded-[7px] p-1.5 text-muted transition-colors hover:bg-raised hover:text-ink"
+        className="tap hit-target relative rounded-[7px] p-1.5 text-muted hover:bg-raised hover:text-ink"
         aria-label={copied ? e.copied : e.copy}
         title={copied ? e.copied : e.copy}
         onClick={() =>
@@ -59,7 +60,7 @@ export function ErrorReference({ value, className }: { value: string; className?
           )
         }
       >
-        {copied ? <Check aria-hidden className="size-4 text-win" /> : <Copy aria-hidden className="size-4" />}
+        {copied ? <SuccessCheck className="size-4 text-win" /> : <Copy aria-hidden className="size-4" />}
       </button>
     </p>
   )

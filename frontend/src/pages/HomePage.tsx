@@ -30,10 +30,12 @@ import { RANKED_MIN_GAMES } from '../lib/ranking'
 import { firstName as firstNameOf } from '../lib/names'
 import { partOfDay } from '../lib/partOfDay'
 import { useNow } from '../lib/useNow'
+import { usePageTitle } from '../lib/usePageTitle'
 
 export function HomePage() {
   const { me } = useAuth()
   const { t, f } = useI18n()
+  usePageTitle(t.nav.home)
   const stats = useQuery({ queryKey: ['stats', me!.username], queryFn: () => usersApi.stats(me!.username) })
   const pending = useQuery({ queryKey: ['pending'], queryFn: gamesApi.pending })
   const myMatches = useQuery({ queryKey: ['myMatches'], queryFn: tournamentsApi.myMatches })

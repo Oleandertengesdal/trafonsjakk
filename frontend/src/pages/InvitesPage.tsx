@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Copy, Ticket } from 'lucide-react'
 import { invitesApi } from '../api/endpoints'
+import { optimistic } from '../api/optimistic'
 import { queryClient } from '../api/queryClient'
+import type { Invite } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Button } from '../components/ui/Button'
@@ -15,11 +17,13 @@ import { useToast } from '../components/ui/Toast'
 import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
 import { cn } from '../lib/cn'
+import { usePageTitle } from '../lib/usePageTitle'
 
 export function InvitesPage() {
   const { me } = useAuth()
   const { t, f } = useI18n()
   const inv = t.invites
+  usePageTitle(inv.title)
   const errorText = useErrorText()
   const toast = useToast()
   const q = useQuery({ queryKey: ['invites'], queryFn: invitesApi.list })
@@ -40,12 +44,16 @@ export function InvitesPage() {
     },
     onError: (e) => toast(errorText(e), 'error'),
   })
+  // The code shows as revoked at once; back to active if the server says no
   const revoke = useMutation({
-    mutationFn: invitesApi.revoke,
-    onSuccess: () => {
-      toast(inv.revoked)
-      void queryClient.invalidateQueries({ queryKey: ['invites'] })
-    },
+    mutationFn: (id: number) =>
+      optimistic<Invite[] | undefined, void>(
+        queryClient,
+        ['invites'],
+        (list) => list?.map((i) => (i.id === id ? { ...i, status: 'REVOKED' as const } : i)),
+        () => invitesApi.revoke(id),
+      ),
+    onSuccess: () => toast(inv.revoked),
     onError: (e) => toast(errorText(e), 'error'),
   })
 

@@ -28,7 +28,7 @@ export function LiveWatchCard({ game: g, receivedAt }: { game: WatchGame; receiv
       <Link
         to={`/play/${g.id}`}
         aria-label={w.open(g.white.realName, g.black.realName, clockLabel, toMove)}
-        className="group flex h-full flex-col gap-2 rounded-panel border border-line bg-surface p-3 shadow-panel transition-colors hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="group lift flex h-full flex-col gap-2 rounded-panel border border-line bg-surface p-3 shadow-panel hover:border-accent/50"
       >
         <PlayerLine game={g} colour={top} receivedAt={receivedAt} />
         <MiniBoard fen={g.fen} lastMove={g.lastMove} orientation={bottom} label={w.board(g.white.realName, g.black.realName)} />
@@ -102,7 +102,7 @@ export function DailyWatchCard({ game: g, now }: { game: WatchGame; now: number 
       <Link
         to={`/play/${g.id}`}
         aria-label={w.open(g.white.realName, g.black.realName, label, toMove)}
-        className="flex items-center gap-3 rounded-control p-2 transition-colors hover:bg-raised/60 focus-visible:outline-2 focus-visible:outline-accent"
+        className="row flex items-center gap-3 rounded-control p-2"
       >
         <MiniBoard
           fen={g.fen}

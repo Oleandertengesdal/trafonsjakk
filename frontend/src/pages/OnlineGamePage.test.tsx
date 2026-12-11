@@ -475,12 +475,13 @@ describe('OnlineGamePage while playing a clock game', () => {
     vi.mocked(onlineApi.get).mockResolvedValue(waiting())
     renderPage()
     expect(await screen.findByText(p.waitingForMove(ola.realName))).toBeInTheDocument()
-    expect(document.title).toBe('Trafonsjakk')
+    // The tab names the game; "Your move" goes first when it's yours
+    expect(document.title).toBe(`${kari.realName} vs ${ola.realName} · Trafonsjakk`)
     expect(playMove).not.toHaveBeenCalled()
     await opponentMoves(answered())
     expect(await screen.findByText(p.yourMove)).toBeInTheDocument()
     expect(playMove).toHaveBeenCalledTimes(1)
-    expect(document.title).toBe(`${p.yourMove} · Trafonsjakk`)
+    expect(document.title).toBe(`${p.yourMove} · ${kari.realName} vs ${ola.realName} · Trafonsjakk`)
   })
 
   it('stays quiet once the sound is switched off, and the tab title goes back after the game', async () => {
@@ -494,7 +495,7 @@ describe('OnlineGamePage while playing a clock game', () => {
     expect(playMove).not.toHaveBeenCalled()
     await opponentMoves(answered({ status: 'FINISHED', result: 'DRAW', endReason: 'AGREEMENT', version: 3, clock: { ...game().clock, running: false } }))
     await screen.findByText(p.endReasons.AGREEMENT)
-    expect(document.title).toBe('Trafonsjakk')
+    expect(document.title).toBe(`${kari.realName} vs ${ola.realName} · Trafonsjakk`)
   })
 
   it('warns once when your clock drops under ten seconds', async () => {

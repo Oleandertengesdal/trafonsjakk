@@ -9,11 +9,14 @@ import { Field, Input } from '../components/ui/Field'
 import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText, useFieldErrors } from '../i18n/useErrorText'
 import { AuthLayout } from './AuthLayout'
+import { usePageTitle } from '../lib/usePageTitle'
+import { useFocusInvalid } from '../lib/useFocusInvalid'
 
 /** Opened from the one-time link an admin sent: pick a new password, then you're logged in. */
 export function ResetPasswordPage() {
   const { t } = useI18n()
   const r = t.reset
+  usePageTitle(r.title)
   const [params] = useSearchParams()
   const token = params.get('token') ?? ''
   const navigate = useNavigate()
@@ -24,6 +27,7 @@ export function ResetPasswordPage() {
   const [repeat, setRepeat] = useState('')
   const [errors, setErrors] = useState<{ password?: string; repeat?: string; form?: string }>({})
   const [usedUp, setUsedUp] = useState(false)
+  const { ref: formRef, focusInvalid } = useFocusInvalid()
 
   const target = useQuery({ queryKey: ['reset', token], queryFn: () => authApi.checkReset(token), enabled: token !== '', retry: false })
 
@@ -36,7 +40,10 @@ export function ResetPasswordPage() {
     },
     onError: (e) => {
       if (e instanceof ApiError && e.code === 'reset.invalid') setUsedUp(true)
-      else if (e instanceof ApiError && e.fieldCodes.newPassword) setErrors({ password: fieldErrors(e).newPassword })
+      else if (e instanceof ApiError && e.fieldCodes.newPassword) {
+        setErrors({ password: fieldErrors(e).newPassword })
+        focusInvalid()
+      }
       else setErrors({ form: errorText(e) })
     },
   })
@@ -48,6 +55,7 @@ export function ResetPasswordPage() {
     else if (password !== repeat) next.repeat = r.mismatch
     setErrors(next)
     if (Object.keys(next).length === 0) save.mutate()
+    else focusInvalid()
   }
 
   const invalid = token === '' || usedUp || (target.isError && target.error instanceof ApiError && target.error.code === 'reset.invalid')
@@ -82,7 +90,8 @@ export function ResetPasswordPage() {
           {errorText(target.error)}
         </p>
       ) : (
-        <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+        <form ref={formRef} onSubmit={submit} noValidate className="flex flex-col gap-4">
+          {target.data && <input type="text" name="username" autoComplete="username" value={target.data.username} readOnly hidden />}
           <Field label={r.newPassword} hint={r.hint} error={errors.password}>
             {(p) => (
               <Input {...p} type="password" autoComplete="new-password" value={password} maxLength={72} onChange={(e) => setPassword(e.target.value)} />

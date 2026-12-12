@@ -32,4 +32,9 @@ public class PushNotifications {
     public void deadlineSoon(PushEvents.DeadlineSoon e) {
         push.notify(java.util.List.of(e.recipient()), PushMessages.deadlineSoon(e));
     }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    public void tournamentGame(PushEvents.TournamentGameStarted e) {
+        push.notify(java.util.List.of(e.recipient()), PushMessages.tournamentGame(e));
+    }
 }

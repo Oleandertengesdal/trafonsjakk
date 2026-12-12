@@ -112,6 +112,17 @@ public class OnlineGame {
     @Column(name = "reminded_ply", insertable = false, updatable = false)
     private Integer remindedPly;
 
+    /** The tournament pairing this game was started for, or null. */
+    @Column(name = "tournament_match_id", updatable = false)
+    private Long tournamentMatchId;
+
+    /** Tournament games: whether each player has opened the game. Only set by a conditional UPDATE (see the service). */
+    @Column(name = "white_present", insertable = false, updatable = false)
+    private boolean whitePresent;
+
+    @Column(name = "black_present", insertable = false, updatable = false)
+    private boolean blackPresent;
+
     protected OnlineGame() {
     }
 
@@ -129,6 +140,14 @@ public class OnlineGame {
         setClock(Clock.start(tc, now));
     }
 
+    /** A game the server starts for a tournament pairing: no challenge, and {@code createdBy} is the organiser. */
+    public static OnlineGame forTournament(User white, User black, User organiser, long matchId, boolean rated,
+                                           TimeControl tc, Instant now) {
+        OnlineGame g = new OnlineGame(white, black, organiser, null, rated, tc, now);
+        g.tournamentMatchId = matchId;
+        return g;
+    }
+
     // ---- derived ------------------------------------------------------------------------------------------
 
     public TimeControl timeControl() {
@@ -137,7 +156,17 @@ public class OnlineGame {
 
     public Clock clock() {
         return new Clock(timeControl(), whiteMs, blackMs, plies % 2 == 0 ? Color.WHITE : Color.BLACK, plies,
-                turnStartedAt, status == Status.ACTIVE);
+                turnStartedAt, status == Status.ACTIVE,
+                tournamentMatchId != null ? Clock.TOURNAMENT_FIRST_MOVE_LIMIT : Clock.FIRST_MOVE_LIMIT);
+    }
+
+    public boolean inTournament() {
+        return tournamentMatchId != null;
+    }
+
+    /** Tournament games: whether this player has opened the game. */
+    public boolean present(Color c) {
+        return c == Color.WHITE ? whitePresent : blackPresent;
     }
 
     /** Replays the score sheet: the server's own record, so it is always legal. */
@@ -200,6 +229,12 @@ public class OnlineGame {
         this.version++;
     }
 
+    /** Tournament games: neither player showed up for the first move. Called off; both lose the pairing. */
+    public void noShow(Instant now) {
+        abort(now);
+        this.endReason = EndReason.FORFEIT;
+    }
+
     public void offerDraw(long userId) {
         this.drawOfferBy = userId;
         this.version++;
@@ -237,4 +272,5 @@ public class OnlineGame {
     public Instant getEndedAt() { return endedAt; }
     public long getVersion() { return version; }
     public Integer getRemindedPly() { return remindedPly; }
+    public Long getTournamentMatchId() { return tournamentMatchId; }
 }

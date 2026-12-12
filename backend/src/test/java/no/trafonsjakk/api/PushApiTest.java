@@ -228,4 +228,40 @@ class PushApiTest extends IntegrationTest {
         Integer left = jdbc.queryForObject("select count(*) from push_subscriptions", Integer.class);
         assertThat(left).isZero();
     }
+
+    @Test
+    void bothPlayersAreToldWhenTheirTournamentGameStarts() throws Exception {
+        Player carol = registerMember(admin, "carol");
+        PushTestKeys alicePhone = new PushTestKeys();
+        PushTestKeys bobPhone = new PushTestKeys();
+        alice.api().post("/api/push/subscriptions", subscription(endpoint("/alice"), alicePhone));
+        bob.api().post("/api/push/subscriptions", subscription(endpoint("/bob"), bobPhone));
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("name", "Julecupen");
+        body.put("format", "SINGLE_ELIMINATION");
+        body.put("participantIds", java.util.List.of(alice.id(), bob.id()));
+        body.put("mode", "ONLINE");
+        body.put("kind", "DAILY");
+        body.put("daysPerMove", 3);
+        long id = alice.api().post("/api/tournaments", body).json().path("summary").path("id").asLong();
+        JsonNode started = alice.api().post("/api/tournaments/" + id + "/start").json();
+        JsonNode m = started.path("rounds").get(0).path("matches").get(0);
+        long gameId = m.path("onlineGameId").asLong();
+        boolean aliceWhite = m.path("white").path("id").asLong() == alice.id();
+
+        Map<String, JsonNode> byPath = new java.util.HashMap<>();
+        for (int i = 0; i < 2; i++) {
+            Received r = next();
+            PushTestKeys keys = r.path().equals("/alice") ? alicePhone : bobPhone;
+            byPath.put(r.path(), JsonMapper.builder().build().readTree(keys.decrypt(r.body())));
+        }
+        JsonNode toAlice = byPath.get("/alice");
+        assertThat(toAlice.path("title").asString()).isEqualTo("Finalen i Julecupen");
+        assertThat(toAlice.path("body").asString()).isEqualTo("Du har " + (aliceWhite ? "hvit" : "svart") + " mot Real "
+                + bob.username() + " (3 dager per trekk). Trykk for å spille.");
+        assertThat(toAlice.path("url").asString()).isEqualTo("/play/" + gameId);
+        assertThat(toAlice.path("tag").asString()).isEqualTo("move-" + gameId);
+        assertThat(byPath.get("/bob").path("body").asString()).startsWith("Du har " + (aliceWhite ? "svart" : "hvit"));
+        assertThat(carol.id()).isPositive();
+    }
 }

@@ -4,6 +4,7 @@ import java.time.Duration;
 import no.trafonsjakk.online.DeadlineText;
 import no.trafonsjakk.online.ReminderSchedule;
 import no.trafonsjakk.push.PushService.Message;
+import no.trafonsjakk.tournament.RoundNames;
 
 /** The text of push notifications, in Norwegian (the group's language). Plain text: no markup. */
 final class PushMessages {
@@ -43,6 +44,16 @@ final class PushMessages {
         return new Message(Character.toUpperCase(left.charAt(0)) + left.substring(1) + " igjen på trekket mot " + e.opponent(),
                 "Trekk innen " + DeadlineText.due(e.deadline(), ReminderSchedule.ZONE) + ", ellers taper du på tid.",
                 "/play/" + e.onlineGameId(), "move-" + e.onlineGameId());
+    }
+
+    /** To each player of a tournament game the server has just started. Replaced by the "your move" ones that follow. */
+    static Message tournamentGame(PushEvents.TournamentGameStarted e) {
+        String title = (e.game() > 1 ? "Omspill" : RoundNames.norwegian(e.format(), e.round(), e.totalRounds())) + " i " + e.tournament();
+        String days = e.timeControl().substring(0, e.timeControl().length() - 1);
+        String clock = e.timeControl().endsWith("d") ? days + ("1".equals(days) ? " dag" : " dager") + " per trekk"
+                : e.timeControl();
+        return new Message(title, "Du har " + (e.white() ? "hvit" : "svart") + " mot " + e.opponent() + " (" + clock
+                + "). Trykk for å spille.", "/play/" + e.onlineGameId(), "move-" + e.onlineGameId());
     }
 
     static Message test() {

@@ -34,6 +34,7 @@ function game(id: number, over: Partial<OnlineGame> = {}): OnlineGame {
     startedAt: '',
     endedAt: null,
     version: 1,
+    tournament: null,
     ...over,
   }
 }
@@ -71,7 +72,13 @@ describe('waitingFor', () => {
       urgent: false,
       challenger: null,
       to: '/play/7',
+      tournament: null,
     })
+  })
+
+  it('one tournament game: which tournament it is', () => {
+    const ref = { id: 4, name: 'Julecupen', format: 'SWISS' as const, matchId: 3, round: 2, totalRounds: 3, game: 1, armageddon: false }
+    expect(waitingFor(lobby({ myTurn: [game(7, { tournament: ref })] }), '/games', NOW)?.tournament).toEqual(ref)
   })
 
   it('several things: a count, and the Play page', () => {

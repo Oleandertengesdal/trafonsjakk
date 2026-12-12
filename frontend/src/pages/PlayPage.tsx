@@ -25,8 +25,10 @@ import { SkeletonRows } from '../components/ui/Skeleton'
 import { useToast } from '../components/ui/Toast'
 import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
-import { DAILY_PRESETS, LIVE_PRESETS, presetLabel } from '../lib/onlineClock'
+import { TimeControlPicker } from '../components/play/TimeControlPicker'
+import { DEFAULT_TIME_CONTROL, timeControlFields, type TimeControlValue } from '../lib/onlineClock'
 import { usePageTitle } from '../lib/usePageTitle'
+import { tournamentGameLabel } from '../i18n/rounds'
 
 
 /** Online play: challenges to and from you, your games, and games to watch. */
@@ -189,6 +191,7 @@ function GameRowItem({ game: g }: { game: OnlineGame }) {
             <Clock aria-hidden className="size-3.5" />
             {summary(p, g.timeControl, g.rated)} · {t.live.moveCount(Math.ceil(g.plies / 2))}
           </span>
+          {g.tournament && <span className="block text-[0.8125rem] font-medium text-accent [overflow-wrap:anywhere]">{tournamentGameLabel(t, g.tournament)}</span>}
         </span>
         {g.status === 'ACTIVE' ? (
           myTurn ? (
@@ -310,9 +313,7 @@ function ChallengeForm() {
   const errorText = useErrorText()
   const players = useQuery({ queryKey: ['users'], queryFn: usersApi.list })
   const [opponent, setOpponent] = useState<number | ''>('')
-  const [kind, setKind] = useState<ClockKind>('LIVE')
-  const [preset, setPreset] = useState('2')
-  const [days, setDays] = useState('3')
+  const [clock, setClock] = useState<TimeControlValue>(DEFAULT_TIME_CONTROL)
   const [colour, setColour] = useState<ChallengeColour>('RANDOM')
   const [rated, setRated] = useState<'rated' | 'casual'>('rated')
   const [sending, setSending] = useState(false)
@@ -320,14 +321,12 @@ function ChallengeForm() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setSending(true)
-    const live = LIVE_PRESETS[Number(preset)]
     try {
       await onlineApi.challenge({
         opponentId: opponent === '' ? null : opponent,
         colour,
         rated: rated === 'rated',
-        kind,
-        ...(kind === 'LIVE' ? { initialSeconds: live.initialSeconds, incrementSeconds: live.incrementSeconds } : { daysPerMove: Number(days) }),
+        ...timeControlFields(clock),
       })
       const name = players.data?.find((u) => u.id === opponent)?.realName
       toast(name ? p.sent(name) : p.sentOpen)
@@ -355,30 +354,7 @@ function ChallengeForm() {
         />
         {players.isError && <ErrorNotice error={players.error} onRetry={() => void players.refetch()} />}
       </div>
-      <Segmented
-        label={p.timeControl}
-        value={kind}
-        onChange={setKind}
-        options={[
-          { value: 'LIVE', label: p.kinds.LIVE },
-          { value: 'DAILY', label: p.kinds.DAILY },
-        ]}
-      />
-      {kind === 'LIVE' ? (
-        <Segmented
-          label={p.kindHints.LIVE}
-          value={preset}
-          onChange={setPreset}
-          options={LIVE_PRESETS.map((lp, i) => ({ value: String(i), label: <span className="tabular-nums">{presetLabel(lp)}</span> }))}
-        />
-      ) : (
-        <Segmented
-          label={p.kindHints.DAILY}
-          value={days}
-          onChange={setDays}
-          options={DAILY_PRESETS.map((d) => ({ value: String(d), label: p.days(d) }))}
-        />
-      )}
+      <TimeControlPicker value={clock} onChange={setClock} />
       <Segmented
         label={p.colour}
         value={colour}

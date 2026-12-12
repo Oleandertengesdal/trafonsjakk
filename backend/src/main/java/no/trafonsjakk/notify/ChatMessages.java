@@ -4,6 +4,9 @@ import java.time.Duration;
 import no.trafonsjakk.notify.ChatEvents.DeadlineSoon;
 import no.trafonsjakk.notify.ChatEvents.GameLogged;
 import no.trafonsjakk.notify.ChatEvents.LiveGameStarted;
+import no.trafonsjakk.notify.ChatEvents.TournamentFinished;
+import no.trafonsjakk.notify.ChatEvents.TournamentRoundStarted;
+import no.trafonsjakk.tournament.RoundNames;
 import no.trafonsjakk.online.DeadlineText;
 import no.trafonsjakk.online.ReminderSchedule;
 
@@ -36,6 +39,25 @@ final class ChatMessages {
         return "⏳ " + bold(e.player()) + " har " + left + " på seg i dagspartiet mot " + bold(e.opponent()) + " – trekk innen "
                 + DeadlineText.due(e.deadline(), ReminderSchedule.ZONE) + ", ellers taper " + escape(e.player()) + " på tid."
                 + link(site, "/play/" + e.onlineGameId(), "Til partiet");
+    }
+
+    /** "Runde 2 i Julecupen har startet – 4 partier, 10+5." */
+    static String roundStarted(TournamentRoundStarted e, String site) {
+        String clock = e.timeControl().endsWith("d")
+                ? days(Integer.parseInt(e.timeControl().substring(0, e.timeControl().length() - 1))) + " per trekk"
+                : e.timeControl();
+        return "🏆 " + RoundNames.norwegian(e.format(), e.round(), e.totalRounds()) + " i " + bold(e.tournament())
+                + " har startet – " + e.games() + (e.games() == 1 ? " parti" : " partier") + ", " + clock + "."
+                + link(site, "/tournaments/" + e.tournamentId(), "Følg turneringen");
+    }
+
+    static String tournamentFinished(TournamentFinished e, String site) {
+        String who = e.winner() == null ? "Ingen vinner denne gangen." : "Vinner: " + bold(e.winner()) + ". Gratulerer!";
+        return "🏆 " + bold(e.tournament()) + " er ferdig. " + who + link(site, "/tournaments/" + e.tournamentId(), "Se tabellen");
+    }
+
+    private static String days(int n) {
+        return n == 1 ? "1 dag" : n + " dager";
     }
 
     static String test() {

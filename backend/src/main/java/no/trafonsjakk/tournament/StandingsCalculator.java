@@ -12,8 +12,19 @@ import java.util.Map;
  */
 public final class StandingsCalculator {
 
-    /** A finished game. {@code whiteScore} is 1, 0.5 or 0. */
-    public record Result(long white, long black, double whiteScore) {
+    /**
+     * A finished game. {@code whiteScore} is 1, 0.5 or 0; Black normally gets the rest, but a pairing neither
+     * player showed up for (online tournaments) is 0 for both.
+     */
+    public record Result(long white, long black, double whiteScore, double blackScore) {
+        public Result(long white, long black, double whiteScore) {
+            this(white, black, whiteScore, 1.0 - whiteScore);
+        }
+
+        /** Neither player showed up: a loss for both. */
+        public static Result doubleForfeit(long white, long black) {
+            return new Result(white, black, 0, 0);
+        }
     }
 
     public record Standing(int rank, long playerId, int played, int wins, int draws, int losses,
@@ -35,7 +46,7 @@ public final class StandingsCalculator {
                 continue;
             }
             w.add(r.black(), r.whiteScore());
-            b.add(r.white(), 1.0 - r.whiteScore());
+            b.add(r.white(), r.blackScore());
         }
         // Sonneborn–Berger: sum of beaten opponents' points + half of drawn opponents' points
         for (Acc a : acc.values()) {

@@ -147,4 +147,33 @@ class GoogleChatApiTest extends IntegrationTest {
                 .isEqualTo("Google answered 403: Webhooks are disabled.");
         assertThat(test.json().toString()).doesNotContain("token=");
     }
+
+    @Test
+    void eachRoundOfAnOnlineTournamentIsAnnouncedOnceInTheTournamentsThread() throws InterruptedException {
+        Player carol = registerMember(admin, "carol");
+        Map<String, Object> body = new java.util.HashMap<>();
+        body.put("name", "Julecupen");
+        body.put("format", "ROUND_ROBIN");
+        body.put("participantIds", java.util.List.of(alice.id(), bob.id(), carol.id()));
+        body.put("mode", "ONLINE");
+        body.put("kind", "LIVE");
+        body.put("initialSeconds", 600);
+        body.put("incrementSeconds", 5);
+        long id = alice.api().post("/api/tournaments", body).json().path("summary").path("id").asLong();
+        JsonNode started = alice.api().post("/api/tournaments/" + id + "/start").json();
+        Received r1 = next();
+        assertThat(r1.body().path("text").asString())
+                .isEqualTo("🏆 Runde 1 i *Julecupen* har startet – 1 parti, 10+5. <https://sjakk.example/tournaments/" + id + "|Følg turneringen>");
+        assertThat(r1.body().path("thread").path("threadKey").asString()).isEqualTo("tournament-" + id);
+        assertThat(RECEIVED.poll(500, TimeUnit.MILLISECONDS)).as("one message per round, not per game").isNull();
+
+        // The game ends: the next round is announced in the same thread
+        JsonNode m = started.path("rounds").get(0).path("matches").get(0);
+        long gameId = m.path("onlineGameId").asLong();
+        Player white = m.path("white").path("id").asLong() == alice.id() ? alice : m.path("white").path("id").asLong() == bob.id() ? bob : carol;
+        assertThat(white.api().post("/api/online/games/" + gameId + "/resign").status()).isEqualTo(200);
+        Received r2 = next();
+        assertThat(r2.body().path("text").asString()).startsWith("🏆 Runde 2 i *Julecupen* har startet – 1 parti, 10+5.");
+        assertThat(r2.body().path("thread").path("threadKey").asString()).isEqualTo("tournament-" + id);
+    }
 }

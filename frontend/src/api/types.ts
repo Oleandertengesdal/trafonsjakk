@@ -7,6 +7,10 @@ export type GameStatus = 'PENDING' | 'CONFIRMED' | 'DISPUTED' | 'VOIDED'
 export type GameMode = 'OTB' | 'ONLINE'
 export type TournamentFormat = 'ROUND_ROBIN' | 'SINGLE_ELIMINATION' | 'SWISS'
 export type TournamentStatus = 'REGISTRATION' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+/** Over the board (results logged and confirmed) or online (games started and refereed by the server). */
+export type PlayMode = 'OTB' | 'ONLINE'
+/** Who lost a pairing without playing it (no first move in time, or withdrew); BOTH: neither showed up. */
+export type Forfeit = 'WHITE' | 'BLACK' | 'BOTH'
 export type MatchStatus = 'WAITING' | 'READY' | 'COMPLETED' | 'BYE'
 
 export interface PlayerRef {
@@ -434,6 +438,40 @@ export interface TournamentSummary {
   createdAt: string
   startedAt: string | null
   completedAt: string | null
+  mode: PlayMode
+  /** Online: the clock of every game; null over the board. */
+  timeControl: TimeControl | null
+  /** Online: whether the games count for the online rating. */
+  rated: boolean
+  /** Online: the next round starts by itself when the last game of a round ends. */
+  autoAdvance: boolean
+  /** Online clock tournaments: the agreed start time, if any. */
+  startsAt: string | null
+  /** Starts by itself at {@code startsAt} (if enough have joined). */
+  autoStart: boolean
+  /** Online: the round being played (null before the start). */
+  onlineRound: number | null
+}
+
+/** A pairing's latest online game, as the live cards show it. */
+export interface MatchOnline {
+  id: number
+  status: OnlineStatus
+  result: GameResult | null
+  endReason: EndReason | null
+  white: PlayerRef
+  black: PlayerRef
+  fen: string
+  lastMove: string | null
+  turn: Colour
+  plies: number
+  clock: OnlineClock
+  /** 1 for the first game; knockout replays count up. */
+  number: number
+  /** Knockout, from the third game: a draw sends Black through. */
+  armageddon: boolean
+  startedAt: string
+  endedAt: string | null
 }
 
 export interface MatchGame {
@@ -457,6 +495,10 @@ export interface Match {
   games: MatchGame[]
   openGameId: number | null
   needsReplay: boolean
+  forfeit: Forfeit | null
+  /** Online: the pairing's latest game (null before its round has started). */
+  onlineGameId: number | null
+  online: MatchOnline | null
 }
 
 export interface Standing {
@@ -471,11 +513,13 @@ export interface Standing {
   /** Swiss: rounds sat out (each worth a point) and the Buchholz tie-break; 0 and null otherwise. */
   byes: number
   buchholz: number | null
+  /** Left an online tournament while it was running. */
+  withdrawn: boolean
 }
 
 export interface TournamentDetail {
   summary: TournamentSummary
-  participants: { player: PlayerRef; seed: number | null }[]
+  participants: { player: PlayerRef; seed: number | null; withdrawn: boolean }[]
   rounds: { number: number; name: string; matches: Match[] }[]
   standings: Standing[] | null
   currentRound: number | null
@@ -485,6 +529,29 @@ export interface TournamentDetail {
   canManage: boolean
   canJoin: boolean
   joined: boolean
+  /** Online, rounds started by hand: the organiser can start {@code nextRound} now. */
+  canStartNextRound: boolean
+  nextRound: number | null
+  /** Online: the caller can leave the running tournament (the rest is lost by forfeit). */
+  canWithdraw: boolean
+}
+
+/** The new-tournament form. The online fields are for `mode: 'ONLINE'`. */
+export interface CreateTournament {
+  name: string
+  format: TournamentFormat
+  doubleRoundRobin: boolean
+  participantIds: number[]
+  rounds?: number
+  mode?: PlayMode
+  kind?: ClockKind
+  initialSeconds?: number
+  incrementSeconds?: number
+  daysPerMove?: number
+  rated?: boolean
+  autoAdvance?: boolean
+  startsAt?: string | null
+  autoStart?: boolean
 }
 
 export interface MyMatch {
@@ -588,6 +655,22 @@ export type EndReason =
   | 'AGREEMENT'
   | 'TIMEOUT'
   | 'TIMEOUT_VS_INSUFFICIENT'
+  /** Tournament games: no first move in time, or withdrew (on an aborted game: neither showed up). */
+  | 'FORFEIT'
+  /** Tournament games: a player withdrew from the tournament during the game. */
+  | 'WITHDREW'
+
+/** The tournament an online game was started for. {@code game}: which game of a knockout pairing (replays). */
+export interface TournamentGameRef {
+  id: number
+  name: string
+  format: TournamentFormat
+  matchId: number
+  round: number
+  totalRounds: number
+  game: number
+  armageddon: boolean
+}
 
 export interface TimeControl {
   kind: ClockKind
@@ -665,6 +748,8 @@ export interface OnlineGame {
   endedAt: string | null
   /** Changes whenever anything does, chat included. */
   version: number
+  /** The tournament it was started for, or null. */
+  tournament: TournamentGameRef | null
 }
 
 export interface ChatMessage {
@@ -692,6 +777,7 @@ export interface WatchGame {
   myColour: Colour | null
   startedAt: string
   lastMoveAt: string | null
+  tournament: TournamentGameRef | null
 }
 
 /** Fair play: the positions the engine is off for, as keys (see chess/fairPlay.ts); `version` changes with them. */

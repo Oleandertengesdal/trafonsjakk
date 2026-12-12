@@ -10,6 +10,7 @@ import { URGENT_MS } from './waiting'
 import MiniBoard from '../chess/MiniBoard'
 import { PlayerName } from '../chess/PlayerName'
 import { plainName } from '../../lib/names'
+import { tournamentGameLabel } from '../../i18n/rounds'
 
 
 export interface YourMovesProps {
@@ -78,6 +79,7 @@ export function YourMoveRow({ game: g, now }: { game: OnlineGame; now: number })
         />
         <span className="min-w-0 flex-1">
           <PlayerName name={opponent.realName} fit="clamp" nickname="below" className="font-medium" />
+          {g.tournament && <span className="mt-0.5 block text-[0.8125rem] font-medium text-accent [overflow-wrap:anywhere]">{tournamentGameLabel(t, g.tournament)}</span>}
           <span className="mt-0.5 block text-[0.8125rem] text-muted">
             {g.timeControl.kind === 'DAILY' ? p.dailyLabel(g.timeControl.daysPerMove) : g.timeControl.label}
             {' · '}

@@ -6,6 +6,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
 import { plainName } from '../../lib/names'
 import type { Waiting } from './waiting'
+import { tournamentGameLabel } from '../../i18n/rounds'
 
 export function WaitingBar({ waiting: w }: { waiting: Waiting | null }) {
   const { t, f } = useI18n()
@@ -19,7 +20,9 @@ export function WaitingBar({ waiting: w }: { waiting: Waiting | null }) {
         ? p.challengedYou(plainName(w.challenger))
         : p.waitingSummary(w.games, w.challenges)
   const phrase = w.clockRunning ? p.clockRunning : w.deadline ? p.moveBy(f.relative(w.deadline)) : null
-  const when = phrase && phrase.charAt(0).toLocaleUpperCase() + phrase.slice(1)
+  const capitalised = phrase && phrase.charAt(0).toLocaleUpperCase() + phrase.slice(1)
+  // A tournament game says which: "Julecupen · Runde 2 · Your clock is running"
+  const when = w.tournament ? [tournamentGameLabel(t, w.tournament), capitalised].filter(Boolean).join(' · ') : capitalised
   const action = w.opponent !== null ? p.playMove : w.challenger !== null ? p.answerChallenge : p.seeAll
 
   return (

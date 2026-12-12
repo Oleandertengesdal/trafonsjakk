@@ -1,7 +1,7 @@
 // The clock of an online game, as the page shows it. The server keeps the real clock; between answers
 // the page counts down by itself from the moment the answer arrived (not the server's timestamp, so a
 // wrong clock on the phone doesn't matter).
-import type { Colour, OnlineClock, TimeControl } from '../api/types'
+import type { ClockKind, Colour, OnlineClock, TimeControl } from '../api/types'
 
 export interface LivePreset {
   initialSeconds: number
@@ -64,4 +64,23 @@ export type Speed = 'BULLET' | 'BLITZ' | 'RAPID' | 'CLASSICAL'
 export function speedOf(tc: Pick<TimeControl, 'initialSeconds' | 'incrementSeconds'>): Speed {
   const estimate = tc.initialSeconds + 40 * tc.incrementSeconds
   return estimate < 180 ? 'BULLET' : estimate < 480 ? 'BLITZ' : estimate < 1500 ? 'RAPID' : 'CLASSICAL'
+}
+
+/** A time control as the picker holds it (challenges and online tournaments). */
+export interface TimeControlValue {
+  kind: ClockKind
+  /** Index into LIVE_PRESETS, as a string. */
+  preset: string
+  /** Days per move, as a string. */
+  days: string
+}
+
+export const DEFAULT_TIME_CONTROL: TimeControlValue = { kind: 'LIVE', preset: '2', days: '3' }
+
+/** The request fields for a time control (as challenges and tournaments take them). */
+export function timeControlFields(v: TimeControlValue) {
+  const live = LIVE_PRESETS[Number(v.preset)]
+  return v.kind === 'LIVE'
+    ? { kind: v.kind, initialSeconds: live.initialSeconds, incrementSeconds: live.incrementSeconds }
+    : { kind: v.kind, daysPerMove: Number(v.days) }
 }

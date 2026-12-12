@@ -32,6 +32,7 @@ import no.trafonsjakk.online.OnlineDtos.Lobby;
 import no.trafonsjakk.online.OnlineDtos.MoveRequest;
 import no.trafonsjakk.online.OnlineDtos.OnlineGameDto;
 import no.trafonsjakk.online.OnlineDtos.TimeControlDto;
+import no.trafonsjakk.online.OnlineDtos.TournamentGameRef;
 import no.trafonsjakk.online.OnlineDtos.Watch;
 import no.trafonsjakk.online.OnlineDtos.WatchGameDto;
 import no.trafonsjakk.push.PushEvents.ChallengeReceived;
@@ -40,6 +41,10 @@ import no.trafonsjakk.rating.RatingHistory;
 import no.trafonsjakk.rating.RatingHistoryRepository;
 import no.trafonsjakk.rating.RatingService;
 import no.trafonsjakk.rating.RatingService.Stakes;
+import no.trafonsjakk.tournament.TournamentRepository;
+import no.trafonsjakk.tournament.TournamentService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import no.trafonsjakk.user.PlayerRef;
 import no.trafonsjakk.user.User;
 import no.trafonsjakk.user.UserRepository;
@@ -84,11 +89,23 @@ public class OnlineGameService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final TransactionTemplate readOnly;
+    private final TournamentService tournaments;
+    private final TournamentRepository tournamentRows;
+    private final java.util.concurrent.atomic.AtomicLong lastLazySweep = new java.util.concurrent.atomic.AtomicLong();
+    /** Tests only: runs between reading a tournament's games and locking them (see {@link #lockTournamentGames}). */
+    private volatile Runnable afterReadingTournamentGames = () -> { };
+
+    private static final Logger log = LoggerFactory.getLogger(OnlineGameService.class);
+    /** Reading a tournament's games and locking them is retried this often while new games keep appearing. */
+    static final int LOCK_ATTEMPTS = 5;
 
     public OnlineGameService(OnlineGameRepository onlineGames, OnlineChallengeRepository challenges, UserRepository users,
                              GameService games, RatingService ratings, RatingHistoryRepository history,
                              ApplicationEventPublisher events, OnlineChat chat, JdbcTemplate jdbc,
-                             PlatformTransactionManager txManager) {
+                             PlatformTransactionManager txManager, TournamentService tournaments,
+                             TournamentRepository tournamentRows) {
+        this.tournaments = tournaments;
+        this.tournamentRows = tournamentRows;
         this.chat = chat;
         this.onlineGames = onlineGames;
         this.challenges = challenges;
@@ -107,6 +124,7 @@ public class OnlineGameService {
 
     public Lobby lobby(CurrentUser actor) {
         sweep();
+        tournaments.sweepOnlineIfDue();
         Instant now = Instant.now();
         return readOnly.execute(s -> {
             List<OnlineChallenge> open = challenges.findOpen(now);
@@ -155,7 +173,8 @@ public class OnlineGameService {
             return Optional.empty();
         }
         Instant at = Instant.now();
-        List<WatchGameDto> all = active.stream().map(g -> watchDto(g, actor, at)).toList();
+        Map<Long, TournamentGameRef> refs = refs(active);
+        List<WatchGameDto> all = active.stream().map(g -> watchDto(g, actor, at, refs.get(g.getId()))).toList();
         List<WatchGameDto> live = all.stream().filter(g -> g.timeControl().kind() == TimeControl.Kind.LIVE)
                 .sorted(Comparator.comparingInt((WatchGameDto g) -> -(g.white().rating() + g.black().rating()))
                         .thenComparingLong(WatchGameDto::id))
@@ -179,17 +198,24 @@ public class OnlineGameService {
         }
     }
 
-    private static WatchGameDto watchDto(OnlineGame g, CurrentUser actor, Instant now) {
+    private static WatchGameDto watchDto(OnlineGame g, CurrentUser actor, Instant now, TournamentGameRef tournament) {
         Clock c = g.clock();
         ChessGame board = g.board();
-        boolean liveClock = g.timeControl().live();
-        Instant firstMoveBy = c.abortable() ? (liveClock ? c.turnStartedAt().plus(Clock.FIRST_MOVE_LIMIT) : c.deadline()) : null;
-        ClockDto clock = new ClockDto(c.remainingMs(Color.WHITE, now), c.remainingMs(Color.BLACK, now), c.running(),
-                c.toMove(), now, firstMoveBy, c.running() ? c.deadline() : null);
         return new WatchGameDto(g.getId(), PlayerRef.of(g.getWhite(), GameMode.ONLINE),
                 PlayerRef.of(g.getBlack(), GameMode.ONLINE), g.isRated(), TimeControlDto.of(g.timeControl()),
-                g.getPlies(), g.getLastMove(), board.position().fen(), board.position().turn(), clock,
-                g.colourOf(actor.id()), g.getStartedAt(), g.getPlies() == 0 ? null : c.turnStartedAt());
+                g.getPlies(), g.getLastMove(), board.position().fen(), board.position().turn(), ClockDto.of(g, now),
+                g.colourOf(actor.id()), g.getStartedAt(), g.getPlies() == 0 ? null : c.turnStartedAt(), tournament);
+    }
+
+    /** The tournament of each game started for one, by game id. */
+    private Map<Long, TournamentGameRef> refs(Collection<OnlineGame> list) {
+        Map<Long, Long> matchIds = new HashMap<>();
+        for (OnlineGame g : list) {
+            if (g.getTournamentMatchId() != null) {
+                matchIds.put(g.getId(), g.getTournamentMatchId());
+            }
+        }
+        return matchIds.isEmpty() ? Map.of() : tournaments.refsFor(matchIds);
     }
 
     /**
@@ -198,7 +224,8 @@ public class OnlineGameService {
      */
     public Optional<OnlineGameDto> get(long id, CurrentUser actor, Long since) {
         Instant now = Instant.now();
-        OnlineGame peek = readOnly.execute(s -> onlineGames.findById(id).orElseThrow(OnlineGameService::notFound));
+        OnlineGame peek = readOnly.execute(s -> onlineGames.findWithPlayers(id).orElseThrow(OnlineGameService::notFound));
+        markPresent(peek, actor);
         if (peek.active() && due(peek.clock(), now)) {
             tx.executeWithoutResult(s -> settle(lockGame(id), Instant.now()));
         } else if (since != null && since == peek.getVersion()) {
@@ -207,14 +234,64 @@ public class OnlineGameService {
         return Optional.of(readOnly.execute(s -> dto(loadGame(id), actor, Instant.now())));
     }
 
+    /**
+     * Tournament games: a player opening the game has shown up, which matters if White never makes a first move
+     * (Black then wins by forfeit; with neither there, nobody does). Once per player and game: a conditional UPDATE
+     * that doesn't change the version, so pages polling for changes aren't disturbed. Only before the first-move
+     * deadline: afterwards the game is settled as it stood.
+     */
+    private void markPresent(OnlineGame g, CurrentUser actor) {
+        if (!g.inTournament() || !g.active()) {
+            return;
+        }
+        // Only while the first moves can still come: opening the game after White's window has passed doesn't count
+        Instant by = g.clock().firstMoveBy();
+        if (by == null || !Instant.now().isBefore(by)) {
+            return;
+        }
+        Color c = g.colourOf(actor.id());
+        if (c == null || g.present(c)) {
+            return;
+        }
+        String column = c == Color.WHITE ? "white_present" : "black_present";
+        jdbc.update("UPDATE online_games SET " + column + " = TRUE WHERE id = ? AND NOT " + column, g.getId());
+    }
+
     /** Ends games whose time is up. Also run by the lobby, so it's right even if the scheduler never ran. */
-    @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
     public void sweep() {
         Instant now = Instant.now();
         List<Long> due = readOnly.execute(s -> onlineGames.findActive().stream()
                 .filter(g -> due(g.clock(), now)).map(OnlineGame::getId).toList());
         for (Long id : due) {
-            tx.executeWithoutResult(s -> settle(lockGame(id), Instant.now()));
+            // One game that can't be settled mustn't stop the others, or the page that asked
+            try {
+                tx.executeWithoutResult(s -> settle(lockGame(id), Instant.now()));
+            } catch (RuntimeException e) {
+                log.warn("Online game {}: couldn't settle it", id, e);
+            }
+        }
+    }
+
+    /** {@link #sweep}, at most every 15 seconds: for pages that poll often (an online tournament's page). */
+    public void sweepIfDue() {
+        long now = System.currentTimeMillis();
+        long last = lastLazySweep.get();
+        if (now - last < 15_000 || !lastLazySweep.compareAndSet(last, now)) {
+            return;
+        }
+        sweep();
+    }
+
+    /**
+     * Every minute: ends games whose time is up, then lets online tournaments catch up (start at their start time,
+     * recover a round a crash left half done; see {@link TournamentService#sweepOnline}).
+     */
+    @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
+    public void scheduledSweep() {
+        try {
+            sweep();
+        } finally {
+            tournaments.sweepOnline(Instant.now());
         }
     }
 
@@ -229,7 +306,11 @@ public class OnlineGameService {
         }
         Clock c = g.clock();
         if (c.abortDue(now)) {
-            g.abort(now);
+            if (g.inTournament()) {
+                noFirstMove(g, c.toMove(), now);
+            } else {
+                g.abort(now);
+            }
             return true;
         }
         Color flagged = c.timedOut(now);
@@ -238,6 +319,19 @@ public class OnlineGameService {
             return true;
         }
         return false;
+    }
+
+    /**
+     * A tournament game where {@code late} didn't make their first move in time: they lose by forfeit, unless White
+     * never moved and Black never showed up either, when neither gets the point.
+     */
+    private void noFirstMove(OnlineGame g, Color late, Instant now) {
+        if (late == Color.WHITE && !g.present(Color.BLACK)) {
+            g.noShow(now);
+            tournaments.onlineGameEnded(g.getId());
+        } else {
+            finish(g, Ending.forfeit(late), now);
+        }
     }
 
     // ---- challenges ---------------------------------------------------------------------------------------
@@ -391,8 +485,8 @@ public class OnlineGameService {
 
     public OnlineGameDto resign(long id, CurrentUser actor) {
         return command(id, actor, (g, me, now) -> {
-            // Before both have moved there's nothing to lose yet: the game is just called off
-            if (g.clock().abortable()) {
+            // Before both have moved there's nothing to lose yet: the game is just called off (not in a tournament)
+            if (g.clock().abortable() && !g.inTournament()) {
                 g.abort(now);
             } else {
                 finish(g, Ending.resignation(me), now);
@@ -403,6 +497,9 @@ public class OnlineGameService {
 
     public OnlineGameDto abort(long id, CurrentUser actor) {
         return command(id, actor, (g, me, now) -> {
+            if (g.inTournament()) {
+                throw ApiException.conflict("online.tournament_game", "A tournament game can't be called off: resign instead");
+            }
             if (!g.clock().abortable()) {
                 throw ApiException.conflict("online.cannot_abort", "Both players have moved: resign or offer a draw instead");
             }
@@ -413,6 +510,7 @@ public class OnlineGameService {
 
     public OnlineGameDto offerDraw(long id, CurrentUser actor) {
         return command(id, actor, (g, me, now) -> {
+            requireDrawAllowed(g);
             long opponent = g.player(me.other()).getId();
             if (Objects.equals(g.getDrawOfferBy(), opponent)) {
                 finish(g, Ending.agreement(), now); // both want a draw
@@ -428,6 +526,7 @@ public class OnlineGameService {
             if (!Objects.equals(g.getDrawOfferBy(), g.player(me.other()).getId())) {
                 throw noDrawOffer();
             }
+            requireDrawAllowed(g);
             finish(g, Ending.agreement(), now);
             return Result.OK;
         });
@@ -488,15 +587,112 @@ public class OnlineGameService {
 
     /**
      * Ends the game with a result. A rated game becomes a confirmed game and the online ratings are
-     * recomputed, which clears the persistence context: callers reload the game afterwards.
+     * recomputed, which clears the persistence context: callers reload the game afterwards. A tournament game's
+     * result goes into the tournament (before the ratings: the same lock order everywhere, game → tournament →
+     * ratings). A tournament game is only rated once both players have moved (not a forfeit or an early resignation).
      */
     private void finish(OnlineGame g, Ending ending, Instant now) {
         g.finish(ending, now);
-        if (g.isRated()) {
+        boolean rated = g.isRated() && (!g.inTournament() || (g.getPlies() >= 2 && ending.reason() != EndReason.FORFEIT));
+        if (rated) {
             long gameId = games.recordOnline(g.getWhite().getId(), g.getBlack().getId(), g.getCreatedBy().getId(),
-                    ending.result(), now, g.getMoves(), g.timeControl().label());
+                    ending.result(), now, g.getMoves(), g.timeControl().label(), g.getTournamentMatchId());
             g.becameGame(gameId);
+        }
+        if (g.inTournament()) {
+            tournaments.onlineGameEnded(g.getId());
+        }
+        if (rated) {
             ratings.recomputeFrom(now);
+        }
+    }
+
+    // ---- tournaments --------------------------------------------------------------------------------------
+
+    /**
+     * Leaves a running online tournament ({@code playerId}: someone else, by the organiser or an admin). Their game
+     * being played is lost (by resignation, or by forfeit before both have moved) and their remaining pairings are
+     * forfeited (see {@link TournamentService#withdraw}). The game is locked before the tournament, as when a game ends.
+     */
+    public void withdraw(long tournamentId, Long playerId, CurrentUser actor) {
+        long who = playerId == null ? actor.id() : playerId;
+        inTournamentTransaction(() -> {
+            List<Long> playing = lockTournamentGames(tournamentId,
+                    () -> onlineGames.findActiveIdsInTournamentFor(tournamentId, who));
+            tournaments.withdraw(tournamentId, playerId, actor);
+            Instant now = Instant.now();
+            for (Long id : playing) {
+                OnlineGame g = lockGame(id); // a finished game may have cleared the persistence context
+                if (settle(g, now) || !g.active()) {
+                    continue;
+                }
+                finish(g, Ending.withdrawal(g.colourOf(who)), now);
+            }
+        });
+    }
+
+    /** Cancels an online tournament: its games being played are called off without a result. */
+    public void cancelTournament(long tournamentId, CurrentUser actor) {
+        inTournamentTransaction(() -> {
+            List<Long> playing = lockTournamentGames(tournamentId, () -> onlineGames.findActiveIdsInTournament(tournamentId));
+            tournaments.cancel(tournamentId, actor);
+            Instant now = Instant.now();
+            for (Long id : playing) {
+                OnlineGame g = lockGame(id);
+                if (g.active()) {
+                    g.abort(now);
+                }
+            }
+        });
+    }
+
+    /** Thrown inside the transaction when new games appeared before the tournament was locked: start over. */
+    private static final class GamesChanged extends RuntimeException {
+        GamesChanged() {
+            super(null, null, false, false);
+        }
+    }
+
+    /** Runs {@code work} in a transaction, again (from the start) if it found that the tournament's games changed. */
+    private void inTournamentTransaction(Runnable work) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                tx.executeWithoutResult(s -> work.run());
+                return;
+            } catch (GamesChanged e) {
+                if (attempt >= LOCK_ATTEMPTS) {
+                    throw ApiException.conflict("tournament.busy", "The tournament is changing right now. Try again.");
+                }
+            }
+        }
+    }
+
+    /**
+     * Locks the games {@code read} finds, then the tournament (game → tournament, the order used everywhere), and
+     * reads again: a round started in between (its last game ended at that moment) brings games that aren't locked,
+     * so the transaction is started over ({@link GamesChanged}). Once the tournament is locked no new game can appear.
+     */
+    private List<Long> lockTournamentGames(long tournamentId, java.util.function.Supplier<List<Long>> read) {
+        List<Long> ids = read.get();
+        afterReadingTournamentGames.run();
+        ids.forEach(this::lockGame);
+        tournamentRows.findByIdForUpdate(tournamentId)
+                .orElseThrow(() -> ApiException.notFound("tournament.not_found", "Tournament not found"));
+        if (!new java.util.HashSet<>(ids).containsAll(read.get())) {
+            throw new GamesChanged();
+        }
+        return ids;
+    }
+
+    /** Tests only: something to run between reading a tournament's games and locking them, to provoke a race. */
+    public void afterReadingTournamentGames(Runnable hook) {
+        this.afterReadingTournamentGames = hook == null ? () -> { } : hook;
+    }
+
+    /** A tournament game: no draw before both players have moved (a draw there would be a result without a game). */
+    private static void requireDrawAllowed(OnlineGame g) {
+        if (g.inTournament() && g.getPlies() < 2) {
+            throw ApiException.conflict("online.draw_too_early", "In a tournament game, a draw needs a move from each player first");
         }
     }
 
@@ -532,16 +728,14 @@ public class OnlineGameService {
     }
 
     private List<OnlineGameDto> dtos(Collection<OnlineGame> list, CurrentUser actor, Instant now, boolean detail) {
+        Map<Long, TournamentGameRef> refs = refs(list);
         List<Long> gameIds = list.stream().map(OnlineGame::getGameId).filter(Objects::nonNull).toList();
         Map<Long, List<RatingHistory>> byGame = gameIds.isEmpty() ? new HashMap<>()
                 : history.findByGameIdIn(gameIds).stream().collect(Collectors.groupingBy(RatingHistory::getGameId));
         return list.stream().map(g -> {
             Clock c = g.clock();
             ChessGame board = g.board();
-            boolean liveClock = g.timeControl().live();
-            Instant firstMoveBy = c.abortable() ? (liveClock ? c.turnStartedAt().plus(Clock.FIRST_MOVE_LIMIT) : c.deadline()) : null;
-            ClockDto clock = new ClockDto(c.remainingMs(Color.WHITE, now), c.remainingMs(Color.BLACK, now), c.running(),
-                    c.toMove(), now, firstMoveBy, c.running() ? c.deadline() : null);
+            ClockDto clock = ClockDto.of(g, now);
             Color mine = g.colourOf(actor.id());
             boolean player = detail && mine != null;
             Stakes stakes = player && g.isRated() && g.active()
@@ -551,8 +745,8 @@ public class OnlineGameService {
                     PlayerRef.of(g.getBlack(), GameMode.ONLINE), g.isRated(), TimeControlDto.of(g.timeControl()),
                     g.getStatus(), g.getResult(), g.getEndReason(), g.getMoves(), g.getPlies(), g.getLastMove(),
                     board.position().fen(), board.position().turn(), clock, g.getDrawOfferBy(), mine,
-                    mine != null && c.abortable(), g.getGameId(), ratingChange(g, byGame.get(g.getGameId())),
-                    stakes, messages, g.getStartedAt(), g.getEndedAt(), g.getVersion());
+                    mine != null && c.abortable() && !g.inTournament(), g.getGameId(), ratingChange(g, byGame.get(g.getGameId())),
+                    stakes, messages, g.getStartedAt(), g.getEndedAt(), g.getVersion(), refs.get(g.getId()));
         }).toList();
     }
 

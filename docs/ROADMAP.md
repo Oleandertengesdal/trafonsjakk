@@ -12,7 +12,7 @@ These were agreed before any code was written.
 | Logging a result | A player (or an admin) logs it → **the opponent confirms** → it counts. No reply within **48 h** → auto-confirmed. The opponent can dispute → an admin resolves. |
 | Sign-up | **Invite codes only.** Any member can create single-use codes that expire after 7 days. The very first account uses a bootstrap code from an environment variable and becomes admin. |
 | Roles | `USER`, `ADMIN`. Admins resolve disputes, correct or void results, manage users and can cancel any tournament. |
-| Tournaments | Round-robin (single or double) and single-elimination. Created by any member; started by the creator or an admin. Tournament games are rated. |
+| Tournaments | Round-robin (single or double), single-elimination and Swiss, over the board or online. Created by any member; started by the creator or an admin. Tournament games are rated (online: the organiser chooses). |
 | UI language | **Norwegian (bokmål) by default, English available**; switch anywhere, remembered per device. Server errors are translated via error codes. |
 | Look | **Light "Trafon facade" theme** (cream, Trafon red, slate) with a dark option, inspired by the Trafon building; no third-party branding |
 | Hosting | Vercel (frontend + `/api` proxy) · Render free web service (Docker) · Neon free PostgreSQL |
@@ -159,6 +159,19 @@ For the Christmas holidays, when the group is spread out: play each other on the
 
 Verified by: perft (20 positions up to depth 4) and 47 rules tests (notation and disambiguation, castling rights, en passant, promotion, every drawn ending), 24 clock and ending tests, 41 API tests (challenges, races on accepting and moving, illegal and repeated moves, every ending, timeouts and late moves, cancelling, casual games, daily deadlines, the separate rating and where it starts, polling with `since`, chat and its limits, rating stakes), 9 watch API tests (who may call it, contents, nothing leaked, finished and cancelled games left out, order, polling) and 6 fair-play API tests, deadline reminders (26 schedule tests: the night on both sides of midnight, the exact boundaries, both summer time changes, 1- and 7-day games, a reminder missed while the server slept; 8 API tests against stand-ins for Google Chat and a push service: the texts and link, sent once, again after the next move for the other player, nothing for ended games, first moves, clock games or a passed deadline, the player's phone only in the night, four sweeps at once sending one), year-in-review tests, and frontend tests for the clock display, the board, the game, lobby, Watch and TV pages, and that nothing analyses a game being played.
 
+## Online tournaments (December 2026)
+
+The same formats as at the club (round-robin, knockout, Swiss), played online: with a clock on an agreed evening (3+2, 10+5…) or daily over a few weeks (1–7 days per move).
+
+- **Creating:** "Over brettet" or "På nett"; online with the challenge form's time-control picker, rated or casual, "start the next round by itself" (on by default) and, for clock tournaments, an optional start time shown prominently, with "start by itself then".
+- **Each round starts its games by itself** with the pairing's colours; players get a push notification and the game shows up in the lobby, the waiting bar and the home page's "your move" card with the tournament's name. The club chat gets one message per round ("Runde 2 i Julecupen har startet – 4 partier, 10+5") and one when it's over.
+- **Results count by themselves** (no confirmation), the table updates, and the next round starts when the last game of a round ends (or when the organiser presses "Start runde N"). Knockout draws are replayed with colours reversed; the third game is armageddon.
+- **No-shows:** a tournament game can't be called off. Whoever doesn't make a first move in time (3 minutes with a clock) loses by forfeit; if neither showed up, both lose. Withdrawing forfeits the rest.
+- **The tournament page** shows the round's games as live cards with mini boards and ticking clocks, your own game first with "Ditt trekk"; the list marks online tournaments ("Nett · 10+5"); the game page says "Julecupen · Runde 2" with a link back; Watch and TV show the tournament on the card.
+- **Safe under races and crashes:** two games ending at once start the next round once; the minute sweep repairs a round a crash left half done and starts tournaments at their start time.
+
+Verified by 20 API tests (every format with clock and daily games, colours, auto-advance and the organiser's button, the final round, knockout replays and armageddon, byes, forfeits and double forfeits, withdrawals, two results at once, sweep recovery and auto-start, validation, authorisation, cancelling, over-the-board tournaments unchanged, watch and fair play) plus chat and push tests, unit tests for the clock and double forfeits, frontend tests for the form, list, live cards, organiser controls, game header and waiting bar, and a browser run of a Swiss, a daily round-robin and a knockout with a replay.
+
 ## Puzzles and training (December 2026)
 
 - **Puzzles:** 19 398 puzzles from the Lichess puzzle database (CC0), bundled with the API (`scripts/build_puzzles.py`) and loaded at startup. A rated trainer near your puzzle rating (Glicko-2 against the puzzle's own rating; only the first try at a puzzle counts, a hint or "show solution" counts as missed), optionally by theme, with your statistics per theme and a rating graph.
@@ -183,7 +196,6 @@ An audit against Nielsen's heuristics, WCAG 2.2 AA and mobile conventions, then 
 
 - Nynorsk as a third language
 - Separate online rating pools per time control (blitz/rapid/daily), once there are enough online games
-- Online games as tournament games
 - Takebacks (casual games) online
 - Season resets / yearly leaderboards
 - More badges next to player of the month ("Giant slayer": beat someone 200+ above you)

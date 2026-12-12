@@ -46,6 +46,7 @@ function game(id: number, over: Partial<OnlineGame> = {}): OnlineGame {
     startedAt: new Date().toISOString(),
     endedAt: null,
     version: 1,
+    tournament: null,
     ...over,
   }
 }

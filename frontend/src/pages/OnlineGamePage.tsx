@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Flag, Handshake, Loader2, RotateCcw, Telescope, Volume2, VolumeX, X } from 'lucide-react'
+import { Flag, Handshake, Loader2, RotateCcw, Telescope, Trophy, Volume2, VolumeX, X } from 'lucide-react'
+import { tournamentGameLabel } from '../i18n/rounds'
 import { ApiError } from '../api/client'
 import { gamesApi, onlineApi } from '../api/endpoints'
 import { LOBBY_KEY, syncLobby } from '../api/lobbyCache'
@@ -293,9 +294,13 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
   const drawFromMe = mine !== null && g.drawOfferBy === player(mine).id
   const chat = mine !== null && <GameChatPanel game={g} mine={mine} onSend={say} />
 
+  // A tournament game belongs to its tournament: the way back goes there, and the page says which round it is
+  const tournament = g.tournament
+  const back = tournament ? { to: `/tournaments/${tournament.id}`, label: tournament.name } : { to: '/play', label: t.nav.play }
   const header = (
     <>
-      <BackLink to="/play" className="mb-3">{t.nav.play}</BackLink>
+      <BackLink to={back.to} className="mb-3">{back.label}</BackLink>
+      {tournament && <TournamentTag game={g} />}
       <PageHeader
         title={
           <>
@@ -316,15 +321,22 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
           <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between">
             <Result game={g} />
             <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
-              {mine !== null && (
+              {mine !== null && !tournament && (
                 <Button onClick={() => void rematch()} loading={busy}>
                   <RotateCcw aria-hidden className="size-4" />
                   {p.rematch}
                 </Button>
               )}
-              <ButtonLink to="/play" variant="secondary">
-                {p.back}
-              </ButtonLink>
+              {tournament ? (
+                <ButtonLink to={`/tournaments/${tournament.id}`}>
+                  <Trophy aria-hidden className="size-4" />
+                  {p.backToTournament}
+                </ButtonLink>
+              ) : (
+                <ButtonLink to="/play" variant="secondary">
+                  {p.back}
+                </ButtonLink>
+              )}
               {g.gameId && (
                 <ButtonLink to={`/games/${g.gameId}`} variant="ghost">
                   {p.openGame}
@@ -367,10 +379,13 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
       {/* On a phone the board comes first: just a line above it */}
       <div className="hidden lg:block">{header}</div>
       <div className="-mt-2 -mb-3 flex items-center justify-between gap-1 lg:hidden">
-        <BackLink to="/play" compact>{t.nav.play}</BackLink>
-        <h1 className="min-w-0 flex-1 font-display text-[1.0625rem] leading-snug font-semibold text-balance">
-          <PlayerName name={g.white.realName} nickname="hide" /> <span className="font-normal text-muted">{p.vs}</span> <PlayerName name={g.black.realName} nickname="hide" />
-        </h1>
+        <BackLink to={back.to} compact>{back.label}</BackLink>
+        <div className="min-w-0 flex-1">
+          {tournament && <TournamentTag game={g} compact />}
+          <h1 className="font-display text-[1.0625rem] leading-snug font-semibold text-balance">
+            <PlayerName name={g.white.realName} nickname="hide" /> <span className="font-normal text-muted">{p.vs}</span> <PlayerName name={g.black.realName} nickname="hide" />
+          </h1>
+        </div>
         <span className="shrink-0 text-sm text-muted">{g.timeControl.kind === 'DAILY' ? p.days(g.timeControl.daysPerMove) : g.timeControl.label}</span>
       </div>
 
@@ -440,10 +455,13 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
                     </Button>
                   ) : (
                     <>
-                      <Button variant="secondary" size="sm" onClick={() => void act(() => onlineApi.offerDraw(g.id), 'offerDraw')} disabled={busy || drawFromMe} loading={doing === 'offerDraw'}>
-                        <Handshake aria-hidden className="size-4" />
-                        {p.offerDraw}
-                      </Button>
+                      {/* A tournament game: no draw before both have moved (the server refuses it too) */}
+                      {!(g.tournament && g.plies < 2) && (
+                        <Button variant="secondary" size="sm" onClick={() => void act(() => onlineApi.offerDraw(g.id), 'offerDraw')} disabled={busy || drawFromMe} loading={doing === 'offerDraw'}>
+                          <Handshake aria-hidden className="size-4" />
+                          {p.offerDraw}
+                        </Button>
+                      )}
                       <Button variant="ghost" size="sm" onClick={() => setConfirmResign(true)} disabled={busy}>
                         <Flag aria-hidden className="size-4" />
                         {p.resign}
@@ -493,6 +511,24 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
         </div>
       </Dialog>
     </div>
+  )
+}
+
+/** "Julecupen · Runde 2", linking back to the tournament. */
+function TournamentTag({ game: g, compact = false }: { game: Received; compact?: boolean }) {
+  const { t } = useI18n()
+  const ref = g.tournament!
+  return (
+    <Link
+      to={`/tournaments/${ref.id}`}
+      className={cn(
+        'inline-flex max-w-full items-center gap-1.5 font-medium text-accent hover:underline',
+        compact ? 'text-[0.8125rem]' : 'mb-2 rounded-full bg-accent-soft px-3 py-1 text-[0.875rem]',
+      )}
+    >
+      <Trophy aria-hidden className={compact ? 'size-3.5 shrink-0' : 'size-4 shrink-0'} />
+      <span className="truncate">{tournamentGameLabel(t, ref)}</span>
+    </Link>
   )
 }
 
@@ -595,20 +631,34 @@ function Status({ game: g, now, myTurn, waiting }: { game: Received; now: number
         {waiting ? <Loader2 aria-hidden className="inline size-5 motion-safe:animate-spin" /> : myTurn ? p.yourMove : g.myColour ? p.waitingForMove(plainName(toMove.realName)) : p.moveTo(plainName(toMove.realName))}
       </p>
       {firstMoveLeft !== null && (
-        <p className="text-[0.9375rem] text-muted [overflow-wrap:anywhere]">{myTurn ? p.firstMove(firstMoveLeft) : p.firstMoveOpponent(plainName(toMove.realName), firstMoveLeft)}</p>
+        <p className="text-[0.9375rem] text-muted [overflow-wrap:anywhere]">
+          {g.tournament
+            ? myTurn
+              ? p.firstMoveTournament(leftText(p, firstMoveLeft))
+              : p.firstMoveOpponentTournament(plainName(toMove.realName), leftText(p, firstMoveLeft))
+            : myTurn
+              ? p.firstMove(firstMoveLeft)
+              : p.firstMoveOpponent(plainName(toMove.realName), firstMoveLeft)}
+        </p>
       )}
       {!live && g.clock.deadline && <p className="text-[0.9375rem] text-muted">{p.moveBy(f.relative(g.clock.deadline))}</p>}
     </div>
   )
 }
 
+/** "3 min", and seconds in the last minute: a tournament game gives three minutes for the first move. */
+function leftText(p: ReturnType<typeof useI18n>['t']['play'], seconds: number): string {
+  return seconds >= 60 ? p.minutesLeft(Math.ceil(seconds / 60)) : p.secondsLeft(seconds)
+}
+
 function Result({ game: g }: { game: Received }) {
   const p = useI18n().t.play
   if (g.status === 'ABORTED' || !g.result) {
+    const noShow = g.tournament && g.endReason === 'FORFEIT'
     return (
       <div className="flex flex-col gap-1">
-        <p className="font-display text-xl font-semibold">{p.aborted}</p>
-        <p className="text-[0.9375rem] text-muted">{p.abortedBody}</p>
+        <p className="font-display text-xl font-semibold">{noShow ? p.noShow : p.aborted}</p>
+        <p className="text-[0.9375rem] text-muted">{noShow ? p.noShowBody : p.abortedBody}</p>
       </div>
     )
   }
@@ -631,7 +681,9 @@ function Result({ game: g }: { game: Received }) {
           ))}
         </ul>
       )}
-      <p className="text-sm text-faint">{g.rated ? p.countsOnline : p.casualBody}</p>
+      <p className="text-sm text-faint">
+        {g.tournament ? (!g.rated ? p.tournamentCasual : g.gameId ? p.tournamentRated : p.tournamentUnrated) : g.rated ? p.countsOnline : p.casualBody}
+      </p>
     </div>
   )
 }

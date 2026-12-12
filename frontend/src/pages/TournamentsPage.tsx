@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Crown, Plus, Trophy } from 'lucide-react'
+import { CalendarClock, Crown, Globe, Plus, Trophy } from 'lucide-react'
 import { tournamentsApi } from '../api/endpoints'
 import type { TournamentSummary } from '../api/types'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -13,6 +13,7 @@ import { cn } from '../lib/cn'
 import { plainName } from '../lib/names'
 import { usePageTitle } from '../lib/usePageTitle'
 import { queryFallback } from '../components/feedback/PageState'
+import { clockLabel } from '../i18n/rounds'
 
 export function TournamentsPage() {
   const { t } = useI18n()
@@ -86,6 +87,7 @@ function Section({ title, items }: { title: string; items: TournamentSummary[] }
                       plainName(x.createdBy.realName),
                     )}
                   </span>
+                  {x.mode === 'ONLINE' && x.timeControl && <OnlineBadge tournament={x} />}
                 </span>
               </span>
               <span className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-line pt-3 text-[0.8125rem]">
@@ -97,6 +99,25 @@ function Section({ title, items }: { title: string; items: TournamentSummary[] }
         ))}
       </ul>
     </section>
+  )
+}
+
+/** "Nett · 10+5": played online, and with which clock; before the start, when it starts if that's agreed. */
+function OnlineBadge({ tournament: x }: { tournament: TournamentSummary }) {
+  const { t, f } = useI18n()
+  return (
+    <span className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem]">
+      <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 font-medium text-accent">
+        <Globe aria-hidden className="size-3.5" />
+        {t.tournaments.onlineBadge(clockLabel(t, x.timeControl!))}
+      </span>
+      {x.status === 'REGISTRATION' && x.startsAt && (
+        <span className="inline-flex items-center gap-1 text-muted">
+          <CalendarClock aria-hidden className="size-3.5" />
+          {t.tournaments.startsAt(f.dateTime(x.startsAt))}
+        </span>
+      )}
+    </span>
   )
 }
 

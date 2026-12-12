@@ -28,7 +28,7 @@ public final class SwissStandings {
             Acc b = acc.get(r.black());
             if (w != null && b != null) {
                 w.add(r.black(), r.whiteScore());
-                b.add(r.white(), 1 - r.whiteScore());
+                b.add(r.white(), r.blackScore());
             }
         }
         for (Long id : byes) {

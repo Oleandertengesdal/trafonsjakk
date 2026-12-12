@@ -20,12 +20,21 @@ import no.trafonsjakk.chess.Color;
  * </ul>
  * Times are stored as what was left when the turn started ({@code whiteMs}, {@code blackMs}) plus
  * when it started, so nothing has to tick on the server.
+ * <p>
+ * {@code firstMoveLimit}: how long a live game waits for each first move. A tournament game, which the server
+ * starts by itself, waits {@link #TOURNAMENT_FIRST_MOVE_LIMIT} (and missing it loses the game there).
  */
 public record Clock(TimeControl control, long whiteMs, long blackMs, Color toMove, int plies, Instant turnStartedAt,
-                    boolean running) {
+                    boolean running, Duration firstMoveLimit) {
 
     public static final Duration LAG_ALLOWANCE = Duration.ofMillis(1500);
     public static final Duration FIRST_MOVE_LIMIT = Duration.ofSeconds(60);
+    public static final Duration TOURNAMENT_FIRST_MOVE_LIMIT = Duration.ofMinutes(3);
+
+    public Clock(TimeControl control, long whiteMs, long blackMs, Color toMove, int plies, Instant turnStartedAt,
+                 boolean running) {
+        this(control, whiteMs, blackMs, toMove, plies, turnStartedAt, running, FIRST_MOVE_LIMIT);
+    }
 
     public static Clock start(TimeControl control, Instant now) {
         long bank = control.live() ? control.initialSeconds() * 1000L : 0;
@@ -64,7 +73,7 @@ public record Clock(TimeControl control, long whiteMs, long blackMs, Color toMov
                 b = left;
             }
         }
-        return new Clock(control, w, b, toMove.other(), plies + 1, now, running);
+        return new Clock(control, w, b, toMove.other(), plies + 1, now, running, firstMoveLimit);
     }
 
     /** Stops the clock (the game ended), keeping what the side to move had left. */
@@ -74,7 +83,7 @@ public record Clock(TimeControl control, long whiteMs, long blackMs, Color toMov
         }
         long w = remainingMs(Color.WHITE, now);
         long b = remainingMs(Color.BLACK, now);
-        return new Clock(control, control.live() ? w : 0, control.live() ? b : 0, toMove, plies, now, false);
+        return new Clock(control, control.live() ? w : 0, control.live() ? b : 0, toMove, plies, now, false, firstMoveLimit);
     }
 
     /** Time left for {@code side} at {@code now}: never below zero. Daily: until the deadline. */
@@ -118,13 +127,18 @@ public record Clock(TimeControl control, long whiteMs, long blackMs, Color toMov
         return !now.isBefore(deadline());
     }
 
-    /** One of the first two moves is overdue: the game should be cancelled without a result. */
+    /** One of the first two moves is overdue: the game should be cancelled without a result (in a tournament: lost). */
     public boolean abortDue(Instant now) {
+        Instant limit = firstMoveBy();
+        return limit != null && !now.isBefore(limit);
+    }
+
+    /** While one of the first two moves is awaited: when it has to have come. Null otherwise. */
+    public Instant firstMoveBy() {
         if (!abortable()) {
-            return false;
+            return null;
         }
-        Instant limit = control.live() ? turnStartedAt.plus(FIRST_MOVE_LIMIT) : deadline();
-        return !now.isBefore(limit);
+        return control.live() ? turnStartedAt.plus(firstMoveLimit) : deadline();
     }
 
     /** Before both players have moved, either may call the game off. */

@@ -18,4 +18,13 @@ public enum GameResult {
     public boolean isDecisive() {
         return this != DRAW;
     }
+
+    /** The same result seen from the other side of the board (colours swapped). */
+    public GameResult reversed() {
+        return switch (this) {
+            case WHITE_WIN -> BLACK_WIN;
+            case BLACK_WIN -> WHITE_WIN;
+            case DRAW -> DRAW;
+        };
+    }
 }

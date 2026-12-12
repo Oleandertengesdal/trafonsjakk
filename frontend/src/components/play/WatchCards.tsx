@@ -1,6 +1,7 @@
 // The games on the Watch page: a clock game as a board with both clocks ticking, a daily game as a small
 // board with whose move it is and the deadline. Positions and clocks only: no moves, no engine, no chat.
 import { Link } from 'react-router'
+import { Trophy } from 'lucide-react'
 import type { Colour, PlayerRef, WatchGame } from '../../api/types'
 import { useI18n } from '../../i18n/I18nProvider'
 import { cn } from '../../lib/cn'
@@ -10,9 +11,12 @@ import { Avatar } from '../chess/Avatar'
 import MiniBoard from '../chess/MiniBoard'
 import { Rating } from '../chess/PlayerLink'
 import { useClockLabel } from './useWatch'
+import { tournamentGameLabel } from '../../i18n/rounds'
 
 const other = (c: Colour): Colour => (c === 'WHITE' ? 'BLACK' : 'WHITE')
-const playerOf = (g: WatchGame, c: Colour): PlayerRef => (c === 'WHITE' ? g.white : g.black)
+/** What a clock needs to know about a game (a watched game, or a tournament's live card). */
+export type ClockGame = Pick<WatchGame, 'clock' | 'turn' | 'timeControl' | 'white' | 'black'>
+const playerOf = (g: ClockGame, c: Colour): PlayerRef => (c === 'WHITE' ? g.white : g.black)
 
 /** A clock game being played: both players with their clocks, the board between them. */
 export function LiveWatchCard({ game: g, receivedAt }: { game: WatchGame; receivedAt: number }) {
@@ -30,6 +34,7 @@ export function LiveWatchCard({ game: g, receivedAt }: { game: WatchGame; receiv
         aria-label={w.open(g.white.realName, g.black.realName, clockLabel, toMove)}
         className="group lift flex h-full flex-col gap-2 rounded-panel border border-line bg-surface p-3 shadow-panel hover:border-accent/50"
       >
+        {g.tournament && <TournamentLine game={g} />}
         <PlayerLine game={g} colour={top} receivedAt={receivedAt} />
         <MiniBoard fen={g.fen} lastMove={g.lastMove} orientation={bottom} label={w.board(g.white.realName, g.black.realName)} />
         <PlayerLine game={g} colour={bottom} receivedAt={receivedAt} />
@@ -43,6 +48,17 @@ export function LiveWatchCard({ game: g, receivedAt }: { game: WatchGame; receiv
         </p>
       </Link>
     </li>
+  )
+}
+
+/** The tournament a game is part of, above its card. */
+function TournamentLine({ game: g }: { game: WatchGame }) {
+  const { t } = useI18n()
+  return (
+    <p className="flex min-w-0 items-center gap-1.5 px-0.5 text-[0.8125rem] font-medium text-accent">
+      <Trophy aria-hidden className="size-3.5 shrink-0" />
+      <span className="truncate">{tournamentGameLabel(t, g.tournament!)}</span>
+    </p>
   )
 }
 
@@ -66,7 +82,7 @@ function PlayerLine({ game: g, colour, receivedAt }: { game: WatchGame; colour: 
 }
 
 /** One player's clock, counting down by itself while it's running (only the side to move ticks). */
-export function ClockFace({ game: g, colour, receivedAt, textSize = 'text-lg' }: { game: WatchGame; colour: Colour; receivedAt: number; textSize?: string }) {
+export function ClockFace({ game: g, colour, receivedAt, textSize = 'text-lg' }: { game: ClockGame; colour: Colour; receivedAt: number; textSize?: string }) {
   const p = useI18n().t.play
   const ticking = g.clock.running && g.clock.toMove === colour && g.clock.firstMoveBy === null
   const now = useNow(ticking, 100)
@@ -128,6 +144,12 @@ export function DailyWatchCard({ game: g, now }: { game: WatchGame; now: number 
             {label} · {w.move(Math.floor(g.plies / 2) + 1)}
             {g.myColour && ` · ${w.yours}`}
           </span>
+          {g.tournament && (
+            <span className="flex min-w-0 items-center gap-1 text-[0.75rem] font-medium text-accent">
+              <Trophy aria-hidden className="size-3 shrink-0" />
+              <span className="truncate">{tournamentGameLabel(t, g.tournament)}</span>
+            </span>
+          )}
         </span>
       </Link>
     </li>

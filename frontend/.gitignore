@@ -1,0 +1,3 @@
+
+# Also a symlink named node_modules (a trailing slash only matches directories)
+node_modules

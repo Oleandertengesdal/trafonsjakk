@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Check, Trophy } from 'lucide-react'
 import { tournamentsApi, usersApi } from '../api/endpoints'
 import { invalidateResults } from '../api/queryClient'
-import type { TournamentFormat } from '../api/types'
+import type { PlayMode, TournamentFormat } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { Avatar } from '../components/chess/Avatar'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -22,6 +22,8 @@ import { PlayerName } from '../components/chess/PlayerName'
 import { usePageTitle } from '../lib/usePageTitle'
 import { useFocusInvalid } from '../lib/useFocusInvalid'
 import { BackLink } from '../components/feedback/BackLink'
+import { TimeControlPicker } from '../components/play/TimeControlPicker'
+import { DEFAULT_TIME_CONTROL, timeControlFields, type TimeControlValue } from '../lib/onlineClock'
 
 const MAX_PLAYERS = 32
 
@@ -40,6 +42,14 @@ export function TournamentNewPage() {
   const [swissRounds, setSwissRounds] = useState<number | null>(null)
   const [selected, setSelected] = useState<Set<number>>(() => new Set([me!.id]))
   const [nameError, setNameError] = useState<string | undefined>()
+  const [mode, setMode] = useState<PlayMode>('OTB')
+  const [clock, setClock] = useState<TimeControlValue>(DEFAULT_TIME_CONTROL)
+  const [rated, setRated] = useState<'rated' | 'casual'>('rated')
+  const [autoAdvance, setAutoAdvance] = useState(true)
+  // A datetime-local value ("2026-12-19T19:00"), in the browser's time zone; empty for none
+  const [startsAt, setStartsAt] = useState('')
+  const [autoStart, setAutoStart] = useState(false)
+  const [startError, setStartError] = useState<string | undefined>()
 
   const create = useMutation({
     mutationFn: tournamentsApi.create,
@@ -74,20 +84,40 @@ export function TournamentNewPage() {
 
   const { ref: formRef, focusInvalid } = useFocusInvalid()
 
+  const online = mode === 'ONLINE'
+  // Only clock tournaments are played at an agreed time
+  const timed = online && clock.kind === 'LIVE' && startsAt !== ''
+
+  function startTimeError(value: string): string | undefined {
+    return value !== '' && Date.parse(value) < Date.now() ? tn.startInPast : undefined
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (!name.trim()) {
-      setNameError(tn.nameRequired)
+    const nameErr = name.trim() ? undefined : tn.nameRequired
+    const startErr = timed ? startTimeError(startsAt) : undefined
+    setNameError(nameErr)
+    setStartError(startErr)
+    if (nameErr || startErr) {
       focusInvalid()
       return
     }
-    setNameError(undefined)
     create.mutate({
       name: name.trim(),
       format,
       doubleRoundRobin: isDouble,
       participantIds: [...selected],
       rounds: format === 'SWISS' && swissRounds !== null ? swiss : undefined,
+      ...(online
+        ? {
+            mode,
+            ...timeControlFields(clock),
+            rated: rated === 'rated',
+            autoAdvance,
+            startsAt: timed ? new Date(startsAt).toISOString() : null,
+            autoStart: timed && autoStart,
+          }
+        : {}),
     })
   }
 
@@ -112,6 +142,15 @@ export function TournamentNewPage() {
               />
             )}
           </Field>
+          <Segmented<PlayMode>
+            label={tn.mode}
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'OTB', label: tn.modes.OTB, hint: tn.modeHints.OTB },
+              { value: 'ONLINE', label: tn.modes.ONLINE, hint: tn.modeHints.ONLINE },
+            ]}
+          />
           <Segmented<TournamentFormat>
             label={tn.format}
             value={format}
@@ -151,6 +190,56 @@ export function TournamentNewPage() {
           )}
         </Panel>
 
+        {online && (
+          <Panel title={tn.gameSettings}>
+            <div className="flex flex-col gap-6 px-5 pt-3 pb-5 sm:px-6 sm:pb-6">
+              <TimeControlPicker value={clock} onChange={setClock} />
+              <Segmented
+                label={t.play.rating}
+                value={rated}
+                onChange={setRated}
+                options={[
+                  { value: 'rated', label: t.play.ratedOptions.rated, hint: t.play.ratedHints.rated },
+                  { value: 'casual', label: t.play.ratedOptions.casual, hint: t.play.ratedHints.casual },
+                ]}
+              />
+              <label className="flex items-start gap-2.5 text-[0.9375rem]">
+                <input type="checkbox" checked={autoAdvance} onChange={(e) => setAutoAdvance(e.target.checked)} className="mt-1 size-4 accent-[var(--c-brand)]" />
+                <span>
+                  {tn.autoAdvance} <span className="block text-sm text-muted">{tn.autoAdvanceHint}</span>
+                </span>
+              </label>
+              {clock.kind === 'LIVE' && (
+                <div className="flex flex-col gap-3">
+                  <Field label={`${tn.startsAt} ${tn.startsAtOptional}`} hint={tn.startsAtHint} error={startError}>
+                    {(p) => (
+                      <Input
+                        {...p}
+                        type="datetime-local"
+                        className="w-full sm:w-64"
+                        value={startsAt}
+                        onChange={(e) => {
+                          setStartsAt(e.target.value)
+                          if (startError && !startTimeError(e.target.value)) setStartError(undefined)
+                        }}
+                        onBlur={(e) => setStartError(startTimeError(e.target.value))}
+                      />
+                    )}
+                  </Field>
+                  {startsAt !== '' && (
+                    <label className="flex items-start gap-2.5 text-[0.9375rem]">
+                      <input type="checkbox" checked={autoStart} onChange={(e) => setAutoStart(e.target.checked)} className="mt-1 size-4 accent-[var(--c-brand)]" />
+                      <span>
+                        {tn.autoStart} <span className="block text-sm text-muted">{tn.autoStartHint(min)}</span>
+                      </span>
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
+          </Panel>
+        )}
+
         <Panel title={tn.players} action={<span className="text-sm text-muted tabular-nums">{tn.selected(n)}</span>}>
           {users.isPending ? (
             <SkeletonRows rows={5} />
@@ -185,6 +274,7 @@ export function TournamentNewPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-[0.9375rem] text-muted" aria-live="polite">
             {n >= min ? tn.summary(rounds, gameCount, format === 'SINGLE_ELIMINATION') : tn.needMore(min)}
+            {n >= min && online && ` ${tn.onlineSummary}`}
           </p>
           <Button type="submit" size="lg" loading={create.isPending}>
             {tn.submit}

@@ -96,6 +96,7 @@ const game = (over: Partial<OnlineGame> = {}): OnlineGame => ({
   startedAt: new Date().toISOString(),
   endedAt: null,
   version: 0,
+  tournament: null,
   ...over,
 })
 
@@ -698,5 +699,32 @@ describe('OnlineGamePage while playing a clock game', () => {
     await waitFor(() => r.square('g1'))
     r.tap('g1', 'f3')
     expect(r.square('f3').querySelector('[data-premove]')).toBeNull()
+  })
+
+  it('says which tournament and round a tournament game is, links back to it, and offers no rematch', async () => {
+    const ref = { id: 4, name: 'Julecupen', format: 'SWISS' as const, matchId: 30, round: 2, totalRounds: 3, game: 1, armageddon: false }
+    vi.mocked(onlineApi.get).mockResolvedValue(game({ tournament: ref, canAbort: false }))
+    renderPage()
+    const tags = await screen.findAllByRole('link', { name: 'Julecupen · Round 2' })
+    expect(tags[0]).toHaveAttribute('href', '/tournaments/4')
+    // The way back goes to the tournament, and the first move can't be skipped: it would lose by forfeit
+    expect(screen.getAllByRole('link', { name: /Julecupen/ }).some((a) => a.getAttribute('href') === '/tournaments/4')).toBe(true)
+    expect(screen.getByText(p.firstMoveTournament('1 min'))).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: p.abort })).not.toBeInTheDocument()
+    // No draw before both have moved in a tournament game
+    expect(screen.queryByRole('button', { name: p.offerDraw })).not.toBeInTheDocument()
+  })
+
+  it('after a tournament game: back to the tournament instead of a rematch, and a no-show says so', async () => {
+    const ref = { id: 4, name: 'Julecupen', format: 'SINGLE_ELIMINATION' as const, matchId: 30, round: 1, totalRounds: 2, game: 3, armageddon: true }
+    vi.mocked(onlineApi.get).mockResolvedValue(
+      game({ tournament: ref, status: 'ABORTED', endReason: 'FORFEIT', canAbort: false, endedAt: new Date().toISOString() }),
+    )
+    renderPage()
+    expect(await screen.findByText(p.noShow)).toBeInTheDocument()
+    expect(screen.getByText(p.noShowBody)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: p.backToTournament })).toHaveAttribute('href', '/tournaments/4')
+    expect(screen.queryByRole('button', { name: p.rematch })).not.toBeInTheDocument()
+    expect(screen.getAllByText('Julecupen · Semifinals · armageddon').length).toBeGreaterThan(0)
   })
 })

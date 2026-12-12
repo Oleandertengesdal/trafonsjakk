@@ -66,6 +66,7 @@ const game = (kind: 'LIVE' | 'DAILY', over: Partial<OnlineGame> = {}): OnlineGam
   startedAt: new Date().toISOString(),
   endedAt: null,
   version: 3,
+  tournament: null,
   ...over,
 })
 

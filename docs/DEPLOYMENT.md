@@ -138,7 +138,7 @@ Commit and push. (The URL isn't a secret, and Vercel rewrites can't read environ
 
 ## Updating
 
-Push to `main`. Render rebuilds the API when `backend/**` changes (`buildFilter` in `render.yaml`); Vercel rebuilds the frontend. Flyway applies any new migrations on startup, and the API then adds any puzzles from the bundle that aren't in the database yet. Add a new migration with the next number (`V15__description.sql` after `V14__online_move_reminders.sql`) and never edit one that has been applied.
+Push to `main`. Render rebuilds the API when `backend/**` changes (`buildFilter` in `render.yaml`); Vercel rebuilds the frontend. Flyway applies any new migrations on startup, and the API then adds any puzzles from the bundle that aren't in the database yet. Add a new migration with the next number (`V16__description.sql` after `V15__online_tournaments.sql`) and never edit one that has been applied.
 
 ## Operating notes
 

@@ -54,6 +54,10 @@ public class TournamentMatch {
     @JoinColumn(name = "winner_id")
     private User winner;
 
+    @Enumerated(EnumType.STRING)
+    @Column(length = 5)
+    private Forfeit forfeit;
+
     @Version
     private long version;
 
@@ -128,5 +132,18 @@ public class TournamentMatch {
 
     public void setWinner(User winner) {
         this.winner = winner;
+    }
+
+    public Forfeit getForfeit() {
+        return forfeit;
+    }
+
+    public void setForfeit(Forfeit forfeit) {
+        this.forfeit = forfeit;
+    }
+
+    /** Decided (or sat out): nothing left to play. */
+    public boolean decided() {
+        return status == MatchStatus.COMPLETED || status == MatchStatus.BYE;
     }
 }

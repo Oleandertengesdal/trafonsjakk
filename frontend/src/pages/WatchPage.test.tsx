@@ -45,6 +45,7 @@ const clockGame = (over: Partial<WatchGame> = {}): WatchGame => ({
   myColour: null,
   startedAt: new Date().toISOString(),
   lastMoveAt: new Date().toISOString(),
+  tournament: null,
   ...over,
 })
 

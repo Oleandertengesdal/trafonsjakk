@@ -31,6 +31,7 @@ Play on a real board, log the result in a few taps, and your opponent confirms i
   - *Round-robin* (single or double): Berger pairings with balanced colours, and a live crosstable with Sonneborn–Berger tie-breaks.
   - *Knockout*: seeded bracket with byes for top seeds. Winners advance automatically; draws are replayed with colours reversed.
   - *Swiss* (monrad): for when there are too many players for everyone to meet. A set number of rounds, each paired when the previous one is finished, against players on the same score and never the same opponent twice. Buchholz and Sonneborn–Berger tie-breaks.
+  - *Online:* any of the three played on the website, with a clock on an agreed evening or daily over a few weeks. Each round starts its games by itself, results count without confirming, the next round follows, and the tournament page shows the games as live boards. No-shows lose by forfeit; knockout draws are replayed, then armageddon.
 - **Player statistics:** rating graph, W/D/L, white vs black, streaks, head-to-head against every friend, nemesis, best win, favourite opening, activity.
 - **Invite-only sign-up.** Members make single-use codes; admins can make one code for a whole group, with their own limit and expiry.
 - **Admin tools** for disputes and members, including a one-time link for someone who forgot their password.

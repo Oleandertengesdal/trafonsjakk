@@ -60,4 +60,17 @@ class StandingsCalculatorTest {
         List<Standing> table = StandingsCalculator.compute(List.of(9L, 3L, 5L), List.of(), BY_ID);
         assertEquals(List.of(3L, 5L, 9L), table.stream().map(Standing::playerId).toList());
     }
+
+    @Test
+    void aPairingNeitherPlayerShowedUpForIsALossForBoth() {
+        List<Standing> table = StandingsCalculator.compute(List.of(1L, 2L, 3L),
+                List.of(Result.doubleForfeit(1, 2), new Result(1, 3, 1.0)), Comparator.naturalOrder());
+        Standing one = table.stream().filter(s -> s.playerId() == 1).findFirst().orElseThrow();
+        Standing two = table.stream().filter(s -> s.playerId() == 2).findFirst().orElseThrow();
+        assertEquals(1.0, one.points());
+        assertEquals(1, one.losses());
+        assertEquals(0.0, two.points());
+        assertEquals(1, two.losses());
+        assertEquals(1, two.played());
+    }
 }

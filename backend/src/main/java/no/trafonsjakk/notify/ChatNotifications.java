@@ -10,6 +10,8 @@ import no.trafonsjakk.live.LiveGameRepository;
 import no.trafonsjakk.notify.ChatEvents.DeadlineSoon;
 import no.trafonsjakk.notify.ChatEvents.GameLogged;
 import no.trafonsjakk.notify.ChatEvents.LiveGameStarted;
+import no.trafonsjakk.notify.ChatEvents.TournamentFinished;
+import no.trafonsjakk.notify.ChatEvents.TournamentRoundStarted;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
@@ -54,6 +56,21 @@ public class ChatNotifications {
     public void deadlineSoon(DeadlineSoon e) {
         if (chat.configured()) {
             chat.post(ChatMessages.deadlineSoon(e, site), "online-" + e.onlineGameId());
+        }
+    }
+
+    /** Each round of an online tournament, and its end, in one thread per tournament. */
+    @TransactionalEventListener(fallbackExecution = true)
+    public void roundStarted(TournamentRoundStarted e) {
+        if (chat.configured()) {
+            chat.post(ChatMessages.roundStarted(e, site), "tournament-" + e.tournamentId());
+        }
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    public void tournamentFinished(TournamentFinished e) {
+        if (chat.configured()) {
+            chat.post(ChatMessages.tournamentFinished(e, site), "tournament-" + e.tournamentId());
         }
     }
 

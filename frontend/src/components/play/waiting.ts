@@ -1,7 +1,7 @@
 // What's waiting for you online (your move, challenges to answer), boiled down for the bar shown on every
 // page: one game goes straight to its board, more go to the Play page. Not shown where the page already
 // says it (home, Play, the game you're looking at).
-import type { Lobby } from '../../api/types'
+import type { Lobby, TournamentGameRef } from '../../api/types'
 
 /** A daily move due sooner than this is urgent. */
 export const URGENT_MS = 12 * 3_600_000
@@ -12,6 +12,8 @@ export interface Waiting {
   challenges: number
   /** The opponent, when exactly one game waits. */
   opponent: string | null
+  /** The tournament of that one game, if it's a tournament game. */
+  tournament: TournamentGameRef | null
   /** The soonest daily deadline among the games, if any. */
   deadline: string | null
   /** A clock game waits for your move: your clock is running. */
@@ -38,6 +40,7 @@ export function waitingFor(lobby: Lobby | undefined, pathname: string, now: numb
     games: games.length,
     challenges: challenges.length,
     opponent: single ? (single.myColour === 'WHITE' ? single.black : single.white).realName : null,
+    tournament: single?.tournament ?? null,
     deadline,
     clockRunning,
     urgent,

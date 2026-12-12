@@ -148,6 +148,9 @@ public class GameService {
             if (match.getTournament().getStatus() != TournamentStatus.IN_PROGRESS) {
                 throw ApiException.conflict("match.tournament_not_running", "That tournament isn't in progress");
             }
+            if (match.getTournament().online()) {
+                throw ApiException.conflict("match.online", "This tournament is played online: the server records its games");
+            }
             if (match.getStatus() != MatchStatus.READY) {
                 throw ApiException.conflict("match.not_ready", "That match isn't ready to be played");
             }
@@ -268,13 +271,18 @@ public class GameService {
      * server saw every move, so there is nothing for the opponent to check. Doesn't recompute the
      * ratings; the caller does that once its own changes are in place (the recompute clears the
      * persistence context). No chat or push message: online games are announced on the website itself.
+     * {@code matchId}: the tournament pairing it was played for, or null.
      */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public long recordOnline(long whiteId, long blackId, long reporterId, GameResult result, Instant playedAt,
-                             String moves, String timeControl) {
+                             String moves, String timeControl, Long matchId) {
         Game game = new Game(users.getReferenceById(whiteId), users.getReferenceById(blackId), result, playedAt,
                 users.getReferenceById(reporterId));
         game.setMoves(moves);
+        if (matchId != null) {
+            // Shows the tournament on the game's page; the tournament itself was told by the online game
+            game.setMatch(matches.getReferenceById(matchId));
+        }
         game.playedOnline(timeControl);
         game.confirm(null, playedAt);
         return games.save(game).getId();

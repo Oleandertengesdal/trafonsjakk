@@ -706,4 +706,11 @@ class OnlineGameApiTest extends IntegrationTest {
     void pollingAnUnknownGameIsStillNotFound() {
         assertThat(alice.api().get("/api/online/games/999999?since=3").status()).isEqualTo(404);
     }
+
+    @Test
+    void outsideTournamentsADrawCanStillBeAgreedBeforeAnyMove() {
+        long id = startGame(live(600, 5));
+        assertThat(alice.api().post("/api/online/games/" + id + "/offer-draw").status()).isEqualTo(200);
+        assertThat(bob.api().post("/api/online/games/" + id + "/accept-draw").json().path("result").asString()).isEqualTo("DRAW");
+    }
 }

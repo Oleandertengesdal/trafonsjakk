@@ -48,7 +48,7 @@ import type {
   SavedEval,
   Stats,
   TournamentDetail,
-  TournamentFormat,
+  CreateTournament,
   TournamentSummary,
   Watch,
 } from './types'
@@ -185,11 +185,10 @@ export const yearApi = {
 export const tournamentsApi = {
   list: () => api<TournamentSummary[]>('/api/tournaments'),
   get: (id: number) => api<TournamentDetail>(`/api/tournaments/${id}`),
-  create: (body: { name: string; format: TournamentFormat; doubleRoundRobin: boolean; participantIds: number[]; rounds?: number }) =>
-    api<TournamentDetail>('/api/tournaments', { method: 'POST', body: json(body) }),
+  create: (body: CreateTournament) => api<TournamentDetail>('/api/tournaments', { method: 'POST', body: json(body) }),
   setParticipants: (id: number, participantIds: number[]) =>
     api<TournamentDetail>(`/api/tournaments/${id}/participants`, { method: 'PUT', body: json({ participantIds }) }),
-  action: (id: number, action: 'join' | 'leave' | 'start' | 'cancel') =>
+  action: (id: number, action: 'join' | 'leave' | 'start' | 'cancel' | 'next-round' | 'withdraw') =>
     api<TournamentDetail>(`/api/tournaments/${id}/${action}`, { method: 'POST' }),
   myMatches: () => api<MyMatch[]>('/api/tournaments/matches/mine'),
 }

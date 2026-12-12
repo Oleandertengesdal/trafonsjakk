@@ -23,4 +23,10 @@ public interface TournamentRepository extends JpaRepository<Tournament, Long> {
 
     @Query("select count(t) from Tournament t where t.winner.id = :userId")
     long countWins(@Param("userId") Long userId);
+
+    /** Online tournaments the minute sweep looks after: those being played, and those set to start by themselves. */
+    @Query("select t.id from Tournament t where t.playMode = no.trafonsjakk.tournament.PlayMode.ONLINE and "
+            + "(t.status = no.trafonsjakk.tournament.TournamentStatus.IN_PROGRESS "
+            + "or (t.status = no.trafonsjakk.tournament.TournamentStatus.REGISTRATION and t.autoStart = true)) order by t.id")
+    List<Long> findOnlineToSweep();
 }

@@ -43,4 +43,30 @@ public interface OnlineGameRepository extends JpaRepository<OnlineGame, Long> {
             + "where g.status <> no.trafonsjakk.online.OnlineGame.Status.ACTIVE and (g.white.id = :userId or g.black.id = :userId) "
             + "order by g.endedAt desc, g.id desc")
     List<OnlineGame> findEndedFor(@Param("userId") Long userId, Pageable page);
+
+    // ---- tournament games -----------------------------------------------------------------------------------
+
+    /** The online games of these tournament pairings, oldest first (a knockout pairing can have several). */
+    @Query("select g from OnlineGame g join fetch g.white join fetch g.black "
+            + "where g.tournamentMatchId in :matchIds order by g.id")
+    List<OnlineGame> findByMatchIds(@Param("matchIds") Collection<Long> matchIds);
+
+    @Query("select count(g) from OnlineGame g where g.tournamentMatchId = :matchId")
+    long countByMatch(@Param("matchId") Long matchId);
+
+    /** A pairing's games that ended with a result (not called off): a knockout pairing's sequence of games. */
+    @Query("select count(g) from OnlineGame g where g.tournamentMatchId = :matchId "
+            + "and g.status = no.trafonsjakk.online.OnlineGame.Status.FINISHED")
+    long countPlayedByMatch(@Param("matchId") Long matchId);
+
+    /** A tournament's games being played. */
+    @Query("select g.id from OnlineGame g, no.trafonsjakk.tournament.TournamentMatch m where m.id = g.tournamentMatchId "
+            + "and m.tournament.id = :tournamentId and g.status = no.trafonsjakk.online.OnlineGame.Status.ACTIVE order by g.id")
+    List<Long> findActiveIdsInTournament(@Param("tournamentId") Long tournamentId);
+
+    /** One player's games being played in a tournament. */
+    @Query("select g.id from OnlineGame g, no.trafonsjakk.tournament.TournamentMatch m where m.id = g.tournamentMatchId "
+            + "and m.tournament.id = :tournamentId and g.status = no.trafonsjakk.online.OnlineGame.Status.ACTIVE "
+            + "and (g.white.id = :userId or g.black.id = :userId) order by g.id")
+    List<Long> findActiveIdsInTournamentFor(@Param("tournamentId") Long tournamentId, @Param("userId") Long userId);
 }

@@ -162,4 +162,20 @@ class ClockTest {
         assertThat(c.remainingMs(Color.WHITE, at(500_000))).isEqualTo(52_000);
         assertThat(c.timedOut(at(500_000))).isNull();
     }
+
+    @Test
+    void aTournamentGameWaitsLongerForTheFirstMoves() {
+        Clock normal = Clock.start(TimeControl.live(180, 2), T0);
+        Clock tournament = new Clock(normal.control(), normal.whiteMs(), normal.blackMs(), normal.toMove(), 0, T0, true,
+                Clock.TOURNAMENT_FIRST_MOVE_LIMIT);
+        assertThat(normal.firstMoveBy()).isEqualTo(T0.plusSeconds(60));
+        assertThat(tournament.firstMoveBy()).isEqualTo(T0.plusSeconds(180));
+        assertThat(normal.abortDue(T0.plusSeconds(61))).isTrue();
+        assertThat(tournament.abortDue(T0.plusSeconds(61))).isFalse();
+        assertThat(tournament.abortDue(T0.plusSeconds(180))).isTrue();
+        // The limit carries over to Black's first move, and goes once both have moved
+        Clock afterWhite = tournament.afterMove(T0.plusSeconds(10), null);
+        assertThat(afterWhite.firstMoveBy()).isEqualTo(T0.plusSeconds(190));
+        assertThat(afterWhite.afterMove(T0.plusSeconds(20), null).firstMoveBy()).isNull();
+    }
 }

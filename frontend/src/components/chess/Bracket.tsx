@@ -58,8 +58,14 @@ function MatchCard({ match, seeds }: { match: Match; seeds: Map<number, number |
       ) : (
         <Slot player={match.black} seed={match.black ? seeds.get(match.black.id) : null} won={won(match.black)} lost={lost(match.black)} />
       )}
-      {(match.needsReplay || match.openGameId || match.games.length > 0) && (
-        <div className="border-t border-line px-3 py-1.5 text-[0.8125rem] text-muted">
+      {(match.needsReplay || match.openGameId || match.games.length > 0 || match.forfeit || match.online?.status === 'ACTIVE') && (
+        <div className="flex flex-col gap-0.5 border-t border-line px-3 py-1.5 text-[0.8125rem] text-muted">
+          {match.online?.status === 'ACTIVE' && (
+            <Link to={`/play/${match.online.id}`} className="font-medium text-win hover:underline">
+              {match.online.armageddon ? t.tournamentDetail.armageddon : t.bracket.live}
+            </Link>
+          )}
+          {match.forfeit && <span>{t.bracket.walkover}</span>}
           {match.needsReplay && <span className="text-gold">{t.bracket.replay}</span>}
           {!match.needsReplay && match.openGameId && (
             <Link to={`/games/${match.openGameId}`} className="text-gold hover:underline">

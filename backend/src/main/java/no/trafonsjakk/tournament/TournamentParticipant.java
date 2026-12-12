@@ -65,6 +65,10 @@ public class TournamentParticipant {
     @Column(name = "joined_at", nullable = false)
     private Instant joinedAt;
 
+    /** Online tournaments: when the player left while it was running. */
+    @Column(name = "withdrawn_at")
+    private Instant withdrawnAt;
+
     protected TournamentParticipant() {
     }
 
@@ -89,5 +93,17 @@ public class TournamentParticipant {
 
     public void setSeed(Integer seed) {
         this.seed = seed;
+    }
+
+    public Instant getWithdrawnAt() {
+        return withdrawnAt;
+    }
+
+    public void withdraw(Instant at) {
+        this.withdrawnAt = at;
+    }
+
+    public boolean withdrawn() {
+        return withdrawnAt != null;
     }
 }

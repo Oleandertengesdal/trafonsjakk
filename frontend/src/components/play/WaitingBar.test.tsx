@@ -20,7 +20,7 @@ function setup(waiting: Waiting | null) {
   )
 }
 
-const base: Waiting = { games: 1, challenges: 0, opponent: 'Ola', deadline: null, clockRunning: false, urgent: false, challenger: null, to: '/play/7' }
+const base: Waiting = { games: 1, challenges: 0, opponent: 'Ola', deadline: null, clockRunning: false, urgent: false, challenger: null, to: '/play/7', tournament: null }
 
 describe('WaitingBar', () => {
   beforeEach(() => localStorage.clear())
@@ -56,5 +56,10 @@ describe('WaitingBar', () => {
     setup({ ...base, games: 0, challenges: 1, opponent: null, challenger: 'Per', to: '/play' })
     expect(screen.getByRole('status')).toHaveTextContent(p.challengedYou('Per'))
     expect(screen.getByRole('link', { name: p.answerChallenge })).toHaveAttribute('href', '/play')
+  })
+
+  it('names the tournament of a tournament game', () => {
+    setup({ ...base, clockRunning: true, urgent: true, tournament: { id: 4, name: 'Julecupen', format: 'SWISS', matchId: 3, round: 2, totalRounds: 3, game: 1, armageddon: false } })
+    expect(screen.getByText(`Julecupen · Round 2 · ${en.play.clockRunning.charAt(0).toUpperCase()}${en.play.clockRunning.slice(1)}`)).toBeInTheDocument()
   })
 })

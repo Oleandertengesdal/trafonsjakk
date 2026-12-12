@@ -11,6 +11,7 @@ import no.trafonsjakk.chess.Color;
 import no.trafonsjakk.game.GameDtos.RatingChange;
 import no.trafonsjakk.game.GameResult;
 import no.trafonsjakk.rating.RatingService.Stakes;
+import no.trafonsjakk.tournament.TournamentFormat;
 import no.trafonsjakk.user.PlayerRef;
 
 public final class OnlineDtos {
@@ -55,8 +56,9 @@ public final class OnlineDtos {
 
     public record TimeControlDto(TimeControl.Kind kind, int initialSeconds, int incrementSeconds, int daysPerMove,
                                  String label) {
-        static TimeControlDto of(TimeControl tc) {
-            return new TimeControlDto(tc.kind(), tc.initialSeconds(), tc.incrementSeconds(), tc.daysPerMove(), tc.label());
+        public static TimeControlDto of(TimeControl tc) {
+            return tc == null ? null
+                    : new TimeControlDto(tc.kind(), tc.initialSeconds(), tc.incrementSeconds(), tc.daysPerMove(), tc.label());
         }
     }
 
@@ -72,13 +74,28 @@ public final class OnlineDtos {
      */
     public record ClockDto(long whiteMs, long blackMs, boolean running, Color toMove, Instant serverTime,
                            Instant firstMoveBy, Instant deadline) {
+        public static ClockDto of(OnlineGame g, Instant now) {
+            Clock c = g.clock();
+            return new ClockDto(c.remainingMs(Color.WHITE, now), c.remainingMs(Color.BLACK, now), c.running(),
+                    c.toMove(), now, c.firstMoveBy(), c.running() ? c.deadline() : null);
+        }
+    }
+
+    /**
+     * The tournament a game belongs to: its name, the round ({@code totalRounds} for naming it: "Final"), and for
+     * knockout replays which game of the pairing it is ({@code game}: 1 for the first; {@code armageddon}: a draw
+     * sends Black through).
+     */
+    public record TournamentGameRef(long id, String name, TournamentFormat format, long matchId, int round,
+                                    int totalRounds, int game, boolean armageddon) {
     }
 
     public record ChatMessageDto(long id, long authorId, String text, Instant sentAt) {
     }
 
     /**
-     * An online game. {@code myColour}: the colour of whoever is asking, or null for a spectator.
+     * An online game. {@code myColour}: the colour of whoever is asking, or null for a spectator. {@code tournament}:
+     * the tournament it was started for, or null.
      * {@code gameId}: the confirmed game it became (rated games with a result). {@code version} changes
      * whenever anything does (chat included), so a page that polls can skip redrawing.
      * <p>
@@ -90,7 +107,7 @@ public final class OnlineDtos {
                                 int plies, String lastMove, String fen, Color turn, ClockDto clock, Long drawOfferBy,
                                 Color myColour, boolean canAbort, Long gameId, RatingChange ratingChange,
                                 Stakes stakes, List<ChatMessageDto> chat, Instant startedAt, Instant endedAt,
-                                long version) {
+                                long version, TournamentGameRef tournament) {
     }
 
     /**
@@ -100,7 +117,7 @@ public final class OnlineDtos {
      */
     public record WatchGameDto(long id, PlayerRef white, PlayerRef black, boolean rated, TimeControlDto timeControl,
                                int plies, String lastMove, String fen, Color turn, ClockDto clock, Color myColour,
-                               Instant startedAt, Instant lastMoveAt) {
+                               Instant startedAt, Instant lastMoveAt, TournamentGameRef tournament) {
     }
 
     /**

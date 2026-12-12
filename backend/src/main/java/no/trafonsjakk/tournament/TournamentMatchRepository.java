@@ -36,4 +36,7 @@ public interface TournamentMatchRepository extends JpaRepository<TournamentMatch
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from TournamentMatch m join fetch m.tournament where m.id = :id")
     Optional<TournamentMatch> findByIdForUpdate(@Param("id") Long id);
+
+    @Query("select m from TournamentMatch m join fetch m.tournament where m.id in :ids")
+    List<TournamentMatch> findWithTournament(@Param("ids") java.util.Collection<Long> ids);
 }

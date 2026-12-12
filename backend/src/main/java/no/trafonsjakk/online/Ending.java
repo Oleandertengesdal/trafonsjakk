@@ -31,6 +31,16 @@ public record Ending(GameResult result, EndReason reason) {
         return new Ending(winFor(resigned.other()), EndReason.RESIGNATION);
     }
 
+    /** Tournament games: {@code absent} didn't make their first move in time (or withdrew), so the opponent wins. */
+    public static Ending forfeit(Color absent) {
+        return new Ending(winFor(absent.other()), EndReason.FORFEIT);
+    }
+
+    /** Tournament games: {@code leaving} withdrew from the tournament during the game, so the opponent wins. */
+    public static Ending withdrawal(Color leaving) {
+        return new Ending(winFor(leaving.other()), EndReason.WITHDREW);
+    }
+
     public static Ending agreement() {
         return new Ending(GameResult.DRAW, EndReason.AGREEMENT);
     }

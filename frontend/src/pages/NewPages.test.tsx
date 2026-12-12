@@ -8,7 +8,7 @@ import { rivalryApi, tournamentsApi, usersApi } from '../api/endpoints'
 import type { Match, Rivalry, TournamentDetail } from '../api/types'
 import { en } from '../i18n/en'
 import { I18nProvider } from '../i18n/I18nProvider'
-import { kari, ola, player } from '../test/fixtures'
+import { kari, matchDefaults, ola, player, tournamentSummary } from '../test/fixtures'
 import { RivalryPage } from './RivalryPage'
 import { TournamentDetailPage } from './TournamentDetailPage'
 
@@ -76,35 +76,20 @@ describe('a Swiss tournament', () => {
       status: black ? 'COMPLETED' : 'BYE',
       result: black ? 'WHITE_WIN' : null,
       winner: white,
-      games: [],
-      openGameId: null,
-      needsReplay: false,
+      ...matchDefaults,
       ...over,
     })
     const d: TournamentDetail = {
-      summary: {
-        id: 4,
-        name: 'Autumn Swiss',
-        format: 'SWISS',
-        status: 'IN_PROGRESS',
-        doubleRoundRobin: false,
-        swissRounds: 3,
-        participantCount: 3,
-        createdBy: kari,
-        winner: null,
-        createdAt: '2026-11-01T18:00:00Z',
-        startedAt: '2026-11-01T18:00:00Z',
-        completedAt: null,
-      },
-      participants: [kari, ola, per].map((p, i) => ({ player: p, seed: i + 1 })),
+      summary: tournamentSummary({ name: 'Autumn Swiss', participantCount: 3 }),
+      participants: [kari, ola, per].map((p, i) => ({ player: p, seed: i + 1, withdrawn: false })),
       rounds: [
         { number: 1, name: 'Round 1', matches: [match(1, 1, kari, ola), match(2, 1, per, null)] },
         { number: 2, name: 'Round 2', matches: [match(3, 2, per, kari, { status: 'READY', result: null, winner: null }), match(4, 2, ola, null)] },
       ],
       standings: [
-        { rank: 1, player: kari, played: 1, wins: 1, draws: 0, losses: 0, points: 1, sonnebornBerger: 0, byes: 0, buchholz: 1 },
-        { rank: 2, player: ola, played: 1, wins: 0, draws: 0, losses: 1, points: 1, sonnebornBerger: 0, byes: 1, buchholz: 1 },
-        { rank: 3, player: per, played: 0, wins: 0, draws: 0, losses: 0, points: 1, sonnebornBerger: 0, byes: 1, buchholz: 0 },
+        { rank: 1, player: kari, played: 1, wins: 1, draws: 0, losses: 0, points: 1, sonnebornBerger: 0, byes: 0, buchholz: 1, withdrawn: false },
+        { rank: 2, player: ola, played: 1, wins: 0, draws: 0, losses: 1, points: 1, sonnebornBerger: 0, byes: 1, buchholz: 1, withdrawn: false },
+        { rank: 3, player: per, played: 0, wins: 0, draws: 0, losses: 0, points: 1, sonnebornBerger: 0, byes: 1, buchholz: 0, withdrawn: false },
       ],
       currentRound: 2,
       totalRounds: 3,
@@ -113,6 +98,9 @@ describe('a Swiss tournament', () => {
       canManage: false,
       canJoin: false,
       joined: true,
+      canStartNextRound: false,
+      nextRound: null,
+      canWithdraw: false,
     }
     vi.mocked(tournamentsApi.get).mockResolvedValue(d)
     at('/tournaments/4', '/tournaments/:id', <TournamentDetailPage />)

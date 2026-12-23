@@ -12,7 +12,7 @@ export function PuzzleTabs() {
     { to: '/puzzles/leaderboard', label: p.tabs.leaderboard },
   ]
   return (
-    <nav aria-label={p.tabs.label} className="grid grid-cols-4 rounded-full border border-line bg-surface p-1 text-sm sm:inline-grid">
+    <nav aria-label={p.tabs.label} className="grid grid-cols-4 rounded-control bg-raised p-1 text-sm sm:inline-grid">
       {tabs.map((tab) => (
         <NavLink
           key={tab.to}
@@ -20,8 +20,8 @@ export function PuzzleTabs() {
           end={tab.end}
           className={({ isActive }) =>
             cn(
-              'tap truncate rounded-full px-2 py-1.5 text-center font-medium sm:px-3.5',
-              isActive ? 'bg-ink text-page' : 'text-muted hover:text-ink',
+              'tap truncate rounded-[5px] px-2 py-1.5 text-center font-medium sm:px-3.5',
+              isActive ? 'bg-thumb text-on-thumb shadow-[0_1px_2px_rgb(26_32_39/0.16)]' : 'text-muted hover:text-ink',
             )
           }
         >

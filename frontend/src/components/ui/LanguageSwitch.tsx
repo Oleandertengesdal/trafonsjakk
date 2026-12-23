@@ -9,7 +9,7 @@ export function LanguageSwitch({ className }: { className?: string }) {
     { value: 'en', short: 'EN', label: t.language.en },
   ]
   return (
-    <div role="group" aria-label={t.language.label} className={cn('inline-flex rounded-full border border-line bg-surface p-0.5 text-[0.75rem] font-semibold', className)}>
+    <div role="group" aria-label={t.language.label} className={cn('inline-flex rounded-control bg-raised p-0.5 text-[0.75rem] font-semibold', className)}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -19,7 +19,7 @@ export function LanguageSwitch({ className }: { className?: string }) {
           aria-label={o.label}
           title={o.label}
           onClick={() => setLang(o.value)}
-          className={cn('tap hit-target relative rounded-full px-2.5 py-1', lang === o.value ? 'bg-ink text-page' : 'text-muted hover:text-ink')}
+          className={cn('tap hit-target relative rounded-[5px] px-2.5 py-1', lang === o.value ? 'bg-thumb text-on-thumb' : 'text-muted hover:text-ink')}
         >
           {o.short}
         </button>

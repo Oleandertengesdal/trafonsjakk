@@ -40,7 +40,7 @@ export function LiveRow({ game }: { game: LiveGame }) {
 /** A small pulsing "live" marker. The pulse stops for people who prefer less motion. */
 export function LiveDot({ label }: { label: string }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-[0.8125rem] font-semibold text-accent">
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[5px] bg-raised px-2 py-1 text-[0.8125rem] font-semibold text-accent">
       <span aria-hidden className="relative flex size-2">
         <span className="absolute inline-flex size-full rounded-full bg-accent opacity-60 motion-safe:animate-ping" />
         <span className="relative inline-flex size-2 rounded-full bg-accent" />

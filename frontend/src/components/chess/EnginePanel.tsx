@@ -111,7 +111,7 @@ const LineRow = memo(function LineRow({ line, fen, ply, onPlay }: { line: Engine
       <span
         className={cn(
           'w-13 shrink-0 rounded-[7px] py-0.5 text-center font-display text-sm font-semibold tabular-nums',
-          winPercent(line.score) >= 50 ? 'bg-[#f3e6d0] text-[#2e333a] ring-1 ring-inset ring-[#c9b78f]' : 'bg-[#2e333a] text-[#f3e6d0]',
+          winPercent(line.score) >= 50 ? 'bg-white text-[#211a1a] ring-1 ring-inset ring-[#d8ccc8]' : 'bg-[#2a2324] text-white',
         )}
       >
         {score}

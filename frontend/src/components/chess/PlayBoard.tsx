@@ -10,7 +10,7 @@ import type { Colour } from '../../api/types'
 import { premoveTargets, type Premove } from '../../chess/premove'
 import { kingInCheck } from '../../chess/moves'
 import { BoardGrid, MoveAnnouncer } from './BoardGrid'
-import { LAST_MOVE, PICKED, withCheck } from './boardStyle'
+import { BOARD_LOOK, LAST_MOVE, PICKED, withCheck } from './boardStyle'
 import { usePieceMotion } from './pieceMotion'
 import { TargetMark } from './TargetMark'
 import { PromotionPicker, type Promotion } from './PromotionPicker'
@@ -162,8 +162,7 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
             allowDragging: canMove || premoving,
             allowDrawingArrows: true,
             ...motion.options,
-            lightSquareStyle: { backgroundColor: '#f3e6d0' },
-            darkSquareStyle: { backgroundColor: '#b86a58' },
+            ...BOARD_LOOK,
             canDragPiece: ({ piece }) => (canMove && piece.pieceType[0] === chess.turn()) || (premoving && piece.pieceType[0] === myColour),
             onSquareClick: ({ square }) => {
               byKeyboard.current = false

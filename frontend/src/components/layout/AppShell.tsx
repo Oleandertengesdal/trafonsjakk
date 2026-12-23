@@ -77,7 +77,7 @@ export function AppShell() {
       </a>
 
       {/* Desktop sidebar */}
-      <div className="hidden border-r border-line bg-surface md:block">
+      <div className="on-red hidden md:block">
         {/* On a short screen the list of pages scrolls; the logo, "Log game" and you stay where they are */}
         <aside className="sticky top-0 flex h-dvh flex-col pt-5 pb-3">
           <Link to="/" className="mx-4 flex shrink-0 items-center gap-2.5 px-2">
@@ -87,9 +87,9 @@ export function AppShell() {
 
           <Link
             to="/log"
-            className="tap mx-4 mt-5 mb-3 flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-brand font-semibold text-on-accent shadow-[inset_0_-3px_0_rgb(0_0_0/0.18)] hover:bg-brand-hover"
+            className="tap mx-4 mt-5 mb-4 flex h-10 shrink-0 items-center justify-center gap-2 rounded-control bg-brand text-[0.9375rem] font-semibold text-on-accent hover:bg-brand-hover"
           >
-            <Plus aria-hidden className="size-5" />
+            <Plus aria-hidden className="size-4.5" />
             {t.nav.logGame}
           </Link>
 
@@ -98,7 +98,7 @@ export function AppShell() {
               <span
                 ref={sidePill}
                 aria-hidden
-                className="pointer-events-none absolute top-0 left-0 -z-10 rounded-control bg-accent-soft opacity-0 transition-[transform,opacity] duration-(--dur-base) ease-standard"
+                className="pointer-events-none absolute top-0 left-0 -z-10 rounded-control bg-raised opacity-0 transition-[transform,opacity] duration-(--dur-base) ease-standard"
               />
               <nav aria-label={t.nav.main} className="flex flex-col gap-0.5">
                 {primaryNav.map((item) => (
@@ -139,7 +139,7 @@ export function AppShell() {
 
       {/* Mobile top bar */}
       {/* Its shadow appears once the page scrolls under it; it keeps its own layer in page transitions */}
-      <header className="scroll-shadow sticky top-0 z-30 flex items-center justify-between border-b border-line bg-page/90 px-4 py-3 backdrop-blur [view-transition-name:app-header] md:hidden">
+      <header className="scroll-shadow sticky top-0 z-30 flex items-center justify-between on-red border-b border-line px-4 py-2.5 [view-transition-name:app-header] md:hidden">
         <Link to="/" className="flex items-center gap-2">
           <LogoMark className="size-7" />
           <Wordmark className="text-lg" />
@@ -163,7 +163,6 @@ export function AppShell() {
       </header>
 
       <main id="main" className="relative isolate min-w-0 px-4 pt-5 pb-28 sm:px-6 md:px-10 md:pt-9 md:pb-16">
-        <div aria-hidden className="page-backdrop" />
         <div className="mx-auto max-w-[68rem]">
           {!online && (
             <p role="status" className="mb-5 flex items-center gap-2.5 rounded-control border border-line bg-surface px-4 py-3 text-[0.9375rem] text-muted">
@@ -197,7 +196,7 @@ export function AppShell() {
         <TabLink {...primaryNav[0]} badgeLabel={t.nav.waitingForYou} />
         <TabLink {...primaryNav[1]} badgeLabel={t.nav.waitingForYou} />
         <Link to="/log" className="group flex flex-col items-center gap-1 [-webkit-tap-highlight-color:transparent]">
-          <span className="tap -mt-6 flex size-14 items-center justify-center rounded-full border-4 border-page bg-brand text-on-accent shadow-[inset_0_-3px_0_rgb(0_0_0/0.2)] group-active:scale-(--press-scale)">
+          <span className="tap -mt-5 flex size-13 items-center justify-center rounded-full border-4 border-surface bg-brand text-on-accent group-active:scale-(--press-scale)">
             <Plus aria-hidden className="size-6" />
           </span>
           <span className="max-w-full text-center text-[0.6875rem] leading-tight text-muted">{t.nav.logGame}</span>
@@ -218,7 +217,7 @@ function SideLink({ to, label, icon: Icon, end, badge = 0, urgent = false, badge
         // The active item's background is the sliding pill behind the list (see AppShell)
         cn(
           'tap flex items-center gap-3 rounded-control px-3 py-2 text-[0.9375rem] [@media(max-height:58rem)]:py-1.5 [--press-scale:var(--press-scale-card)]',
-          isActive ? 'font-medium text-accent' : 'text-muted hover:bg-raised hover:text-ink',
+          isActive ? 'font-medium text-ink' : 'text-muted hover:bg-raised/60 hover:text-ink',
         )
       }
     >
@@ -246,7 +245,7 @@ function TabLink({ to, label, icon: Icon, end, badge = 0, urgent = false, badgeL
       className={({ isActive }) =>
         cn(
           'group relative flex min-w-0 flex-col items-center gap-0.5 pb-1 text-[0.6875rem] transition-colors duration-(--dur-quick) [-webkit-tap-highlight-color:transparent]',
-          isActive ? 'font-medium text-accent' : 'text-muted',
+          isActive ? 'font-semibold text-accent' : 'text-muted',
         )
       }
     >

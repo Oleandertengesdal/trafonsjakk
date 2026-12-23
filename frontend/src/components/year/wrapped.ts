@@ -7,7 +7,7 @@ export type Tone = 'brick' | 'night' | 'cream' | 'lamp' | 'green'
 
 /** The background colour of each tone, for the stage around the card. */
 export const toneColor: Record<Tone, string> = {
-  brick: '#c23a2e',
+  brick: '#c8161d',
   night: '#2e333a',
   cream: '#fbf6ec',
   lamp: '#f3cf86',

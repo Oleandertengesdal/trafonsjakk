@@ -40,8 +40,8 @@ export function GameEndDialog({
             <span
               aria-hidden
               className={cn(
-                'flex h-16 w-14 shrink-0 animate-pop items-center justify-center rounded-t-full rounded-b-[8px]',
-                won ? 'bg-win text-on-accent' : drawn ? 'bg-raised text-ink' : 'bg-accent-soft text-accent',
+                'flex size-14 shrink-0 animate-pop items-center justify-center rounded-full',
+                won ? 'bg-win text-page' : 'bg-raised text-ink',
               )}
             >
               <Icon className="size-7" />

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 
 /**
- * One number with a label over it and a line under it, as a quiet tile. Goes inside a <dl>.
+ * One number with a label over it and a line under it, with nothing around it. Goes inside a <dl>.
  * `children` sit under the value (a sparkline, a strip of results).
  */
 export function StatTile({
@@ -23,7 +23,7 @@ export function StatTile({
   className?: string
 }) {
   return (
-    <div className={cn('flex min-w-0 flex-col rounded-control bg-raised/50 px-3.5 py-3 ring-1 ring-line/80 ring-inset', className)}>
+    <div className={cn('flex min-w-0 flex-col', className)}>
       <dt className="text-[0.8125rem] text-muted">{label}</dt>
       <dd
         className={cn(

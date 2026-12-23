@@ -24,7 +24,7 @@ export function AwardBadges({ username }: { username: string }) {
         <li
           key={`${w.month}-${w.kind}`}
           title={detail(w)}
-          className="inline-flex items-center gap-2 rounded-full border border-gold/45 bg-gold/10 py-1.5 pr-3.5 pl-2.5 text-sm"
+          className="inline-flex items-center gap-2 rounded-control border border-line bg-surface py-1.5 pr-3.5 pl-2.5 text-sm"
         >
           <AwardIcon kind={w.kind} />
           <span className="font-medium">{a.kind[w.kind]}</span>

@@ -41,7 +41,7 @@ export const MoveList = memo(function MoveList({
         title={kind ? t.review.classes[kind] : undefined}
         className={cn(
           'focus-inset flex items-center justify-between gap-1 rounded px-1.5 py-0.5 text-left transition-colors duration-(--dur-quick)',
-          p === ply ? 'bg-brand text-on-accent' : 'hover:bg-raised',
+          p === ply ? 'bg-ink font-medium text-page' : 'hover:bg-raised',
         )}
       >
         <span className="min-w-0 truncate">{sans[p - 1]}</span>

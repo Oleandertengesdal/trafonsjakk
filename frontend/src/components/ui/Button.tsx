@@ -7,10 +7,10 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 type Size = 'sm' | 'md' | 'lg'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-on-accent shadow-[inset_0_-2px_0_rgb(0_0_0/0.16)] hover:bg-brand-hover',
+  primary: 'bg-brand text-on-accent hover:bg-brand-hover',
   secondary: 'bg-surface text-ink border border-line hover:border-faint',
   ghost: 'text-muted hover:text-ink hover:bg-raised',
-  danger: 'bg-transparent text-accent border border-accent/45 hover:bg-accent-soft',
+  danger: 'bg-transparent text-accent border border-line hover:border-accent/50 hover:bg-accent-soft',
 }
 
 // While loading, the label turns transparent (so the button keeps its width) and the spinner takes its colour

@@ -101,7 +101,7 @@ export function TvPage() {
             <ol className="mt-[1.5vh] divide-y divide-line border-y border-line">
               {ranked.map((r) => (
                 <li key={r.player.id} className="flex items-center gap-4 py-[0.9vh] text-[clamp(1rem,1.3vw,1.6rem)]">
-                  <span className="w-[2ch] text-right font-display font-semibold text-muted tabular-nums">{r.rank}</span>
+                  <span className="min-w-[2.4ch] shrink-0 whitespace-nowrap text-right font-display font-semibold text-muted tabular-nums">{r.rank}</span>
                   <PlayerName name={r.player.realName} fit="line" nickname="hide" className="flex-1" />
                   <Rating value={r.player.rating} provisional={r.player.provisional} className="font-display font-semibold tabular-nums" />
                 </li>

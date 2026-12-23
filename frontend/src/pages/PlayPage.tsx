@@ -5,7 +5,7 @@ import { Clock, Swords } from 'lucide-react'
 import { LOBBY_KEY, lobbyWithoutChallenge } from '../api/lobbyCache'
 import { optimistic } from '../api/optimistic'
 import { moveFocusFrom } from '../lib/focusAfterRemoval'
-import { YourMoveRow } from '../components/play/YourMoves'
+import { WaitingDot, YourMoveRow } from '../components/play/YourMoves'
 import { useNow } from '../lib/useNow'
 import { cn } from '../lib/cn'
 import { plainName } from '../lib/names'
@@ -50,7 +50,7 @@ export function PlayPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader icon={<Swords />} title={p.title} description={p.description} />
+      <PageHeader title={p.title} description={p.description} />
       {q.isPending ? (
         <Panel>
           <SkeletonRows rows={5} />
@@ -76,14 +76,11 @@ function LobbyView({ lobby }: { lobby: Lobby }) {
   return (
     <>
       {(lobby.myTurn.length > 0 || lobby.challengesToMe.length > 0) && (
-        <section aria-label={p.waitingForYouTitle} className="overflow-hidden rounded-panel border-2 border-brand bg-surface shadow-sm">
-          <h2 className="flex flex-wrap items-center gap-x-2.5 bg-brand px-5 py-3 font-display text-lg font-semibold text-on-accent">
-            <span aria-hidden className="relative flex size-2.5">
-              <span className="absolute inline-flex size-full rounded-full bg-on-accent/70 motion-safe:animate-ping" />
-              <span className="relative inline-flex size-2.5 rounded-full bg-on-accent" />
-            </span>
+        <section aria-label={p.waitingForYouTitle} className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+          <h2 className="flex flex-wrap items-center gap-x-2.5 bg-accent-soft px-5 py-3 font-display text-[1.0625rem] font-bold text-accent">
+            <WaitingDot />
             {p.waitingForYouTitle}
-            <span className="basis-full pl-5 text-[0.9375rem] font-normal text-on-accent/95 sm:ml-auto sm:basis-auto sm:pl-0">{p.waitingSummary(lobby.myTurn.length, lobby.challengesToMe.length)}</span>
+            <span className="basis-full pl-4.5 text-[0.875rem] font-normal text-muted sm:ml-auto sm:basis-auto sm:pl-0">{p.waitingSummary(lobby.myTurn.length, lobby.challengesToMe.length)}</span>
           </h2>
           <ul className="divide-y divide-line">
             {lobby.myTurn.map((g) => (
@@ -99,7 +96,7 @@ function LobbyView({ lobby }: { lobby: Lobby }) {
       {/* The form on the right on a wide screen, with the games in a column beside it; on a phone it comes after your
           own games and challenges */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr]">
-        <div className="flex min-w-0 flex-col gap-6 lg:col-start-1">
+        <div className="flex min-w-0 flex-col gap-6 empty:hidden lg:col-start-1">
           {(notMyTurn.length > 0 || lobby.myTurn.length === 0) && (
             <Panel title={notMyTurn.length > 0 && lobby.myTurn.length > 0 ? p.theirTurnTitle : p.myGames}>
               {notMyTurn.length === 0 ? (
@@ -186,13 +183,13 @@ function GameRowItem({ game: g }: { game: OnlineGame }) {
             <Clock aria-hidden className="size-3.5" />
             {summary(p, g.timeControl, g.rated)} · {t.live.moveCount(Math.ceil(g.plies / 2))}
           </span>
-          {g.tournament && <span className="block text-[0.8125rem] font-medium text-accent [overflow-wrap:anywhere]">{tournamentGameLabel(t, g.tournament)}</span>}
+          {g.tournament && <span className="block text-[0.8125rem] font-medium [overflow-wrap:anywhere]">{tournamentGameLabel(t, g.tournament)}</span>}
         </span>
         {g.status === 'ACTIVE' ? (
           myTurn ? (
-            <span className="rounded-full bg-brand px-2.5 py-0.5 text-[0.8125rem] font-medium text-on-accent">{p.yourTurn}</span>
+            <span className="rounded-[5px] bg-brand px-2 py-0.5 text-[0.8125rem] font-medium text-on-accent">{p.yourTurn}</span>
           ) : g.myColour === null ? (
-            <span className="text-[0.8125rem] font-medium text-accent">{p.watch}</span>
+            <span className="text-[0.8125rem] font-medium text-muted">{p.watch}</span>
           ) : null
         ) : (
           <span

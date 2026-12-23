@@ -18,7 +18,7 @@ export function DailyPuzzleCard() {
   return (
     <Link
       to={to}
-      className="group lift flex items-center gap-4 rounded-panel border border-line bg-surface px-5 py-4 hover:border-faint"
+      className="group lift flex items-center gap-4 rounded-panel border border-line bg-surface px-5 py-4 shadow-panel hover:border-faint/60"
     >
       <span className="grid size-11 shrink-0 place-items-center rounded-control bg-accent-soft text-accent">
         <Puzzle aria-hidden className="size-5.5" />
@@ -27,7 +27,7 @@ export function DailyPuzzleCard() {
         <span className="block font-display text-[1.0625rem] font-semibold group-hover:text-accent">{p.dailyTitle}</span>
         {line ? <span className="block text-[0.875rem] text-muted">{line}</span> : q.isPending ? <Skeleton className="mt-1 h-4 w-40" /> : null}
       </span>
-      <span className="hidden text-sm font-medium text-accent sm:inline">{d?.mine ? p.morePuzzles : p.homeGo}</span>
+      <span className="hidden text-sm font-medium sm:inline">{d?.mine ? p.morePuzzles : p.homeGo}</span>
       <ChevronRight aria-hidden className="size-5 shrink-0 text-muted" />
     </Link>
   )

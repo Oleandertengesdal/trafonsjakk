@@ -94,7 +94,7 @@ export function OpeningsPage() {
 
   return (
     <>
-      <PageHeader icon={<BookOpen />} title={o.title} description={o.description} />
+      <PageHeader title={o.title} description={o.description} />
       <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-[16rem_18rem] sm:items-center">
         <Select aria-label={o.filterPlayer} value={player} onChange={(e) => update({ player: e.target.value || null, colour: null })}>
           <option value="">{o.everyone}</option>

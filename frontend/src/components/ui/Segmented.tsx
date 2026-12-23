@@ -19,7 +19,7 @@ export function Segmented<T extends string>({
   const name = useId()
   // Three or more choices with a line of explanation each don't fit side by side on a phone: stack them
   const stack = options.length > 2 && options.some((o) => o.hint)
-  // Side by side, the choices are equal columns, so one red thumb can slide under the chosen one
+  // Side by side, the choices are equal columns, so one light thumb can slide under the chosen one
   // (transform only, --dur-base). Stacked, the chosen one is simply filled.
   const index = options.findIndex((o) => o.value === value)
   const n = options.length
@@ -28,7 +28,7 @@ export function Segmented<T extends string>({
       <legend className={cn('mb-1.5 text-sm font-medium', hideLabel && 'sr-only')}>{label}</legend>
       <div
         className={cn(
-          'relative grid gap-1 rounded-control border border-line bg-surface p-1',
+          'relative grid gap-1 rounded-control bg-raised p-1',
           stack ? 'grid-cols-1 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none' : 'auto-cols-fr grid-flow-col',
         )}
       >
@@ -36,7 +36,7 @@ export function Segmented<T extends string>({
           <span
             aria-hidden
             data-thumb
-            className="pointer-events-none absolute inset-y-1 left-1 rounded-[7px] bg-brand shadow-[inset_0_-2px_0_rgb(0_0_0/0.16)] transition-transform duration-(--dur-base) ease-standard"
+            className="pointer-events-none absolute inset-y-1 left-1 rounded-[5px] bg-thumb shadow-[0_1px_2px_rgb(26_32_39/0.16)] transition-transform duration-(--dur-base) ease-standard"
             style={{
               width: `calc((100% - 0.5rem - ${n - 1} * 0.25rem) / ${n})`,
               transform: `translateX(calc(${index} * (100% + 0.25rem)))`,
@@ -49,15 +49,15 @@ export function Segmented<T extends string>({
             <label
               key={o.value}
               className={cn(
-                'relative flex min-w-0 cursor-pointer transition-colors duration-(--dur-quick) flex-col justify-center rounded-[7px] px-2 py-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent',
+                'relative flex min-w-0 cursor-pointer transition-colors duration-(--dur-quick) flex-col justify-center rounded-[5px] px-2 py-1.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent',
                 stack ? 'items-start px-3 text-left sm:items-center sm:px-2 sm:text-center' : 'items-center text-center',
-                on ? 'text-on-accent' : 'text-muted hover:text-ink',
-                on && stack && 'bg-brand',
+                on ? 'text-on-thumb' : 'text-muted hover:text-ink',
+                on && stack && 'bg-thumb shadow-[0_1px_2px_rgb(26_32_39/0.16)]',
               )}
             >
               <input type="radio" name={name} value={o.value} checked={on} onChange={() => onChange(o.value)} className="sr-only" />
               <span className="font-medium">{o.label}</span>
-              {o.hint && <span className={cn('text-[0.75rem]', on ? 'text-on-accent/95' : 'text-faint')}>{o.hint}</span>}
+              {o.hint && <span className="text-[0.75rem] text-muted">{o.hint}</span>}
             </label>
           )
         })}

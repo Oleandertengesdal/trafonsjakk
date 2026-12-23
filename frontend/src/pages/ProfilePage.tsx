@@ -50,21 +50,22 @@ export function ProfilePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Identity + rating: an arched card under a strip of the brick facade */}
-      <section className="overflow-hidden rounded-t-[2.5rem] rounded-b-panel border border-line bg-surface shadow-panel">
-        <div aria-hidden className="brick h-14 sm:h-20" />
-        <div className="grid grid-cols-1 gap-5 px-5 pb-5 sm:px-7 sm:pb-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:gap-8">
-          <div className="min-w-0">
-            <Avatar name={p.realName} seed={p.username} size="xl" className="-mt-12 ring-4 ring-surface sm:-mt-14" />
-            <h1 className="mt-3 font-display text-[1.875rem] leading-[1.1] font-bold tracking-[-0.025em] sm:text-[2.25rem]">
+      {/* Identity + rating */}
+      <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+        <div className="grid grid-cols-1 gap-6 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-10">
+          <div className="flex min-w-0 items-center gap-4 sm:gap-5">
+            <Avatar name={p.realName} seed={p.username} size="xl" />
+            <div className="min-w-0">
+            <h1 className="font-display text-[1.625rem] leading-[1.1] font-extrabold tracking-[-0.025em] sm:text-[2.125rem]">
               <PlayerName name={p.realName} nickname="below" />
             </h1>
             <p className="mt-1.5 text-[0.9375rem] text-muted [overflow-wrap:anywhere]">
               {pr.memberSince(p.username, f.date(p.memberSince))}
               {p.role === 'ADMIN' && <span className="ml-2 rounded-md bg-raised px-1.5 py-0.5 text-[0.75rem] text-muted">{t.common.admin}</span>}
             </p>
+            </div>
           </div>
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] lg:w-[35rem]">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] lg:w-[34rem]">
             <StatTile
               label={p.rank ? pr.rank(p.rank) : pr.provisional}
               value={<Rating value={p.rating} provisional={p.provisional} />}
@@ -79,7 +80,7 @@ export function ProfilePage() {
                 />
               )}
             </StatTile>
-            <StatTile label={pr.peak} value={s.peakRating} valueClassName="text-accent" sub={pr.low(s.lowestRating)} />
+            <StatTile label={pr.peak} value={s.peakRating} sub={pr.low(s.lowestRating)} />
             {p.online.games > 0 && (
               <StatTile
                 label={p.online.rank ? pr.onlineRank(p.online.rank) : pr.onlineRating}
@@ -304,7 +305,7 @@ function StreaksPanel({ stats: s }: { stats: Stats }) {
 
 function Streak({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
-    <div className="flex flex-col-reverse">
+    <div className="flex flex-col-reverse justify-end">
       <dt className="mt-1.5 text-[0.8125rem] leading-snug text-muted">{label}</dt>
       <dd className={cn('font-display text-[2rem] leading-none font-bold tabular-nums', tone)}>{value}</dd>
     </div>
@@ -414,7 +415,7 @@ function ProfileSkeleton() {
   return (
     <div className="flex flex-col gap-6" role="status" aria-label={t.profile.loadingProfile}>
       <div className="flex items-center gap-4">
-        <Skeleton className="h-[4.75rem] w-16 rounded-t-full rounded-b-[8px]" />
+        <Skeleton className="size-18 rounded-full" />
         <div className="flex flex-col gap-2">
           <Skeleton className="h-8 w-56" />
           <Skeleton className="h-4 w-40" />

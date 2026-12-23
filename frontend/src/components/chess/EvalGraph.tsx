@@ -44,12 +44,12 @@ export const EvalGraph = memo(function EvalGraph({
         onSelect(Math.round(((e.clientX - r.left) / r.width) * n))
       }}
     >
-      <rect width={W} height={H} rx="6" fill="#2e333a" />
-      <path d={area} fill="#f3e6d0" />
+      <rect width={W} height={H} rx="6" fill="#2a2324" />
+      <path d={area} fill="#f3edea" />
       {gaps.map((i) => (
         <rect key={`gap-${i}`} data-gap={i} x={Math.max(0, x(i) - W / n / 2)} width={Math.min(W, W / n)} y="0" height={H} fill="#7b8794" opacity="0.55" />
       ))}
-      <line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke="#b86a58" strokeWidth="1" strokeDasharray="3 3" opacity="0.7" />
+      <line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke="#cd1720" strokeWidth="1" strokeDasharray="3 3" opacity="0.7" />
       <line x1={x(ply)} x2={x(ply)} y1="0" y2={H} stroke="#c23a2e" strokeWidth="2" />
       {marks.map((m) => (
         <g
@@ -86,9 +86,9 @@ export const EvalGraph = memo(function EvalGraph({
  */
 export function EvalBar({ white, whiteAtBottom, label }: { white: number; whiteAtBottom: boolean; label: string }) {
   return (
-    <div role="img" aria-label={label} className="relative w-3 shrink-0 overflow-hidden rounded-full bg-[#2e333a]">
+    <div role="img" aria-label={label} className="relative w-3 shrink-0 overflow-hidden rounded-full bg-[#2a2324]">
       <div
-        className="absolute inset-0 bg-[#f3e6d0] transition-transform duration-300"
+        className="absolute inset-0 bg-[#f3edea] transition-transform duration-300"
         style={{ transform: `scaleY(${white / 100})`, transformOrigin: whiteAtBottom ? 'bottom' : 'top' }}
       />
     </div>

@@ -4,7 +4,7 @@ Ratings, results and tournaments for a friend group's **over-the-board** chess, 
 
 Play on a real board, log the result in a few taps, and your opponent confirms it. Glicko-2 ratings, statistics and tournament tables update by themselves.
 
-![Home screen in Norwegian: your rating on a red brick facade, a result waiting for confirmation, latest games and the top of the table](docs/screenshots/home.png)
+![Home screen in Norwegian: a game waiting for your move, your rating and how it got there, your numbers and this year's review](docs/screenshots/home.png)
 
 ## Features
 
@@ -36,7 +36,7 @@ Play on a real board, log the result in a few taps, and your opponent confirms i
 - **Invite-only sign-up.** Members make single-use codes; admins can make one code for a whole group, with their own limit and expiry.
 - **Admin tools** for disputes and members, including a one-time link for someone who forgot their password.
 - **Norsk og engelsk:** Norwegian (bokmål) by default with English one tap away. Dates, numbers and even server error messages follow the chosen language.
-- A warm **light theme inspired by the Trafon building** (red facade, cream trim, arched windows) with a tuned dark mode. Fully responsive, with a mobile tab bar and a big red "Log game" button.
+- A **red look drawn from the Trafon building**, bold on the outside and calm on the inside, with a tuned dark mode and a choice of board colours. Fully responsive, with a mobile tab bar and a red "Log game" button.
 
 <table>
 <tr>

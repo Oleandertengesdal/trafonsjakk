@@ -2,7 +2,7 @@
 // clocks or the deadline, or how it ended), your own game first and marked, each card opening the game. The
 // tournament page polls, so the cards follow the games.
 import { Link } from 'react-router'
-import { ChevronRight, Trophy } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import type { Colour, Match, MatchOnline, PlayerRef, TimeControl, TournamentDetail } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -41,7 +41,6 @@ export function OnlineRound({ detail: d, receivedAt }: { detail: TournamentDetai
   return (
     <Panel
       title={td.liveRound(name)}
-      icon={<Trophy />}
       action={
         d.summary.status === 'IN_PROGRESS' && (
           <span className="flex items-center gap-1.5 text-[0.8125rem] text-muted">
@@ -84,7 +83,7 @@ function GameCard({ match: m, tc, mine, receivedAt, now }: { match: Match; tc: T
         <span aria-hidden className="aspect-square w-[5.5rem] shrink-0 rounded-md bg-raised sm:w-24" />
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-        {mine && <span className="text-[0.75rem] font-semibold tracking-wide text-accent uppercase">{td.yourGame}</span>}
+        {mine && <span className="text-[0.8125rem] font-semibold text-accent">{td.yourGame}</span>}
         <PlayerRow game={g} tc={tc} colour="WHITE" player={white} receivedAt={receivedAt} />
         <PlayerRow game={g} tc={tc} colour="BLACK" player={black} receivedAt={receivedAt} />
         <Status match={m} game={g} now={now} />
@@ -99,7 +98,7 @@ function GameCard({ match: m, tc, mine, receivedAt, now }: { match: Match; tc: T
           to={`/play/${g.id}`}
           className={cn(
             'group lift flex h-full flex-col gap-3 rounded-panel border bg-surface p-3 shadow-panel',
-            mine ? 'border-brand ring-1 ring-brand/40' : 'border-line hover:border-accent/50',
+            mine ? 'border-faint' : 'border-line hover:border-faint/60',
           )}
         >
           <span className="flex items-start gap-3">
@@ -109,8 +108,8 @@ function GameCard({ match: m, tc, mine, receivedAt, now }: { match: Match; tc: T
           {mine && active && (
             <span
               className={cn(
-                'flex items-center justify-center gap-1 self-stretch rounded-full px-3.5 py-2 text-[0.9375rem] font-semibold transition-transform duration-(--dur-base) ease-standard group-active:scale-(--press-scale)',
-                myTurn ? 'bg-brand text-on-accent' : 'bg-ink text-page',
+                'flex items-center justify-center gap-1 self-stretch rounded-control px-3.5 py-2 text-[0.9375rem] font-semibold transition-transform duration-(--dur-base) ease-standard group-active:scale-(--press-scale)',
+                myTurn ? 'bg-brand text-on-accent' : 'bg-raised text-ink',
               )}
             >
               {myTurn ? td.yourMove : td.play}

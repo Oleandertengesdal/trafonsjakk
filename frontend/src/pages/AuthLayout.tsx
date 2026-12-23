@@ -23,18 +23,18 @@ export function AuthLayout({
   const { pathname } = useLocation()
   return (
     <div className="grid grid-cols-1 min-h-dvh lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-      <div className="relative hidden flex-col justify-between overflow-hidden border-r border-line bg-accent-soft p-12 lg:flex">
+      <div className="relative hidden flex-col justify-between overflow-hidden bg-[#fbdcd7] p-12 text-[#211a1a] lg:flex">
         <div className="flex items-center gap-3">
           <LogoMark className="size-9" />
           <Wordmark className="text-2xl" />
         </div>
         <div className="max-w-md">
-          <p className="font-display text-[2.75rem] leading-[1.05] font-bold tracking-[-0.03em] text-balance">{t.auth.headline}</p>
-          <p className="mt-4 text-lg text-muted">{t.auth.body}</p>
+          <p className="font-display text-[3rem] leading-[1.03] font-extrabold tracking-[-0.035em] text-balance">{t.auth.headline}</p>
+          <p className="mt-4 text-lg text-[#5f4644]">{t.auth.body}</p>
         </div>
         <TrafonFacade className="-mx-12 -mb-12 w-[calc(100%+6rem)] max-w-none" />
       </div>
-      <div className="flex flex-col px-5 py-6 sm:px-12">
+      <main className="flex flex-col bg-surface px-5 py-6 sm:px-12">
         <div className="flex justify-end">
           <LanguageSwitch />
         </div>
@@ -43,7 +43,7 @@ export function AuthLayout({
             <LogoMark className="size-8" />
             <Wordmark className="text-xl" />
           </div>
-          <h1 className="font-display text-[2rem] font-bold tracking-[-0.025em]">{title}</h1>
+          <h1 className="font-display text-[2rem] font-extrabold tracking-[-0.025em]">{title}</h1>
           <p className="mt-1.5 text-muted">{subtitle}</p>
           <div className="mt-8">{children}</div>
           <div className="mt-8 text-[0.9375rem] text-muted">{footer}</div>
@@ -53,7 +53,7 @@ export function AuthLayout({
             </Link>
           )}
         </div>
-      </div>
+      </main>
     </div>
   )
 }

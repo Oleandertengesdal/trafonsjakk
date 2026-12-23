@@ -29,7 +29,7 @@ export function TournamentsPage() {
 
   return (
     <>
-      <PageHeader icon={<Trophy />} title={t.tournaments.title} description={t.tournaments.description} action={newButton} />
+      <PageHeader title={t.tournaments.title} description={t.tournaments.description} action={newButton} />
       {queryFallback(q, {
         skeleton: (
           <Panel>
@@ -72,8 +72,8 @@ function Section({ title, items }: { title: string; items: TournamentSummary[] }
               <span className="flex items-start gap-3.5">
                 <span
                   className={cn(
-                    'flex h-11 w-10 shrink-0 items-end justify-center rounded-t-full rounded-b-[5px] pb-2.5',
-                    x.status === 'COMPLETED' ? 'bg-brand text-on-accent' : 'bg-raised text-muted ring-1 ring-line ring-inset',
+                    'flex size-10 shrink-0 items-center justify-center rounded-control',
+                    x.status === 'COMPLETED' ? 'bg-brand text-on-accent' : 'bg-accent-soft text-accent',
                   )}
                 >
                   {x.status === 'COMPLETED' ? <Crown aria-hidden className="size-5" /> : <Trophy aria-hidden className="size-5" />}
@@ -107,7 +107,7 @@ function OnlineBadge({ tournament: x }: { tournament: TournamentSummary }) {
   const { t, f } = useI18n()
   return (
     <span className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem]">
-      <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 font-medium text-accent">
+      <span className="inline-flex items-center gap-1 rounded-[5px] bg-raised px-2 py-0.5 font-medium text-muted">
         <Globe aria-hidden className="size-3.5" />
         {t.tournaments.onlineBadge(clockLabel(t, x.timeControl!))}
       </span>
@@ -134,7 +134,7 @@ function StatusPill({ tournament: x }: { tournament: TournamentSummary }) {
   const tone =
     x.status === 'IN_PROGRESS' ? 'bg-win/12 text-win' : x.status === 'REGISTRATION' ? 'bg-gold/12 text-gold' : 'bg-raised text-muted'
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium', tone)}>
+    <span className={cn('inline-flex items-center gap-1.5 rounded-[5px] px-2 py-0.5 font-medium', tone)}>
       {x.status === 'IN_PROGRESS' && <span aria-hidden className="size-1.5 rounded-full bg-current" />}
       {t.tournamentStatus[x.status]}
     </span>

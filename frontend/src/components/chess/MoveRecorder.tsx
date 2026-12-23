@@ -10,7 +10,7 @@ import { useI18n } from '../../i18n/I18nProvider'
 import { Button } from '../ui/Button'
 import { Segmented } from '../ui/Segmented'
 import { BoardGrid } from './BoardGrid'
-import { LAST_MOVE, PICKED, withCheck } from './boardStyle'
+import { BOARD_LOOK, LAST_MOVE, PICKED, withCheck } from './boardStyle'
 import { usePieceMotion } from './pieceMotion'
 import { PromotionPicker, type Promotion } from './PromotionPicker'
 import { TargetMark } from './TargetMark'
@@ -172,8 +172,7 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
                   boardOrientation: whiteBottom ? 'white' : 'black',
                   allowDragging: state.kind === 'ongoing',
                   ...motion.options,
-                  lightSquareStyle: { backgroundColor: '#f3e6d0' },
-                  darkSquareStyle: { backgroundColor: '#b86a58' },
+                  ...BOARD_LOOK,
                   canDragPiece: ({ piece }) => piece.pieceType[0] === chess.turn(),
                   onSquareClick: ({ square }) => {
                     byKeyboard.current = false

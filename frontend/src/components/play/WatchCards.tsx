@@ -32,7 +32,7 @@ export function LiveWatchCard({ game: g, receivedAt }: { game: WatchGame; receiv
       <Link
         to={`/play/${g.id}`}
         aria-label={w.open(g.white.realName, g.black.realName, clockLabel, toMove)}
-        className="group lift flex h-full flex-col gap-2 rounded-panel border border-line bg-surface p-3 shadow-panel hover:border-accent/50"
+        className="group lift flex h-full flex-col gap-2 rounded-panel border border-line bg-surface p-3 shadow-panel hover:border-faint/60"
       >
         {g.tournament && <TournamentLine game={g} />}
         <PlayerLine game={g} colour={top} receivedAt={receivedAt} />
@@ -44,7 +44,7 @@ export function LiveWatchCard({ game: g, receivedAt }: { game: WatchGame; receiv
           <span>{g.rated ? w.rated : w.casual}</span>
           <span aria-hidden>·</span>
           <span>{started ? w.move(Math.floor(g.plies / 2) + 1) : w.notStarted}</span>
-          {g.myColour && <span className="ml-auto rounded-full bg-brand px-2 py-0.5 text-[0.75rem] font-medium text-on-accent">{w.yours}</span>}
+          {g.myColour && <span className="ml-auto rounded-[5px] bg-brand px-1.5 py-0.5 text-[0.75rem] font-medium text-on-accent">{w.yours}</span>}
         </p>
       </Link>
     </li>
@@ -55,7 +55,7 @@ export function LiveWatchCard({ game: g, receivedAt }: { game: WatchGame; receiv
 function TournamentLine({ game: g }: { game: WatchGame }) {
   const { t } = useI18n()
   return (
-    <p className="flex min-w-0 items-center gap-1.5 px-0.5 text-[0.8125rem] font-medium text-accent">
+    <p className="flex min-w-0 items-center gap-1.5 px-0.5 text-[0.8125rem] font-medium text-muted">
       <Trophy aria-hidden className="size-3.5 shrink-0" />
       <span className="truncate">{tournamentGameLabel(t, g.tournament!)}</span>
     </p>
@@ -145,7 +145,7 @@ export function DailyWatchCard({ game: g, now }: { game: WatchGame; now: number 
             {g.myColour && ` · ${w.yours}`}
           </span>
           {g.tournament && (
-            <span className="flex min-w-0 items-center gap-1 text-[0.75rem] font-medium text-accent">
+            <span className="flex min-w-0 items-center gap-1 text-[0.75rem] font-medium text-muted">
               <Trophy aria-hidden className="size-3 shrink-0" />
               <span className="truncate">{tournamentGameLabel(t, g.tournament)}</span>
             </span>

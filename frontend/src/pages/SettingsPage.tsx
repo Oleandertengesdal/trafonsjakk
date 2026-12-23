@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { Download, Moon, Settings, Sun, Trash2 } from 'lucide-react'
+import { Download, Moon, Sun, Trash2 } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { usersApi } from '../api/endpoints'
 import { invalidateResults } from '../api/queryClient'
@@ -15,6 +15,7 @@ import { Panel } from '../components/ui/Panel'
 import { useToast } from '../components/ui/Toast'
 import { useI18n } from '../i18n/I18nProvider'
 import { useErrorText } from '../i18n/useErrorText'
+import { BoardColourPicker } from '../components/settings/BoardColourPicker'
 import { getTheme, setTheme, type Theme } from '../lib/theme'
 import { usePageTitle } from '../lib/usePageTitle'
 import { useFocusInvalid } from '../lib/useFocusInvalid'
@@ -96,7 +97,7 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
-      <PageHeader icon={<Settings />} title={st.title} description={st.description} />
+      <PageHeader title={st.title} description={st.description} />
 
       <Panel title={st.nameTitle}>
         <form
@@ -211,6 +212,12 @@ export function SettingsPage() {
               {th === 'dark' ? t.theme.dark : t.theme.light}
             </Button>
           ))}
+        </div>
+      </Panel>
+
+      <Panel title={t.boardColour.label}>
+        <div className="px-5 pt-2 pb-5">
+          <BoardColourPicker />
         </div>
       </Panel>
 

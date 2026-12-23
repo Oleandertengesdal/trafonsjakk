@@ -54,6 +54,11 @@ export const en = {
     nb: 'Norsk',
     en: 'English',
   },
+  boardColour: {
+    label: 'Board colours',
+    hint: 'For every board on this device.',
+    names: { red: 'Red', slate: 'Slate', wood: 'Wood', green: 'Green' },
+  },
   theme: {
     label: 'Appearance',
     light: 'Light',

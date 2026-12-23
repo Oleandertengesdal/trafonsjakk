@@ -27,12 +27,9 @@ export function YourMoves({ games, challenges }: YourMovesProps) {
   const title = games.length > 0 ? p.yourMovesTitle(games.length) : p.challengesTitle(challenges.length)
 
   return (
-    <section aria-label={title} className="overflow-hidden rounded-panel border-2 border-brand bg-surface shadow-sm">
-      <h2 className="flex items-center gap-2.5 bg-brand px-5 py-3 font-display text-lg font-semibold text-on-accent">
-        <span aria-hidden className="relative flex size-2.5">
-          <span className="absolute inline-flex size-full rounded-full bg-on-accent/70 motion-safe:animate-ping" />
-          <span className="relative inline-flex size-2.5 rounded-full bg-on-accent" />
-        </span>
+    <section aria-label={title} className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+      <h2 className="flex items-center gap-2.5 bg-accent-soft px-5 py-3 font-display text-[1.0625rem] font-bold text-accent">
+        <WaitingDot />
         {title}
       </h2>
       <ul className="divide-y divide-line">
@@ -46,13 +43,23 @@ export function YourMoves({ games, challenges }: YourMovesProps) {
               <span className="block font-medium [overflow-wrap:anywhere]">{p.challengedYou(plainName(c.createdBy.realName))}</span>
               <span className="mt-0.5 block text-[0.8125rem] text-muted">{c.timeControl.kind === 'DAILY' ? p.dailyLabel(c.timeControl.daysPerMove) : c.timeControl.label}</span>
             </span>
-            <Link to="/play" className="shrink-0 rounded-full border border-line px-3.5 py-1.5 text-[0.875rem] font-medium hover:border-accent/50">
+            <Link to="/play" className="tap hit-target relative shrink-0 rounded-control bg-brand px-3.5 py-1.5 text-[0.875rem] font-medium text-on-accent hover:bg-brand-hover">
               {p.answerChallenge}
             </Link>
           </li>
         ))}
       </ul>
     </section>
+  )
+}
+
+/** The one red dot that means something waits for you. */
+export function WaitingDot() {
+  return (
+    <span aria-hidden className="relative flex size-2">
+      <span className="absolute inline-flex size-full rounded-full bg-brand/60 motion-safe:animate-ping" />
+      <span className="relative inline-flex size-2 rounded-full bg-brand" />
+    </span>
   )
 }
 
@@ -79,7 +86,7 @@ export function YourMoveRow({ game: g, now }: { game: OnlineGame; now: number })
         />
         <span className="min-w-0 flex-1">
           <PlayerName name={opponent.realName} fit="clamp" nickname="below" className="font-medium" />
-          {g.tournament && <span className="mt-0.5 block text-[0.8125rem] font-medium text-accent [overflow-wrap:anywhere]">{tournamentGameLabel(t, g.tournament)}</span>}
+          {g.tournament && <span className="mt-0.5 block text-[0.8125rem] font-medium [overflow-wrap:anywhere]">{tournamentGameLabel(t, g.tournament)}</span>}
           <span className="mt-0.5 block text-[0.8125rem] text-muted">
             {g.timeControl.kind === 'DAILY' ? p.dailyLabel(g.timeControl.daysPerMove) : g.timeControl.label}
             {' · '}
@@ -88,7 +95,7 @@ export function YourMoveRow({ game: g, now }: { game: OnlineGame; now: number })
             </span>
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-1 rounded-full bg-ink px-3.5 py-1.5 text-[0.875rem] font-medium text-page transition-transform duration-(--dur-base) ease-standard group-hover:translate-x-0.5 group-active:scale-(--press-scale)">
+        <span className="flex shrink-0 items-center gap-1 rounded-control bg-brand px-3.5 py-1.5 text-[0.875rem] font-medium text-on-accent transition-[background-color,scale] duration-(--dur-quick) ease-standard group-hover:bg-brand-hover group-active:scale-(--press-scale)">
           {p.playMove}
           <ChevronRight aria-hidden className="size-4" />
         </span>

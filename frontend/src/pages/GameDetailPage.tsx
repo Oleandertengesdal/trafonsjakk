@@ -59,7 +59,7 @@ export function GameDetailPage() {
         <span className={cn('font-medium', statusTone)}>{t.gameStatus[g.status]}</span>
       </div>
 
-      <section className="rounded-t-[2.5rem] rounded-b-panel border border-line bg-surface px-3 py-8 shadow-panel sm:px-8">
+      <section className="rounded-panel border border-line bg-surface px-3 py-8 shadow-panel sm:px-8">
         {g.mode === 'ONLINE' && (
           <p className="mb-6 flex items-center justify-center gap-2 text-[0.9375rem] text-muted">
             <Swords aria-hidden className="size-4" /> {t.play.playedOnline(g.timeControl ?? '')}
@@ -77,14 +77,14 @@ export function GameDetailPage() {
         </div>
         {ctx.data?.upset && g.status === 'CONFIRMED' && (
           <p className="mt-5 flex justify-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/8 px-3 py-1 text-sm font-medium text-gold">
+            <span className="inline-flex items-center gap-1.5 rounded-control bg-gold/10 px-2.5 py-1 text-sm font-medium text-gold">
               <Zap aria-hidden className="size-3.5 fill-current" />
               {t.context.upset}
             </span>
           </p>
         )}
         <p className="mt-6 text-center text-[0.9375rem] text-muted">{f.dateTime(g.playedAt)}</p>
-        <div className="mt-5 flex justify-center">
+        <div className="mt-5 flex justify-center empty:hidden">
           <KudosButton game={g} />
         </div>
       </section>

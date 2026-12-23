@@ -11,8 +11,8 @@ import { plainName } from '../../lib/names'
 
 // The two sides keep the colours of their pieces in every bar here: light for this game's
 // white player, dark for black, grey for draws. Fixed tones so they read the same in both themes.
-const LIGHT = 'bg-[#efe4cc] ring-1 ring-inset ring-[#c9b78f]'
-const DARK = 'bg-[#2e333a] ring-1 ring-inset ring-white/10'
+const LIGHT = 'bg-[#f3e6df] ring-1 ring-inset ring-[#dccbc4]'
+const DARK = 'bg-[#2a2324] ring-1 ring-inset ring-white/10'
 const DRAW = 'bg-faint/50'
 
 /**

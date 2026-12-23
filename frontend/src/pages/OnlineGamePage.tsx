@@ -451,6 +451,8 @@ function Game({ game: g, offline }: { game: Received; offline: boolean }) {
                   orientation={mine === 'BLACK' ? 'black' : 'white'}
                   whiteName={g.white.realName}
                   blackName={g.black.realName}
+                  whiteSeed={g.white.username}
+                  blackSeed={g.black.username}
                 />
               </Suspense>
             </div>
@@ -644,8 +646,8 @@ function TournamentTag({ game: g, compact = false }: { game: Received; compact?:
     <Link
       to={`/tournaments/${ref.id}`}
       className={cn(
-        'inline-flex max-w-full items-center gap-1.5 font-medium text-accent hover:underline',
-        compact ? 'text-[0.8125rem]' : 'mb-2 rounded-full bg-accent-soft px-3 py-1 text-[0.875rem]',
+        'inline-flex max-w-full items-center gap-1.5 font-medium text-muted hover:text-accent',
+        compact ? 'text-[0.8125rem]' : 'mb-2 text-[0.875rem]',
       )}
     >
       <Trophy aria-hidden className={compact ? 'size-3.5 shrink-0' : 'size-4 shrink-0'} />
@@ -723,7 +725,7 @@ function PlayerBar({ player, colour, ms, game, material: taken }: { player: Play
   const live = game.timeControl.kind === 'LIVE'
   const low = live && toMove && isLow(ms, game.timeControl.initialSeconds)
   return (
-    <div className={cn('flex items-center gap-3 rounded-control border px-3 py-2', toMove ? 'border-accent/50 bg-surface' : 'border-line bg-raised/50')}>
+    <div className={cn('flex items-center gap-3 rounded-control border px-3 py-2', toMove ? 'border-faint/70 bg-surface' : 'border-line bg-raised/40')}>
       <Avatar name={player.realName} seed={player.username} size="sm" />
       <span className="min-w-0 flex-1">
         {/* One line next to the clock, so the bar keeps its height through the game */}

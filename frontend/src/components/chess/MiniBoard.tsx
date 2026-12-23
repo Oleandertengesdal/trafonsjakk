@@ -6,6 +6,7 @@ import { defaultPieces } from 'react-chessboard'
 import type { Colour } from '../../api/types'
 import { cn } from '../../lib/cn'
 import { piecesOf } from './boardPieces'
+import { DARK, DARK_MOVED, LIGHT, LIGHT_MOVED } from './boardStyle'
 
 const FILES = 'abcdefgh'
 
@@ -38,7 +39,7 @@ function MiniBoard({ fen, orientation, lastMove, label, className }: MiniBoardPr
             key={sq}
             data-square={sq}
             data-last-move={marked.has(sq) || undefined}
-            style={{ backgroundColor: marked.has(sq) ? (dark ? '#c98f52' : '#ecc98a') : dark ? '#b86a58' : '#f3e6d0' }}
+            style={{ backgroundColor: marked.has(sq) ? (dark ? DARK_MOVED : LIGHT_MOVED) : dark ? DARK : LIGHT }}
             className="board-square relative"
           >
             {piece && (

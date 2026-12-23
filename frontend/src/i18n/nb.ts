@@ -55,6 +55,11 @@ export const nb: Dict = {
     nb: 'Norsk',
     en: 'English',
   },
+  boardColour: {
+    label: 'Brettfarger',
+    hint: 'Gjelder alle brett på denne enheten.',
+    names: { red: 'Rød', slate: 'Skifer', wood: 'Tre', green: 'Grønn' },
+  },
   theme: {
     label: 'Utseende',
     light: 'Lyst',

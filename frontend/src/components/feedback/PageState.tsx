@@ -55,11 +55,10 @@ export function QueryState<T>({
   return <>{children(query.data as T)}</>
 }
 
-/** A page header still loading: the arched icon, the title and a line under it. */
+/** A page header still loading: the title and a line under it. */
 export function HeaderSkeleton({ className }: { className?: string }) {
   return (
-    <div aria-hidden className={cn('mb-6 flex items-start gap-3.5 sm:mb-8 sm:gap-4', className)}>
-      <Skeleton className="h-12 w-10 rounded-t-full rounded-b-[6px] sm:h-14 sm:w-12" />
+    <div aria-hidden className={cn('mb-5 flex items-start sm:mb-6', className)}>
       <div className="flex flex-1 flex-col gap-3 pt-1">
         <Skeleton className="h-8 w-3/5 max-w-72" />
         <Skeleton className="h-4 w-4/5 max-w-md" />
@@ -89,7 +88,7 @@ export function GameSkeleton({ board = true }: { board?: boolean }) {
   const { t } = useI18n()
   const side = (
     <div className="flex flex-col items-center gap-2.5">
-      <Skeleton className="h-16 w-14 rounded-t-full rounded-b-[7px]" />
+      <Skeleton className="size-14 rounded-full" />
       <Skeleton className="h-4 w-24" />
       <Skeleton className="h-3 w-16" />
     </div>
@@ -97,7 +96,7 @@ export function GameSkeleton({ board = true }: { board?: boolean }) {
   return (
     <div role="status" aria-label={t.common.loading} className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <Skeleton className="h-5 w-24" />
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 rounded-t-[2.5rem] rounded-b-panel border border-line bg-surface px-3 py-8 shadow-panel">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 rounded-panel border border-line bg-surface px-3 py-8 shadow-panel">
         {side}
         <Skeleton className="h-10 w-16" />
         {side}

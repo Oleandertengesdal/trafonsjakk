@@ -16,8 +16,8 @@
 }
 
 .wr-poster {
-  --wr-bg: #c23a2e;
-  --wr-deep: #a32f25;
+  --wr-bg: #c8161d;
+  --wr-deep: #a10e15;
   --wr-fg: #fff8ee;
   --wr-hi: #f3cf86;
   --wr-on-hi: #23252a;
@@ -29,10 +29,10 @@
   color: var(--wr-fg);
   font-family: var(--font-sans);
 }
-.wr-poster[data-tone='brick'] { --wr-bg: #c23a2e; --wr-deep: #a32f25; --wr-fg: #fff8ee; --wr-hi: #f3cf86; --wr-on-hi: #23252a; }
+.wr-poster[data-tone='brick'] { --wr-bg: #c8161d; --wr-deep: #a10e15; --wr-fg: #fff8ee; --wr-hi: #f3cf86; --wr-on-hi: #23252a; }
 .wr-poster[data-tone='night'] { --wr-bg: #2e333a; --wr-deep: #22262b; --wr-fg: #fbf6ec; --wr-hi: #f3cf86; --wr-on-hi: #23252a; }
-.wr-poster[data-tone='cream'] { --wr-bg: #fbf6ec; --wr-deep: #eee2cc; --wr-fg: #23252a; --wr-hi: #c23a2e; --wr-on-hi: #fff8ee; }
-.wr-poster[data-tone='lamp'] { --wr-bg: #f3cf86; --wr-deep: #e6b75c; --wr-fg: #23252a; --wr-hi: #a32f25; --wr-on-hi: #fff8ee; }
+.wr-poster[data-tone='cream'] { --wr-bg: #fbf6ec; --wr-deep: #eee2cc; --wr-fg: #23252a; --wr-hi: #c8161d; --wr-on-hi: #fff8ee; }
+.wr-poster[data-tone='lamp'] { --wr-bg: #f3cf86; --wr-deep: #e6b75c; --wr-fg: #23252a; --wr-hi: #a10e15; --wr-on-hi: #fff8ee; }
 .wr-poster[data-tone='green'] { --wr-bg: #2b6a4b; --wr-deep: #20543a; --wr-fg: #fbf6ec; --wr-hi: #f3cf86; --wr-on-hi: #23252a; }
 
 /* Lamplight: a soft glow from the top corner. */

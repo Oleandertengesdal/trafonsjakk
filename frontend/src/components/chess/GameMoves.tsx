@@ -83,6 +83,8 @@ export function GameMoves({ game }: { game: Game }) {
             orientation={me?.id === game.black.id ? 'black' : 'white'}
             whiteName={game.white.realName}
             blackName={game.black.realName}
+            whiteSeed={game.white.username}
+            blackSeed={game.black.username}
           />
         </Suspense>
       ) : game.moves ? (

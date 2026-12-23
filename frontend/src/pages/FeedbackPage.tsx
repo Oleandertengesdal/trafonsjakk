@@ -68,7 +68,7 @@ export function FeedbackPage() {
 
       <a
         href={mailto}
-        className="mt-7 inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 font-medium text-on-accent shadow-[inset_0_-2px_0_rgb(0_0_0/0.16)] transition-[background-color,transform] hover:bg-brand-hover active:translate-y-px"
+        className="mt-7 inline-flex h-12 w-full items-center justify-center gap-2 rounded-control bg-brand px-5 font-medium text-on-accent transition-[background-color,transform] hover:bg-brand-hover active:translate-y-px"
       >
         <Mail aria-hidden className="size-4.5" />
         {f.write}

@@ -26,7 +26,7 @@ export function WatchPage() {
   const q = useWatch()
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader icon={<Eye />} title={w.title} description={w.description} />
+      <PageHeader title={w.title} description={w.description} />
       {q.isPending ? (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4">
           {[0, 1, 2].map((i) => (

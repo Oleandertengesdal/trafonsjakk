@@ -45,7 +45,6 @@ export function LivePage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        icon={<Radio />}
         title={l.title}
         description={l.description}
         action={

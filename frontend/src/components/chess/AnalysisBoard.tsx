@@ -9,7 +9,7 @@ import type { MoveClass } from '../../chess/classify'
 import { kingInCheck } from '../../chess/moves'
 import { useI18n } from '../../i18n/I18nProvider'
 import { BoardGrid } from './BoardGrid'
-import { BOARD_DARK, BOARD_LIGHT, LAST_MOVE, PICKED, withCheck } from './boardStyle'
+import { BOARD_LOOK, LAST_MOVE, PICKED, withCheck } from './boardStyle'
 import { EvalBar } from './EvalGraph'
 import { MoveBadge } from './MoveBadge'
 import { usePieceMotion } from './pieceMotion'
@@ -154,8 +154,7 @@ const Board = memo(function Board({ id, fen, orientation, lastMove, best, intera
             onSquareClick: ({ square }) => choose(square),
             arrows,
             ...motion.options,
-            lightSquareStyle: BOARD_LIGHT,
-            darkSquareStyle: BOARD_DARK,
+            ...BOARD_LOOK,
             squareStyles,
           }}
         />

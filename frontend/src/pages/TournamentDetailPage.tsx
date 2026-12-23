@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { CalendarClock, Crown, LogOut, Play, SkipForward, Trophy, UserMinus, UserPlus, XCircle } from 'lucide-react'
+import { CalendarClock, Crown, LogOut, Play, SkipForward, UserMinus, UserPlus, XCircle } from 'lucide-react'
 import { tournamentsApi } from '../api/endpoints'
 import { invalidateResults } from '../api/queryClient'
 import type { Match, TournamentDetail } from '../api/types'
@@ -70,7 +70,6 @@ export function TournamentDetailPage() {
       <div>
         <BackLink to="/tournaments" className="mb-3">{t.nav.tournaments}</BackLink>
         <PageHeader
-          icon={<Trophy />}
           title={s.name}
           description={
             <>
@@ -90,10 +89,10 @@ export function TournamentDetailPage() {
       </div>
 
       {s.winner && (
-        <div className="brick flex items-center gap-4 rounded-t-[2rem] rounded-b-panel px-6 py-5 text-on-accent">
-          <Crown aria-hidden className="size-8 shrink-0" />
+        <div className="on-red flex items-center gap-4 rounded-panel px-6 py-5">
+          <Crown aria-hidden className="size-8 shrink-0 text-gold" />
           <div className="min-w-0">
-            <p className="text-[0.8125rem] text-on-accent/95">{td.champion}</p>
+            <p className="text-[0.8125rem] text-muted">{td.champion}</p>
             <Link to={`/players/${s.winner.username}`} className="block font-display text-2xl font-bold hover:underline">
               <PlayerName name={s.winner.realName} />
             </Link>
@@ -236,7 +235,7 @@ function StartsAt({ detail: d }: { detail: TournamentDetail }) {
   const now = useNow(true, 30_000)
   const passed = Date.parse(s.startsAt!) <= now
   return (
-    <div className="flex items-start gap-4 rounded-panel border-2 border-brand/50 bg-accent-soft px-5 py-4">
+    <div className="flex items-start gap-4 rounded-panel border border-line bg-surface px-5 py-4">
       <CalendarClock aria-hidden className="mt-0.5 size-7 shrink-0 text-accent" />
       <div className="min-w-0">
         <p className="font-display text-xl font-semibold [overflow-wrap:anywhere]">{td.startsAt(f.dateTime(s.startsAt!))}</p>

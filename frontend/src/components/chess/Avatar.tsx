@@ -1,15 +1,8 @@
 import { cn } from '../../lib/cn'
 import { plainName } from '../../lib/names'
 
-// Arched-window avatars in the facade palette.
-// Fixed, theme-independent tones so cream initials always have enough contrast.
-const tones = [
-  'bg-brand text-on-accent',
-  'bg-[#2e333a] text-[#fbf6ec] ring-1 ring-inset ring-white/10',
-  'bg-[#2b6a4b] text-[#fbf6ec]',
-  'bg-[#7d5a17] text-[#fbf6ec]',
-  'bg-raised text-ink ring-1 ring-inset ring-line',
-]
+// Initials on a quiet, fixed tone per person: the same in both themes, so white initials always have enough contrast.
+const tones = ['bg-[#5b5557]', 'bg-[#2f6b52]', 'bg-[#7a5a1c]', 'bg-[#b3202a]', 'bg-[#335c8a]', 'bg-[#5f4b73]', 'bg-[#1f6470]']
 
 function hash(s: string) {
   let h = 0
@@ -26,18 +19,18 @@ function initials(name: string) {
   return (first + last).toUpperCase()
 }
 
-/** Initials in an arched window. */
+/** A player's initials on a disc in their own colour. */
 export function Avatar({ name, seed, size = 'md', className }: { name: string; seed: string; size?: 'sm' | 'md' | 'lg' | 'xl'; className?: string }) {
   return (
     <span
       aria-hidden
       className={cn(
-        'inline-flex shrink-0 items-end justify-center rounded-t-full rounded-b-[5px] font-display font-semibold leading-none',
+        'inline-flex shrink-0 items-center justify-center rounded-full font-medium leading-none text-white',
         tones[hash(seed) % tones.length],
-        size === 'sm' && 'h-8 w-7 pb-1.5 text-[0.6875rem]',
-        size === 'md' && 'h-10 w-9 pb-2 text-[0.8125rem]',
-        size === 'lg' && 'h-[4.75rem] w-16 rounded-b-[8px] pb-3.5 text-xl',
-        size === 'xl' && 'h-24 w-20 rounded-b-[9px] pb-4 text-2xl',
+        size === 'sm' && 'size-7 text-[0.6875rem]',
+        size === 'md' && 'size-9 text-[0.8125rem]',
+        size === 'lg' && 'size-14 text-lg',
+        size === 'xl' && 'size-18 text-2xl',
         className,
       )}
     >

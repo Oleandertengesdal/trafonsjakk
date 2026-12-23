@@ -18,7 +18,7 @@ export function SidePawn({ side, className }: { side: Colour; className?: string
       className={cn(
         'grid size-7 shrink-0 place-items-center rounded-full ring-1',
         // The pawn in your colour, on the other colour so it stands out in either theme
-        side === 'WHITE' ? 'bg-[#3a3d43] text-[#f6f1e7] ring-white/15' : 'bg-[#efe6d6] text-[#26282c] ring-black/25',
+        side === 'WHITE' ? 'bg-[#3d3435] text-white ring-white/15' : 'bg-[#f8ece5] text-[#211a1a] ring-black/20',
         className,
       )}
     >

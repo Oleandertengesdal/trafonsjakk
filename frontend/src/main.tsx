@@ -1,16 +1,15 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import '@fontsource-variable/bricolage-grotesque'
-import '@fontsource/ibm-plex-sans/400.css'
-import '@fontsource/ibm-plex-sans/500.css'
-import '@fontsource/ibm-plex-sans/600.css'
+import '@fontsource-variable/schibsted-grotesk'
 import './index.css'
 import { App } from './App'
 import { startErrorReporting } from './lib/errorReporting'
+import { applyBoardColour } from './lib/boardColour'
 import { reloadForUpdate } from './lib/staleChunks'
 import { applyTheme } from './lib/theme'
 
 applyTheme()
+applyBoardColour()
 startErrorReporting()
 
 // A chunk from the previous deploy is gone: reload once to get the new version (see lib/staleChunks)

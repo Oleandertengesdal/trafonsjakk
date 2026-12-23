@@ -3,13 +3,14 @@ import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { LOBBY_KEY } from '../api/lobbyCache'
 import { YourMoves } from '../components/play/YourMoves'
-import { ChevronRight, Clock, ListOrdered, Radio, Swords, TrendingUp, Trophy } from 'lucide-react'
+import { ChevronRight, Clock, Swords, Trophy } from 'lucide-react'
 import { gamesApi, leaderboardApi, liveApi, onlineApi, tournamentsApi, usersApi } from '../api/endpoints'
 import { useAuth } from '../auth/AuthProvider'
 import { MonthlyAwardCard } from '../components/awards/MonthlyAwardCard'
 import { DailyPuzzleCard } from '../components/puzzle/DailyPuzzleCard'
 import { YearBanner } from '../components/year/YearBanner'
 import { TrafonFacade } from '../components/brand/TrafonFacade'
+import { Sparkline } from '../components/year/Sparkline'
 import { Avatar } from '../components/chess/Avatar'
 import { GameActions } from '../components/chess/GameActions'
 import { GameRow } from '../components/chess/GameRow'
@@ -54,63 +55,65 @@ export function HomePage() {
       {/* Online games waiting for your move come first: a daily game is easy to forget */}
       <YourMoves games={lobby.data?.myTurn ?? []} challenges={lobby.data?.challengesToMe ?? []} />
 
-      {/* Rating hero: the facade */}
-      <section className="brick relative overflow-hidden rounded-t-[2.5rem] rounded-b-panel text-on-accent shadow-lift">
-        <TrafonFacade variant="line" className="pointer-events-none absolute right-[-1.5rem] bottom-[-1.25rem] hidden w-[23rem] text-on-accent/25 xl:block" />
-        <div className="relative flex flex-col gap-6 p-6 sm:p-9">
+      {/* Where you stand: your rating and how it got there, in front of the building (its windows are lit in the
+          evening), then the numbers in one row */}
+      <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+        <div className="relative isolate grid items-end gap-x-8 gap-y-5 overflow-hidden bg-accent-soft px-5 pt-5 pb-5 sm:grid-cols-[auto_minmax(0,1fr)] sm:px-7 sm:pt-7 sm:pb-6 xl:pr-[23rem]">
+          <TrafonFacade
+            lights={['evening', 'night'].includes(partOfDay(now)) ? 'on' : 'off'}
+            className="pointer-events-none absolute right-[-4.25rem] bottom-[-0.25rem] -z-10 w-[12.5rem] sm:hidden xl:right-3 xl:block xl:w-[21rem]"
+          />
           <div>
-            <h1 className="font-display text-[1.625rem] leading-tight font-semibold tracking-[-0.02em] text-balance sm:text-[1.875rem]">
-              {t.home.greeting[partOfDay(now)](firstName)}
-            </h1>
-            <p className="mt-4 text-[0.875rem] text-on-accent/95">{t.home.yourRating}</p>
+            <h1 className="font-display text-2xl leading-tight font-bold tracking-[-0.02em] text-balance">{t.home.greeting[partOfDay(now)](firstName)}</h1>
+            <p className="mt-5 text-[0.875rem] text-muted">{t.home.yourRating}</p>
             {s ? (
-              <p className="rise font-display text-[4.25rem] leading-none font-bold tracking-[-0.04em] tabular-nums sm:text-[5.5rem]">
+              <p className="rise font-display text-[3.75rem] leading-none font-extrabold tracking-[-0.04em] tabular-nums sm:text-[5rem]">
                 {s.player.rating}
-                {s.player.provisional && <span className="text-on-accent/80">?</span>}
-                <span className="ml-2 align-top text-xl font-medium tracking-normal text-on-accent/95 sm:text-2xl">±{s.player.rd}</span>
+                {s.player.provisional && <span className="text-faint">?</span>}
+                <span className="ml-2 hidden align-top text-base font-medium tracking-normal text-muted sm:inline sm:text-lg">±{s.player.rd}</span>
               </p>
             ) : stats.isError ? (
-              <p className="font-display text-[4.25rem] leading-none font-bold">{me!.rating}</p>
+              <p className="font-display text-[3.75rem] leading-none font-extrabold tracking-[-0.04em] sm:text-[5rem]">{me!.rating}</p>
             ) : (
-              <Skeleton className="mt-1 h-20 w-56 opacity-30" />
+              <Skeleton className="mt-1 h-16 w-48" />
             )}
-            {s && <p className="mt-3 text-[0.9375rem] text-on-accent/95">{s.player.rank ? t.home.ranked(s.player.rank) : t.home.provisional(RANKED_MIN_GAMES)}</p>}
+            {s && <p className="mt-2.5 text-[0.9375rem] text-muted max-sm:max-w-[10rem]">{s.player.rank ? t.home.ranked(s.player.rank) : t.home.provisional(RANKED_MIN_GAMES)}<span className="block sm:hidden">±{s.player.rd}</span></p>}
           </div>
-
-          {s && s.totals.games > 0 && (
-            <dl aria-label={t.home.numbers} className="grid max-w-[38rem] grid-cols-2 gap-2 sm:grid-cols-4">
-              <HeroTile label={t.home.tileGames} value={s.totals.games} />
-              <HeroTile label={t.home.tileWinRate} value={f.pct(s.totals.winRate)} />
-              <HeroTile label={t.home.tilePeak} value={s.peakRating} />
-              <HeroTile
-                label={t.home.tileNow}
-                value={s.streaks.current.type && s.streaks.current.length > 0 ? t.home.streak(s.streaks.current.type, s.streaks.current.length) : t.home.noStreak}
-                small
-              />
-            </dl>
+          {s && s.ratingHistory.length > 2 && (
+            <Sparkline
+              start={s.ratingHistory.slice(-30)[0].rating}
+              points={s.ratingHistory.slice(-30).slice(1).map((r) => r.rating)}
+              className="hidden h-28 w-full text-brand sm:block"
+            />
           )}
+        </div>
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            {s && s.recentForm.length > 0 && (
-              <span className="rounded-full bg-on-accent/95 px-2 py-1.5">
-                <FormStrip form={[...s.recentForm].reverse()} />
-              </span>
-            )}
-            <Link
-              to={`/players/${me!.username}`}
-              className="inline-flex items-center gap-1 text-[0.9375rem] font-semibold text-on-accent underline decoration-on-accent/40 underline-offset-4 hover:decoration-on-accent"
-            >
-              {t.home.seeStats}
-              <ChevronRight aria-hidden className="size-4" />
-            </Link>
-          </div>
+        {s && s.totals.games > 0 && (
+          <dl aria-label={t.home.numbers} className="grid grid-cols-2 border-t border-line sm:grid-cols-4">
+            <HeroTile label={t.home.tileGames} value={s.totals.games} />
+            <HeroTile label={t.home.tileWinRate} value={f.pct(s.totals.winRate)} />
+            <HeroTile label={t.home.tilePeak} value={s.peakRating} />
+            <HeroTile
+              label={t.home.tileNow}
+              value={s.streaks.current.type && s.streaks.current.length > 0 ? t.home.streak(s.streaks.current.type, s.streaks.current.length) : t.home.noStreak}
+              small
+            />
+          </dl>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-t border-line px-5 py-3.5 sm:px-7">
+          {s && s.recentForm.length > 0 ? <FormStrip form={[...s.recentForm].reverse()} /> : <span />}
+          <Link to={`/players/${me!.username}`} className="inline-flex items-center gap-0.5 text-[0.9375rem] font-medium hover:text-accent">
+            {t.home.seeStats}
+            <ChevronRight aria-hidden className="size-4" />
+          </Link>
         </div>
       </section>
 
       <YearBanner />
 
       {(live.data?.length ?? 0) > 0 && (
-        <Panel title={t.live.running} icon={<Radio />} action={<LiveDot label={t.live.liveBadge} />}>
+        <Panel title={t.live.running} action={<LiveDot label={t.live.liveBadge} />}>
           <ul className="divide-y divide-line px-5 pb-2">
             {live.data!.map((g) => (
               <LiveRow key={g.id} game={g} />
@@ -121,13 +124,13 @@ export function HomePage() {
 
       {/* Things that need you */}
       {(pending.data?.length ?? 0) > 0 && (
-        <Panel title={t.home.waitingTitle} icon={<Clock />} className="border-gold/50">
+        <Panel title={t.home.waitingTitle}>
           <ul className="divide-y divide-line">
             {pending.data!.map((g) => (
               <li key={g.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <Link to={`/games/${g.id}`} className="flex flex-wrap items-center gap-x-2 font-medium hover:text-accent">
-                    <PlayerName name={g.white.realName} /> <ResultMark result={g.result} className="text-accent" /> <PlayerName name={g.black.realName} />
+                    <PlayerName name={g.white.realName} /> <ResultMark result={g.result} /> <PlayerName name={g.black.realName} />
                   </Link>
                   <p className="mt-0.5 flex items-start gap-1.5 text-[0.8125rem] text-muted">
                     <Clock aria-hidden className="mt-0.5 size-3.5 shrink-0" />
@@ -148,7 +151,7 @@ export function HomePage() {
 
 
       {(myMatches.data?.length ?? 0) > 0 && (
-        <Panel title={t.home.toPlayTitle} icon={<Swords />}>
+        <Panel title={t.home.toPlayTitle}>
           <ul className="divide-y divide-line">
             {myMatches.data!.map((m) => {
               const opponent = m.white.id === me!.id ? m.black : m.white
@@ -182,7 +185,6 @@ export function HomePage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Panel
           title={t.home.latestGames}
-          icon={<ListOrdered />}
           action={
             <Link to="/games" className="text-sm font-medium text-muted hover:text-accent">
               {t.home.allGames}
@@ -212,7 +214,6 @@ export function HomePage() {
 
         <Panel
           title={t.home.topOfTable}
-          icon={<TrendingUp />}
           action={
             <Link to="/leaderboard" className="text-sm font-medium text-muted hover:text-accent">
               {t.home.fullTable}
@@ -254,7 +255,7 @@ function ActiveTournaments() {
   const active = q.data?.filter((x) => x.status === 'IN_PROGRESS' || x.status === 'REGISTRATION') ?? []
   if (q.isPending || active.length === 0) return null
   return (
-    <Panel title={t.home.tournaments} icon={<Trophy />}>
+    <Panel title={t.home.tournaments}>
       <ul className="grid grid-cols-1 gap-px bg-line sm:grid-cols-2">
         {active.map((x) => (
           <li key={x.id} className="bg-surface sm:[&:last-child:nth-child(odd)]:col-span-2">
@@ -274,12 +275,12 @@ function ActiveTournaments() {
   )
 }
 
-/** One number on the facade: a small label over a big value. */
+/** One number in the row under your rating: a small label over the value, told apart by hairlines. */
 function HeroTile({ label, value, small }: { label: string; value: ReactNode; small?: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col justify-between gap-1 rounded-control bg-black/12 px-3.5 py-2.5 ring-1 sm:py-3 ring-on-accent/15 ring-inset">
-      <dt className="text-[0.8125rem] text-on-accent/90">{label}</dt>
-      <dd className={cn('font-display leading-tight font-semibold tabular-nums', small ? 'text-base text-balance sm:text-[1.0625rem]' : 'text-[1.375rem] sm:text-[1.625rem]')}>{value}</dd>
+    <div className="flex min-w-0 flex-col justify-between gap-0.5 border-line px-5 py-3.5 not-first:border-l sm:first:pl-7 max-sm:[&:nth-child(3)]:border-l-0 max-sm:[&:nth-child(n+3)]:border-t">
+      <dt className="text-[0.8125rem] text-muted">{label}</dt>
+      <dd className={cn('font-display leading-tight font-semibold tabular-nums', small ? 'text-base text-balance' : 'text-[1.375rem]')}>{value}</dd>
     </div>
   )
 }

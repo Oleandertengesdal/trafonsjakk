@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Award, Trophy } from 'lucide-react'
+import { Trophy } from 'lucide-react'
 import { awardsApi } from '../../api/endpoints'
 import type { AwardRace, AwardStanding } from '../../api/types'
 import { useI18n } from '../../i18n/I18nProvider'
@@ -26,7 +26,6 @@ export function MonthlyAwardCard() {
   return (
     <Panel
       title={a.title}
-      icon={<Award />}
       action={
         <Link to="/leaderboard#awards" className="text-sm font-medium text-muted hover:text-accent">
           {a.seeStandings}
@@ -63,7 +62,7 @@ function LastMonth({ race }: { race: AwardRace }) {
       {race.status === 'DECIDED' ? (
         pom.winner ? (
           <>
-            <div className="mt-2 flex items-center gap-3 rounded-xl border border-gold/40 bg-gold/8 px-4 py-3">
+            <div className="mt-2 flex items-center gap-3 rounded-control bg-raised/60 px-4 py-3">
               <Trophy aria-hidden className="size-6 shrink-0 text-gold" />
               <Avatar name={pom.winner.player.realName} seed={pom.winner.player.username} />
               <div className="min-w-0">

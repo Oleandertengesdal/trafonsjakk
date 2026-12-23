@@ -40,7 +40,7 @@ export function LeaderboardPage() {
 
   return (
     <>
-      <PageHeader icon={<TrendingUp />} title={lb.title} description={online ? lb.onlineDescription(RANKED_MIN_GAMES) : lb.description(RANKED_MIN_GAMES)} />
+      <PageHeader title={lb.title} description={online ? lb.onlineDescription(RANKED_MIN_GAMES) : lb.description(RANKED_MIN_GAMES)} />
       <div className="mb-4 max-w-sm">
         <Segmented
           label={lb.pool}

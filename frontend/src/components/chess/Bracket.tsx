@@ -31,9 +31,9 @@ export function Bracket({ detail }: { detail: TournamentDetail }) {
             <div className="flex flex-1 items-center">
               <Link
                 to={`/players/${champion.username}`}
-                className="brick flex w-full items-center gap-2.5 rounded-t-[2rem] rounded-b-control px-4 py-4 font-display font-semibold text-on-accent"
+                className="on-red flex w-full items-center gap-2.5 rounded-control px-4 py-4 font-display font-semibold"
               >
-                <Crown aria-hidden className="size-5 shrink-0" />
+                <Crown aria-hidden className="size-5 shrink-0 text-gold" />
                 <PlayerName name={champion.realName} fit="clamp" nickname="hide" />
               </Link>
             </div>
@@ -50,7 +50,7 @@ function MatchCard({ match, seeds }: { match: Match; seeds: Map<number, number |
   const won = (p: PlayerRef | null) => decided && !!p && match.winner?.id === p.id
   const lost = (p: PlayerRef | null) => decided && !!p && !!match.winner && match.winner.id !== p.id
   return (
-    <li className={cn('overflow-hidden rounded-control border bg-surface text-[0.9375rem]', match.status === 'READY' ? 'border-accent/60' : 'border-line')}>
+    <li className={cn('overflow-hidden rounded-control border bg-surface text-[0.9375rem]', match.status === 'READY' ? 'border-faint/70' : 'border-line')}>
       <Slot player={match.white} seed={match.white ? seeds.get(match.white.id) : null} won={won(match.white)} lost={lost(match.white)} />
       <div className="border-t border-line" />
       {match.status === 'BYE' ? (

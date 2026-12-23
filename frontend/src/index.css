@@ -1,12 +1,16 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens, drawn from the Trafon building: red-painted facade, cream window trim,
- * slate roof. Light is the default; [data-theme='dark'] is a separately tuned evening palette.
+ * Design tokens, drawn from the Trafon building: a clean, full festival red. It is the frame around every page (the sidebar, the phone's top bar), with white on it; inside, white
+ * panels on a warm grey, where red marks what to press and what is yours. Light is the default;
+ * [data-theme='dark'] is tuned separately. See docs/ARCHITECTURE.md §4.5.
  */
 @theme inline {
-  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  /* Schibsted Grotesk, drawn for Norwegian newspapers: one family, headings by weight and size */
+  --font-display: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  /* Moves too: with tabular figures they line up without a typewriter face */
+  --font-mono: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
 
   --color-page: var(--c-page);
   --color-surface: var(--c-surface);
@@ -27,9 +31,11 @@
   --color-roof: var(--c-roof);
   --color-trim: var(--c-trim);
   --color-glass: var(--c-glass);
+  --color-thumb: var(--c-thumb);
+  --color-on-thumb: var(--c-on-thumb);
 
-  --radius-panel: 16px;
-  --radius-control: 10px;
+  --radius-panel: 10px;
+  --radius-control: 7px;
 
   --shadow-panel: var(--c-shadow-panel);
   --shadow-lift: var(--c-shadow-lift);
@@ -85,74 +91,134 @@
 
 :root {
   color-scheme: light;
-  --c-page: #f4eee3;
-  --c-surface: #fffcf7;
-  --c-raised: #f0e8db;
-  --c-line: #e3d8c7;
-  --c-ink: #23252a;
-  --c-muted: #645d55;
-  --c-faint: #6c6358;
-  /* brand = red fills behind cream text; accent = red for text, lines and focus */
-  --c-brand: #c23a2e;
-  --c-brand-hover: #a72f24;
-  --c-accent: #b8352a;
-  --c-accent-soft: #f7e2da;
-  --c-on-accent: #fff9f2;
-  --c-win: #2b7651;
-  --c-loss: #a8493f;
-  --c-draw: #75808a;
-  --c-gold: #8a6416;
-  --c-roof: #2e333a;
-  --c-trim: #fbf6ec;
-  --c-glass: #3a4852;
+  --c-page: #f7f5f4;
+  --c-surface: #ffffff;
+  --c-raised: #f1edeb;
+  --c-line: #e7e0dd;
+  --c-ink: #211a1a;
+  --c-muted: #5f5553;
+  --c-faint: #6b605e;
+  /* brand = red fills behind white text; accent = red for text, lines and focus */
+  --c-brand: #cd1720;
+  --c-brand-hover: #ad0f17;
+  --c-accent: #bd121a;
+  --c-accent-soft: #fdeae7;
+  --c-on-accent: #ffffff;
+  --c-win: #1c7547;
+  --c-loss: #b3261e;
+  --c-draw: #7a7170;
+  --c-gold: #80590b;
+  --c-roof: #2a2526;
+  --c-trim: #fffaf6;
+  --c-glass: #3d4249;
+  --c-thumb: #ffffff;
+  --c-on-thumb: #bd121a;
   /* the Trafon drawing: grey stone plinth and steps, and windows with the lights on */
-  --c-brick: #a32f25;
-  --c-plinth: #5f5c57;
-  --c-step: #9d978d;
-  --c-lit: #f3cf86;
-  /* Warm, low shadows: a sheet of paper on a table, not a floating card */
-  --c-shadow-panel: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 1px 2px rgb(74 48 24 / 0.05), 0 10px 28px -18px rgb(74 48 24 / 0.22);
-  --c-shadow-lift: 0 1px 0 rgb(255 255 255 / 0.7) inset, 0 2px 4px rgb(74 48 24 / 0.06), 0 16px 34px -18px rgb(74 48 24 / 0.32);
-  --c-backdrop-square: rgb(120 82 44 / 0.032);
-  --c-backdrop-glow: rgb(243 207 134 / 0.32);
+  --c-brick: #a50f16;
+  --c-plinth: #5f5a59;
+  --c-step: #aaa3a0;
+  --c-lit: #ffd27a;
+  /* Surfaces are told apart by their edge; only things that float (menus, dialogs, a lifted card) have a shadow */
+  --c-shadow-panel: 0 1px 2px rgb(60 20 20 / 0.04);
+  --c-shadow-lift: 0 2px 4px rgb(60 20 20 / 0.05), 0 12px 28px -14px rgb(60 20 20 / 0.3);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --c-page: #17181b;
-  --c-surface: #202226;
-  --c-raised: #2a2d32;
-  --c-line: #393c42;
-  --c-ink: #f2ebdf;
-  --c-muted: #b3aa9d;
-  --c-faint: #9e968b;
-  --c-brand: #c43c2f;
-  --c-brand-hover: #b0342a;
-  --c-accent: #ef6a5a;
-  --c-accent-soft: #3b2421;
-  --c-on-accent: #fff9f2;
-  --c-win: #5bbb8c;
-  --c-loss: #dc8478;
-  --c-draw: #9aa4ac;
-  --c-gold: #d8af5a;
-  --c-roof: #101113;
-  --c-trim: #eadfcd;
-  --c-glass: #2b363e;
-  --c-brick: #962b22;
-  --c-plinth: #3c3d40;
-  --c-step: #5a5a5c;
-  --c-lit: #e6b65e;
-  --c-shadow-panel: 0 1px 0 rgb(255 255 255 / 0.035) inset, 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 30px -20px rgb(0 0 0 / 0.7);
-  --c-shadow-lift: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 2px 4px rgb(0 0 0 / 0.35), 0 18px 36px -18px rgb(0 0 0 / 0.8);
-  --c-backdrop-square: rgb(255 240 215 / 0.022);
-  --c-backdrop-glow: rgb(230 182 94 / 0.07);
+  --c-page: #161213;
+  --c-surface: #1f1a1b;
+  --c-raised: #2c2526;
+  --c-line: #3b3233;
+  --c-ink: #f6f0ee;
+  --c-muted: #bfb2b0;
+  --c-faint: #ab9d9b;
+  --c-brand: #d2222a;
+  --c-brand-hover: #b7181f;
+  --c-accent: #ff7f78;
+  --c-accent-soft: #3a2022;
+  --c-on-accent: #ffffff;
+  --c-win: #5cc68f;
+  --c-loss: #ff8f86;
+  --c-draw: #aa9f9d;
+  --c-gold: #e3b75c;
+  --c-roof: #0f0c0c;
+  --c-trim: #efe4df;
+  --c-glass: #2f3339;
+  --c-thumb: #483d3e;
+  --c-on-thumb: #ffffff;
+  --c-brick: #a0161c;
+  --c-plinth: #454040;
+  --c-step: #645d5c;
+  --c-lit: #f6c25f;
+  --c-shadow-panel: none;
+  --c-shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 16px 32px -16px rgb(0 0 0 / 0.75);
+}
+
+/*
+ * The red frame: the sidebar, the phone's top bar and a tournament's winner. It turns the tokens around for
+ * everything inside it, so ordinary components work there as they are: `bg-brand text-on-accent` (the main
+ * button, a badge, the logo) becomes red on white.
+ */
+.on-red {
+  color-scheme: dark;
+  --c-page: #c4121a;
+  --c-surface: #c4121a;
+  --c-raised: #a10c13;
+  --c-line: #d8494f;
+  --c-ink: #ffffff;
+  --c-muted: #ffe4e1;
+  --c-faint: #ffe4e1;
+  --c-brand: #ffffff;
+  --c-brand-hover: #ffe9e6;
+  --c-accent: #ffffff;
+  --c-accent-soft: #a10c13;
+  --c-on-accent: #b50f17;
+  --c-gold: #ffd98f;
+  --c-thumb: #ffffff;
+  --c-on-thumb: #a10c13;
+  background-color: var(--c-surface);
+  color: var(--c-ink);
+}
+:root[data-theme='dark'] .on-red {
+  --c-page: #a00f16;
+  --c-surface: #a00f16;
+  --c-raised: #7d0a10;
+  --c-line: #b83a40;
+  --c-brand-hover: #ffe9e6;
+  --c-on-accent: #a00f16;
+}
+
+/*
+ * The boards' colours, chosen in Settings (lib/boardColour): red like the walls, or something calmer. The last
+ * move's gold is mixed in here for boards drawn without layers (MiniBoard).
+ */
+:root,
+[data-board='red'] {
+  --board-light: #f8ece5;
+  --board-dark: #bf625c;
+}
+:root {
+  --board-light-moved: color-mix(in srgb, var(--board-light), rgb(236 180 60));
+  --board-dark-moved: color-mix(in srgb, var(--board-dark), rgb(236 180 60));
+}
+[data-board='slate'] {
+  --board-light: #e9ebe7;
+  --board-dark: #7b8b98;
+}
+[data-board='wood'] {
+  --board-light: #efdcbd;
+  --board-dark: #b07f57;
+}
+[data-board='green'] {
+  --board-light: #edeedb;
+  --board-dark: #6f8f5e;
 }
 
 html {
   background: var(--c-page);
   color: var(--c-ink);
   font-family: var(--font-sans);
-  font-feature-settings: 'tnum' 1;
+  word-spacing: 0.05em;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -170,6 +236,24 @@ body {
  * which used to reshape round buttons on focus). Things that sit flush inside a clipped list use
  * `focus-inset` so the ring isn't cut off.
  */
+/*
+ * Tabular figures only where numbers stand under each other or change in place (`tabular-nums`). Schibsted
+ * Grotesk makes its full stop, comma and colon as wide as a figure too, which leaves holes in "98,7 %" and
+ * "10:26"; so there they come from a tiny cut of the same typeface (OFL) without that feature.
+ */
+@font-face {
+  font-family: 'Schibsted Punctuation';
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('./assets/fonts/schibsted-punctuation.woff2') format('woff2-variations');
+  unicode-range: U+0020, U+002C, U+002E, U+003A-003B;
+}
+@layer utilities {
+  .tabular-nums {
+    font-family: 'Schibsted Punctuation', var(--font-sans);
+  }
+}
+
 @layer base {
   /* In the base layer so a utility (focus-inset, row, outline-offset-*) can adjust it */
   :focus-visible {
@@ -197,29 +281,6 @@ html {
 
 ::selection {
   background: color-mix(in oklab, var(--c-accent) 28%, transparent);
-}
-
-/*
- * Behind every page: a faint chequer that fades out down the page, under the warm light of a lit window.
- * Sits behind the content (the parent is `isolate`), never catches a click.
- */
-.page-backdrop {
-  pointer-events: none;
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 30rem;
-  z-index: -1;
-  background:
-    radial-gradient(60% 70% at 78% 0%, var(--c-backdrop-glow), transparent 70%),
-    repeating-conic-gradient(var(--c-backdrop-square) 0 25%, transparent 0 50%) 0 0 / 3.5rem 3.5rem;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.55) 45%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.55) 45%, transparent 100%);
-}
-
-/* Painted brick courses, used on the red "facade" surfaces. */
-.brick {
-  background-color: var(--c-brand);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='24'%3E%3Cpath d='M0 .5H44M0 12.5H44M.5 0V12M22.5 12V24' fill='none' stroke='%23fff' stroke-opacity='.09'/%3E%3C/svg%3E");
 }
 
 /* Loading placeholder: a soft sheen passing over, moved with transform only (no repainting the gradient) */
@@ -483,7 +544,7 @@ html {
 
 /* The phone top bar gets its shadow once the page has scrolled under it (scroll-driven, no script) */
 @keyframes header-shadow {
-  to { box-shadow: 0 6px 18px -12px rgb(0 0 0 / 0.35); border-bottom-color: var(--c-line); }
+  to { box-shadow: 0 6px 18px -12px rgb(0 0 0 / 0.5); border-bottom-color: var(--c-line); }
 }
 @supports (animation-timeline: scroll()) {
   .scroll-shadow {

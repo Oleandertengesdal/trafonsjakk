@@ -4,7 +4,7 @@ import { Chess } from 'chess.js'
 import { useMemo } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { kingInCheck, moveSquares, parseMoves, positionAfter } from '../../chess/moves'
-import { BOARD_DARK, BOARD_LIGHT, LAST_MOVE, withCheck } from './boardStyle'
+import { BOARD_LOOK, LAST_MOVE, withCheck } from './boardStyle'
 import { usePieceMotion } from './pieceMotion'
 
 export default function LiveBoard({ moves, orientation = 'white', id, label }: { moves: string | null; orientation?: 'white' | 'black'; id: string; /** What it shows, for screen readers. */ label: string }) {
@@ -26,8 +26,7 @@ export default function LiveBoard({ moves, orientation = 'white', id, label }: {
           allowDragging: false,
           allowDrawingArrows: false,
           ...motion.options,
-          lightSquareStyle: BOARD_LIGHT,
-          darkSquareStyle: BOARD_DARK,
+          ...BOARD_LOOK,
           squareStyles: withCheck(last ? { [last.from]: LAST_MOVE, [last.to]: LAST_MOVE } : {}, king),
         }}
       />

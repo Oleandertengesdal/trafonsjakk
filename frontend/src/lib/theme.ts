@@ -1,6 +1,6 @@
 export type Theme = 'light' | 'dark'
 const KEY = 'tf-theme'
-const META = { light: '#F4EEE3', dark: '#17181B' }
+const META = { light: '#C4121A', dark: '#A00F16' }
 
 export function getTheme(): Theme {
   try {

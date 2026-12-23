@@ -35,14 +35,15 @@ export function ReviewSummary({
   review: GameReview
   white: SummaryPlayer
   black: SummaryPlayer
-  /** Wide screens: the table of classes starts open, in two halves side by side (good moves, bad moves). Phones: folded, one table. */
+  /** Wide screens: the table of classes in two halves side by side (good moves, bad moves). Phones: one table. */
   split: boolean
   footer?: ReactNode
 }) {
   const { t } = useI18n()
   const a = t.analysis
   const r = t.review
-  const [open, setOpen] = useState(split)
+  // Folded at first, so the board is the first thing you see
+  const [open, setOpen] = useState(false)
   const tableId = useId()
   const calibration = useQuery({ queryKey: ['analysisCalibration'], queryFn: analysisApi.calibration, staleTime: 10 * 60_000 })
   const fitted: Calibration | undefined = calibration.data?.slope != null ? calibration.data : undefined

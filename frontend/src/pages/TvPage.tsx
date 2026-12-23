@@ -146,7 +146,7 @@ function TvGame({ game, size }: { game: LiveGame; size: string }) {
       {name(game.black)}
       <div className={cn('aspect-square w-full overflow-hidden rounded-control', size)}>
         <Suspense fallback={<div className="size-full bg-raised" />}>
-          <LiveBoard id={`tv-${game.id}`} moves={game.moves} />
+          <LiveBoard id={`tv-${game.id}`} moves={game.moves} label={t.watch.board(game.white.realName, game.black.realName)} />
         </Suspense>
       </div>
       {name(game.white)}

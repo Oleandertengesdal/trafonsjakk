@@ -73,13 +73,56 @@ export async function turnOn(): Promise<PushState> {
 }
 
 export async function turnOff(): Promise<PushState> {
-  const reg = await registration()
-  const sub = await reg?.pushManager.getSubscription()
+  const sub = await subscription()
   if (sub) {
     await pushApi.unsubscribe(sub.endpoint).catch(() => {})
     await sub.unsubscribe()
   }
   return 'off'
+}
+
+async function subscription(): Promise<PushSubscription | null | undefined> {
+  return (await registration())?.pushManager?.getSubscription()
+}
+
+/** Whose notifications were on here when they logged out, so they can come back with them. */
+const RESUME_KEY = 'tf-push-resume'
+/** How long logging out waits for this at the most. */
+const LOGOUT_WAIT_MS = 2_000
+
+/**
+ * Before logging out: stops this browser's notifications, or whoever uses it next would get them. Never fails and
+ * never holds up the logout for long: when the server can't be told, unsubscribing the browser itself is enough
+ * (the push service then says it's gone, and the server forgets it).
+ */
+export async function stopForLogout(userId: number): Promise<void> {
+  const stop = async () => {
+    const sub = await subscription()
+    if (!sub) return
+    remember(String(userId))
+    await Promise.allSettled([pushApi.unsubscribe(sub.endpoint), sub.unsubscribe()])
+  }
+  await Promise.race([stop().catch(() => {}), new Promise<void>((resolve) => setTimeout(resolve, LOGOUT_WAIT_MS))])
+}
+
+/** After logging in: notifications come back on for the person who had them on here, without asking again. */
+export async function resumeAfterLogin(userId: number): Promise<void> {
+  try {
+    if (localStorage.getItem(RESUME_KEY) !== String(userId)) return
+    remember(null)
+    if ('Notification' in window && Notification.permission === 'granted') await turnOn()
+  } catch {
+    // They can still be turned on in Settings
+  }
+}
+
+function remember(userId: string | null) {
+  try {
+    if (userId === null) localStorage.removeItem(RESUME_KEY)
+    else localStorage.setItem(RESUME_KEY, userId)
+  } catch {
+    // No storage: they have to be turned on again in Settings
+  }
 }
 
 function sameKey(sub: PushSubscription, key: Uint8Array): boolean {

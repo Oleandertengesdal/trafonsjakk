@@ -95,7 +95,7 @@ export function GameSkeleton({ board = true }: { board?: boolean }) {
     </div>
   )
   return (
-    <div role="status" aria-label={t.common.loading} className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div role="status" aria-label={t.common.loading} className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <Skeleton className="h-5 w-24" />
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 rounded-t-[2.5rem] rounded-b-panel border border-line bg-surface px-3 py-8 shadow-panel">
         {side}

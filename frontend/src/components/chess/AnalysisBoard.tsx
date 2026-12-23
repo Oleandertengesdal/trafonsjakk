@@ -1,18 +1,20 @@
 // The board for going through a game, live or finished: the evaluation bar beside it when analysing, the
 // last move marked, the engine's move as an arrow. The board itself only redraws when what it shows
 // changes, not every time the engine has a new thought; pieces slide to their squares (pieceMotion).
+import { Chess, type Square } from 'chess.js'
 import { memo, useMemo, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { scoreText, winPercent, type Score } from '../../chess/analysis'
 import type { MoveClass } from '../../chess/classify'
+import { kingInCheck } from '../../chess/moves'
 import { useI18n } from '../../i18n/I18nProvider'
-import { BOARD_DARK, BOARD_LIGHT } from './boardStyle'
+import { BoardGrid } from './BoardGrid'
+import { BOARD_DARK, BOARD_LIGHT, LAST_MOVE, PICKED, withCheck } from './boardStyle'
 import { EvalBar } from './EvalGraph'
 import { MoveBadge } from './MoveBadge'
 import { usePieceMotion } from './pieceMotion'
+import { TargetMark } from './TargetMark'
 
-const LAST = { backgroundColor: 'rgb(226 177 74 / 0.5)' }
-const PICKED = { boxShadow: 'inset 0 0 0 3px rgb(31 41 51 / 0.55)' }
 const ARROW = 'rgb(43 106 75 / 0.85)'
 
 export interface AnalysisBoardProps {
@@ -34,9 +36,17 @@ export interface AnalysisBoardProps {
   interactive?: boolean
   selected?: string | null
   onMove?: (from: string, to: string) => boolean
+  /** A square was tapped, for a page that keeps `selected` itself. Without it the board does: a piece, then where to. */
   onSquare?: (square: string) => void
   /** The review's mark for the move that led here, on the square it went to. `id` changes per move, to animate it in. */
   badge?: { square: string; kind: MoveClass; label: string; id: number } | null
+}
+
+/** A square's place on the board, for something drawn on top of it. */
+function squarePlace(square: string, orientation: 'white' | 'black') {
+  const file = square.charCodeAt(0) - 97
+  const rank = Number(square[1]) - 1
+  return { left: `${(orientation === 'white' ? file : 7 - file) * 12.5}%`, top: `${(orientation === 'white' ? 7 - rank : rank) * 12.5}%` }
 }
 
 const scoreKey = (score: Score) => ('mate' in score ? `${score.by}#${score.mate}` : `${score.cp}`)
@@ -93,36 +103,78 @@ function SquareBadge({ square, kind, label, id, orientation }: NonNullable<Analy
   )
 }
 
-const Board = memo(function Board({ id, fen, orientation, lastMove, best, interactive = false, selected = null, onMove, onSquare }: Omit<AnalysisBoardProps, 'score'>) {
+const Board = memo(function Board({ id, fen, orientation, lastMove, best, interactive = false, selected: chosen = null, onMove, onSquare }: Omit<AnalysisBoardProps, 'score'>) {
+  const [own, setOwn] = useState<{ fen: string; square: string } | null>(null)
+  const selected = onSquare ? chosen : own?.fen === fen ? own.square : null
+  const chess = useMemo(() => {
+    try {
+      return new Chess(fen === 'start' ? undefined : fen)
+    } catch {
+      return null // An odd position: shown without marks
+    }
+  }, [fen])
+  const targets = useMemo(
+    () => new Set<string>(interactive && selected ? chess?.moves({ square: selected as Square, verbose: true }).map((m) => m.to) : []),
+    [chess, interactive, selected],
+  )
+  function choose(square: string) {
+    if (!interactive) return
+    if (onSquare) return onSquare(square)
+    if (selected && selected !== square && onMove?.(selected, square)) return setOwn(null)
+    setOwn(square !== selected && chess?.get(square as Square)?.color === chess?.turn() ? { fen, square } : null)
+  }
   const arrows = useMemo(() => (best ? [{ startSquare: best.slice(0, 2), endSquare: best.slice(2, 4), color: ARROW }] : []), [best])
   const squareStyles = useMemo(
-    () => ({
-      ...(lastMove ? { [lastMove.slice(0, 2)]: LAST, [lastMove.slice(2, 4)]: LAST } : {}),
-      ...(selected ? { [selected]: PICKED } : {}),
-    }),
-    [lastMove, selected],
+    () =>
+      withCheck(
+        {
+          ...(lastMove ? { [lastMove.slice(0, 2)]: LAST_MOVE, [lastMove.slice(2, 4)]: LAST_MOVE } : {}),
+          ...(selected ? { [selected]: PICKED } : {}),
+        },
+        chess && kingInCheck(chess),
+      ),
+    [lastMove, selected, chess],
   )
   const motion = usePieceMotion(fen, orientation)
   return (
-    <Chessboard
-      options={{
-        id,
-        position: fen,
-        boardOrientation: orientation,
-        allowDragging: interactive,
-        allowDrawingArrows: false,
-        onPieceDrop: ({ sourceSquare, targetSquare }) => {
-          if (!interactive || !targetSquare || !onMove?.(sourceSquare, targetSquare)) return false
-          motion.dropped(sourceSquare, targetSquare)
-          return true
-        },
-        onSquareClick: ({ square }) => interactive && onSquare?.(square),
-        arrows,
-        ...motion.options,
-        lightSquareStyle: BOARD_LIGHT,
-        darkSquareStyle: BOARD_DARK,
-        squareStyles,
-      }}
-    />
+    <div className="relative">
+      <div aria-hidden>
+        <Chessboard
+          options={{
+            id,
+            position: fen,
+            boardOrientation: orientation,
+            allowDragging: interactive,
+            allowDrawingArrows: false,
+            onPieceDrop: ({ sourceSquare, targetSquare }) => {
+              if (!interactive || !targetSquare || !onMove?.(sourceSquare, targetSquare)) return false
+              motion.dropped(sourceSquare, targetSquare)
+              return true
+            },
+            onSquareClick: ({ square }) => choose(square),
+            arrows,
+            ...motion.options,
+            lightSquareStyle: BOARD_LIGHT,
+            darkSquareStyle: BOARD_DARK,
+            squareStyles,
+          }}
+        />
+      </div>
+      {[...targets].map((square) => (
+        <span key={square} aria-hidden className="pointer-events-none absolute size-[12.5%]" style={squarePlace(square, orientation)}>
+          <TargetMark taken={chess?.get(square as Square) !== undefined} />
+        </span>
+      ))}
+      <BoardGrid
+        fen={fen}
+        orientation={orientation}
+        lastMove={lastMove}
+        interactive={interactive}
+        selected={selected}
+        targets={targets}
+        onSquare={choose}
+        onEscape={selected ? () => choose(selected) : null}
+      />
+    </div>
   )
 })

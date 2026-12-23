@@ -5,6 +5,7 @@ import { memo, useMemo } from 'react'
 import { defaultPieces } from 'react-chessboard'
 import type { Colour } from '../../api/types'
 import { cn } from '../../lib/cn'
+import { piecesOf } from './boardPieces'
 
 const FILES = 'abcdefgh'
 
@@ -18,28 +19,8 @@ export interface MiniBoardProps {
   className?: string
 }
 
-/** The pieces of a FEN by square ("e4" → "wP"). */
-function pieces(fen: string): Map<string, string> {
-  const out = new Map<string, string>()
-  fen
-    .split(' ')[0]
-    .split('/')
-    .forEach((row, r) => {
-      let file = 0
-      for (const c of row) {
-        if (/\d/.test(c)) {
-          file += Number(c)
-        } else {
-          out.set(`${FILES[file]}${8 - r}`, `${c === c.toUpperCase() ? 'w' : 'b'}${c.toUpperCase()}`)
-          file++
-        }
-      }
-    })
-  return out
-}
-
 function MiniBoard({ fen, orientation, lastMove, label, className }: MiniBoardProps) {
-  const placed = useMemo(() => pieces(fen), [fen])
+  const placed = useMemo(() => piecesOf(fen), [fen])
   const squares: string[] = []
   for (let r = 0; r < 8; r++) {
     for (let f = 0; f < 8; f++) {

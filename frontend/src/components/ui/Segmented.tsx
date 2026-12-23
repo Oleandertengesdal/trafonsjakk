@@ -57,7 +57,7 @@ export function Segmented<T extends string>({
             >
               <input type="radio" name={name} value={o.value} checked={on} onChange={() => onChange(o.value)} className="sr-only" />
               <span className="font-medium">{o.label}</span>
-              {o.hint && <span className={cn('text-[0.75rem]', on ? 'text-on-accent/80' : 'text-faint')}>{o.hint}</span>}
+              {o.hint && <span className={cn('text-[0.75rem]', on ? 'text-on-accent/95' : 'text-faint')}>{o.hint}</span>}
             </label>
           )
         })}

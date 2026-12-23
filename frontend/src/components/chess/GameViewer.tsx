@@ -351,7 +351,7 @@ export default function GameViewer({ gameId, moves, orientation, whiteName, blac
       tabIndex={0}
       onKeyDown={onKeyDown}
       aria-keyshortcuts={`${STEP_KEYS} ArrowUp ArrowDown`}
-      className="grid grid-cols-1 gap-5 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent sm:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]"
+      className="grid grid-cols-1 gap-5 rounded-control focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent sm:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]"
     >
       {wide && summary && <div className="sm:col-span-2">{summary}</div>}
       <div className="flex min-w-0 flex-col gap-3">

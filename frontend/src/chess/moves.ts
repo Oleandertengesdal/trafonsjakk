@@ -120,3 +120,17 @@ export function moveSquares(sans: string[]): { from: string; to: string }[] {
     return { from: m.from, to: m.to }
   })
 }
+
+/** The square of the king that is in check in this position, if one is. */
+export function kingInCheck(chess: Chess): string | null {
+  return chess.inCheck() ? (chess.findPiece({ type: 'k', color: chess.turn() })[0] ?? null) : null
+}
+
+/** How many legal moves there are (an odd position chess.js won't read: as if there were many). */
+export function legalMoveCount(fen: string): number {
+  try {
+    return new Chess(fen).moves().length
+  } catch {
+    return Infinity
+  }
+}

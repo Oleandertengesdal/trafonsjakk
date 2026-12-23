@@ -91,7 +91,7 @@
   --c-line: #e3d8c7;
   --c-ink: #23252a;
   --c-muted: #645d55;
-  --c-faint: #72695e;
+  --c-faint: #6c6358;
   /* brand = red fills behind cream text; accent = red for text, lines and focus */
   --c-brand: #c23a2e;
   --c-brand-hover: #a72f24;
@@ -125,9 +125,9 @@
   --c-line: #393c42;
   --c-ink: #f2ebdf;
   --c-muted: #b3aa9d;
-  --c-faint: #8a8278;
+  --c-faint: #9e968b;
   --c-brand: #c43c2f;
-  --c-brand-hover: #d24a3c;
+  --c-brand-hover: #b0342a;
   --c-accent: #ef6a5a;
   --c-accent-soft: #3b2421;
   --c-on-accent: #fff9f2;

@@ -151,7 +151,7 @@ describe('PlayPage', () => {
     expect(play).toHaveAttribute('href', '/play/21')
     expect(within(waitingForYou).getByRole('img', { name: p.positionOf(ola.realName) })).toBeInTheDocument()
     // The rest of your games below, waiting for the opponent
-    const games = screen.getByRole('heading', { name: p.myGames }).closest('section')!
+    const games = screen.getByRole('heading', { name: p.theirTurnTitle }).closest('section')!
     const links = within(games).getAllByRole('link')
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/play/20'])
     expect(screen.getByText(p.nobodyPlaying)).toBeInTheDocument()

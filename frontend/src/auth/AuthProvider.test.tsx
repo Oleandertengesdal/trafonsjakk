@@ -12,6 +12,9 @@ vi.mock('../api/endpoints', () => ({
   authApi: { csrf: vi.fn(async () => undefined), me: vi.fn(), login: vi.fn(), register: vi.fn(), logout: vi.fn() },
 }))
 
+const push = vi.hoisted(() => ({ stopForLogout: vi.fn(async () => {}), resumeAfterLogin: vi.fn(async () => {}) }))
+vi.mock('../lib/push', () => push)
+
 const kari: Me = { id: 1, username: 'kari', realName: 'Kari Nordmann', rating: 1500, rd: 350, provisional: true, role: 'USER' } as Me
 
 function Probe() {
@@ -103,5 +106,16 @@ describe('AuthProvider', () => {
     act(() => handler())
     expect(status()).toBe('anonymous')
     expect(queryClient.getQueryData(['leaderboard'])).toBeUndefined()
+  })
+
+  it('stops this browser’s notifications before the session ends', async () => {
+    vi.mocked(authApi.me).mockResolvedValue(kari)
+    push.stopForLogout.mockClear()
+    render(<AuthProvider><Probe /></AuthProvider>)
+    await waitFor(() => expect(status()).toBe('authenticated'))
+    await userEvent.click(screen.getByText('out'))
+    await waitFor(() => expect(status()).toBe('anonymous'))
+    expect(push.stopForLogout).toHaveBeenCalledWith(1)
+    expect(push.stopForLogout.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(authApi.logout).mock.invocationCallOrder[0])
   })
 })

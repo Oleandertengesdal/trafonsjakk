@@ -41,8 +41,18 @@ export function GameDetailPage() {
   const d = t.gameDetail
   const statusTone = { PENDING: 'text-gold', DISPUTED: 'text-accent', CONFIRMED: 'text-win', VOIDED: 'text-faint' }[g.status]
 
+  // At the top while the result still needs settling; otherwise out of the way, below the game
+  const admin = me!.role === 'ADMIN' && g.status !== 'VOIDED' && (
+      <Panel title={d.adminTitle} className="border-dashed">
+        <div className="px-5 pt-1 pb-5">
+          <p className="mb-3 text-[0.9375rem] text-muted">{d.adminBody}</p>
+          <AdminResolveControls key={`${g.id}-${g.status}-${g.result}`} game={g} />
+        </div>
+      </Panel>
+    )
+
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6">
+    <div className="mx-auto flex max-w-4xl flex-col gap-6">
       <h1 className="sr-only">{`${plainName(g.white.realName)} ${t.common.vs} ${plainName(g.black.realName)}, ${notation[g.result]}`}</h1>
       <div className="flex flex-wrap items-center justify-between gap-2 text-[0.9375rem]">
         <BackLink to="/games">{d.breadcrumb}</BackLink>
@@ -97,15 +107,7 @@ export function GameDetailPage() {
         </Panel>
       )}
 
-      {me!.role === 'ADMIN' && g.status !== 'VOIDED' && (
-        <Panel title={d.adminTitle} className="border-dashed">
-          <div className="px-5 pt-1 pb-5">
-            <p className="mb-3 text-[0.9375rem] text-muted">{d.adminBody}</p>
-            <AdminResolveControls key={`${g.id}-${g.status}-${g.result}`} game={g} />
-          </div>
-        </Panel>
-      )}
-
+      {g.status !== 'CONFIRMED' && admin}
 
       {(g.moves || g.canEditMoves) && (
         <Panel title={g.moves ? t.viewer.title : t.moves.title}>
@@ -143,10 +145,11 @@ export function GameDetailPage() {
         </dl>
       </Panel>
 
-
       <Panel title={g.commentCount > 0 ? `${t.social.comments} (${g.commentCount})` : t.social.comments} id="comments">
         <GameComments game={g} />
       </Panel>
+
+      {g.status === 'CONFIRMED' && admin}
     </div>
   )
 }

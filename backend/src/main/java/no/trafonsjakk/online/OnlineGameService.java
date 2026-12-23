@@ -41,6 +41,7 @@ import no.trafonsjakk.rating.RatingHistory;
 import no.trafonsjakk.rating.RatingHistoryRepository;
 import no.trafonsjakk.rating.RatingService;
 import no.trafonsjakk.rating.RatingService.Stakes;
+import no.trafonsjakk.tournament.TournamentParticipantRepository;
 import no.trafonsjakk.tournament.TournamentRepository;
 import no.trafonsjakk.tournament.TournamentService;
 import org.slf4j.Logger;
@@ -91,6 +92,7 @@ public class OnlineGameService {
     private final TransactionTemplate readOnly;
     private final TournamentService tournaments;
     private final TournamentRepository tournamentRows;
+    private final TournamentParticipantRepository tournamentPlayers;
     private final java.util.concurrent.atomic.AtomicLong lastLazySweep = new java.util.concurrent.atomic.AtomicLong();
     /** Tests only: runs between reading a tournament's games and locking them (see {@link #lockTournamentGames}). */
     private volatile Runnable afterReadingTournamentGames = () -> { };
@@ -103,7 +105,8 @@ public class OnlineGameService {
                              GameService games, RatingService ratings, RatingHistoryRepository history,
                              ApplicationEventPublisher events, OnlineChat chat, JdbcTemplate jdbc,
                              PlatformTransactionManager txManager, TournamentService tournaments,
-                             TournamentRepository tournamentRows) {
+                             TournamentRepository tournamentRows, TournamentParticipantRepository tournamentPlayers) {
+        this.tournamentPlayers = tournamentPlayers;
         this.tournaments = tournaments;
         this.tournamentRows = tournamentRows;
         this.chat = chat;
@@ -283,7 +286,7 @@ public class OnlineGameService {
     }
 
     /**
-     * Every minute: ends games whose time is up, then lets online tournaments catch up (start at their start time,
+     * Every minute: ends games whose time is up, withdraws players whose account is gone from online tournaments, then lets online tournaments catch up (start at their start time,
      * recover a round a crash left half done; see {@link TournamentService#sweepOnline}).
      */
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
@@ -291,6 +294,7 @@ public class OnlineGameService {
         try {
             sweep();
         } finally {
+            tournamentPlayers.findInactiveInRunningOnline().forEach(this::withdrawInactive);
             tournaments.sweepOnline(Instant.now());
         }
     }
@@ -629,6 +633,23 @@ public class OnlineGameService {
                 finish(g, Ending.withdrawal(g.colourOf(who)), now);
             }
         });
+    }
+
+    /**
+     * Withdraws someone whose account was disabled or deleted from every online tournament being played, as if they
+     * had withdrawn themselves: they can't make a move, so their opponents shouldn't have to wait for one. Call
+     * after the account change has been committed (each tournament has its own transaction). One that fails is
+     * logged and left to the minute sweep.
+     */
+    public void withdrawInactive(long userId) {
+        CurrentUser self = new CurrentUser(userId, "", false);
+        for (Long tournamentId : tournamentPlayers.findRunningOnlineFor(userId)) {
+            try {
+                withdraw(tournamentId, null, self);
+            } catch (RuntimeException e) {
+                log.warn("Online tournament {}: couldn't withdraw inactive player {}", tournamentId, userId, e);
+            }
+        }
     }
 
     /** Cancels an online tournament: its games being played are called off without a result. */

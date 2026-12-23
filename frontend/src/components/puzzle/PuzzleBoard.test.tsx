@@ -1,5 +1,6 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { I18nProvider } from '../../i18n/I18nProvider'
 import { PuzzleBoard, type PuzzleBoardProps } from './PuzzleBoard'
 
 // Black to move after White's Nxf2: 1... Nf3+ 2. Kh1 Qxh2#
@@ -12,7 +13,7 @@ const MATE_IN_2 = {
 // solution are tested with the page, in PuzzlesPage.test.tsx.)
 async function setup(over: Partial<PuzzleBoardProps> = {}) {
   const onResult = vi.fn()
-  const utils = render(<PuzzleBoard {...MATE_IN_2} replyMs={10} onResult={onResult} {...over} />)
+  const utils = render(<PuzzleBoard {...MATE_IN_2} replyMs={10} onResult={onResult} {...over} />, { wrapper: I18nProvider })
   const square = (sq: string) => {
     const el = utils.container.querySelector(`[data-square="${sq}"]`)
     if (!el) throw new Error(`no square ${sq}`)

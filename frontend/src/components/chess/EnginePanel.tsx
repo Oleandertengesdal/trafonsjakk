@@ -3,6 +3,7 @@
 // being reviewed it shows the progress instead, and for a position the engine is off for (fair play) why.
 import { memo, useMemo } from 'react'
 import { Cpu } from 'lucide-react'
+import { legalMoveCount } from '../../chess/moves'
 import { numberedLine, pvToSan, scoreText, winPercent, type EngineLine } from '../../chess/analysis'
 import { ENGINE_NAME, LIVE_DEPTH } from '../../chess/engine'
 import type { StockfishState } from '../../chess/useStockfish'
@@ -27,6 +28,7 @@ export function EnginePanel({
 }) {
   const { t } = useI18n()
   const e = t.engine
+  const choices = useMemo(() => legalMoveCount(fen), [fen])
   if (state.status === 'off') return null
 
   let body
@@ -47,6 +49,9 @@ export function EnginePanel({
           const line = state.lines.find((l) => l.rank === rank)
           return line ? (
             <LineRow key={rank} line={line} fen={fen} ply={ply} onPlay={onPlay} />
+          ) : rank > choices ? (
+            // Only one or two legal moves: no more lines will come
+            <li key={rank} aria-hidden className="h-9" />
           ) : (
             // Keeps its place, so the panel doesn't jump while the engine starts
             <li key={rank} aria-hidden className="flex h-9 items-center gap-3">

@@ -20,7 +20,7 @@ The full list of codes and their Norwegian/English texts lives in `frontend/src/
 |---|---|
 | 204 | Success without a body; also `GET /online/games/{id}?since=` when nothing has changed |
 | 400 | Validation failed / malformed body |
-| 401 | Not logged in, access token expired, or the account changed since the token was issued (disabled, or role changed). The client should call `/auth/refresh` once and retry. |
+| 401 | Not logged in, access token expired, or the account changed since the token was issued (disabled, or role changed). The client should call `/auth/refresh` once and retry. Only a 401 from `/auth/refresh` means the session is over; on any other failure (503, no connection) keep the session and try again later. |
 | 403 | Logged in but not allowed (`forbidden`), or missing/invalid CSRF header (`csrf`) |
 | 404 | Not found |
 | 409 | State conflict (e.g. game already confirmed, bracket already advanced) |
@@ -75,7 +75,7 @@ Rules: `username` `^[A-Za-z0-9_]{3,20}$` (unique, case-insensitive) · `realName
 | PATCH | `/users/me` | `{ realName }` |
 | POST | `/users/me/password` | `{ currentPassword, newPassword }`, signs out other sessions. Wrong guesses count toward the login lockout. |
 | GET | `/users/me/export` | Everything stored about you as JSON (`Content-Disposition: attachment`): `exportedAt`, `account`, `games`, `ratingHistory`, `comments`, `commentLikes`, `kudosGiven`, `monthlyAwards`, `tournaments`, `liveGames`, `onlineGames`, `onlineChat` (your messages), `puzzleRating`, `puzzleAttempts`, `puzzleRushRuns`, `improveAttempts`, `pushSubscriptions` (the push service addresses, not the keys), `onlineChallenges`, `invitesCreated`. No password hash, and nothing others wrote. |
-| POST | `/users/me/delete` | `{ password }` → 204 and logged out. Removes the person and keeps their games: the name becomes "Slettet spiller", the username `deleted_<id>`, the password can never match; comments, likes, kudos, online chat messages, the puzzle rating, puzzle tries and Rush runs (so they leave the puzzle leaderboards), "Improve your game" tries, push subscriptions, open password links and unused invite codes go (a comment others replied to keeps its place without text); their live games stop, their online games are cancelled without a result, their challenges withdrawn and all sessions ended. Wrong passwords count toward the login lockout (`auth.wrong_current_password`, then `auth.locked`). The only admin can't (`account.last_admin`). |
+| POST | `/users/me/delete` | `{ password }` → 204 and logged out. Removes the person and keeps their games: the name becomes "Slettet spiller", the username `deleted_<id>`, the password can never match; comments, likes, kudos, online chat messages, the puzzle rating, puzzle tries and Rush runs (so they leave the puzzle leaderboards), "Improve your game" tries, push subscriptions, open password links and unused invite codes go (a comment others replied to keeps its place without text); their live games stop, their online games are cancelled without a result, their challenges withdrawn and all sessions ended. They leave tournaments that haven't started and are withdrawn from online tournaments being played (the opponent wins the game they were in, see `/tournaments/{id}/withdraw`). Wrong passwords count toward the login lockout (`auth.wrong_current_password`, then `auth.locked`). The only admin can't (`account.last_admin`). |
 
 `Stats`:
 
@@ -420,7 +420,7 @@ The summary has `mode`, `timeControl` (online, else null), `rated`, `autoAdvance
 | GET | `/admin/games/held` | Pending results that won't auto-confirm because a player's account is disabled or deleted. |
 | POST | `/admin/games/{id}/resolve` | `{ action: "CONFIRM"|"VOID", result? }`. Works on pending, disputed and confirmed games; `result` corrects the outcome. |
 | GET | `/admin/users` | |
-| PATCH | `/admin/users/{id}` | `{ role?, enabled? }`. You can't demote or disable yourself, and a deleted account can't be changed (`admin.user_deleted`; `AdminUser.deleted` is true). Disabling also cancels their unused invite codes and open password links. |
+| PATCH | `/admin/users/{id}` | `{ role?, enabled? }`. You can't demote or disable yourself, and a deleted account can't be changed (`admin.user_deleted`; `AdminUser.deleted` is true). Disabling also cancels their unused invite codes and open password links, and withdraws them from online tournaments being played; enabling them again doesn't bring them back into those. |
 | POST | `/admin/users/{id}/password-reset` | → 201 `{ token, expiresAt }`. One-time link (`/reset-password?token=…`), valid 24 h; a new link cancels the previous one. Not for yourself (`admin.cannot_change_self`) or disabled accounts (`user.disabled`). |
 | POST | `/admin/ratings/recompute` | Forces a full recompute → `{ games, players, millis }` |
 | GET | `/admin/chat` | `{ configured }`: whether Google Chat messages are on. The webhook link itself is never returned. |

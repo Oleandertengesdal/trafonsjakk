@@ -78,40 +78,42 @@ export function AppShell() {
 
       {/* Desktop sidebar */}
       <div className="hidden border-r border-line bg-surface md:block">
-        {/* On a short screen the sidebar scrolls rather than squeezing its items */}
-        <aside className="sticky top-0 flex h-dvh flex-col overflow-y-auto px-4 py-5 [&>*]:shrink-0">
-          <Link to="/" className="flex items-center gap-2.5 px-2">
+        {/* On a short screen the list of pages scrolls; the logo, "Log game" and you stay where they are */}
+        <aside className="sticky top-0 flex h-dvh flex-col pt-5 pb-3">
+          <Link to="/" className="mx-4 flex shrink-0 items-center gap-2.5 px-2">
             <LogoMark className="size-8" />
             <Wordmark className="text-[1.3rem]" />
           </Link>
 
           <Link
             to="/log"
-            className="tap mt-7 flex h-12 items-center justify-center gap-2 rounded-full bg-brand font-semibold text-on-accent shadow-[inset_0_-3px_0_rgb(0_0_0/0.18)] hover:bg-brand-hover"
+            className="tap mx-4 mt-5 mb-3 flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-brand font-semibold text-on-accent shadow-[inset_0_-3px_0_rgb(0_0_0/0.18)] hover:bg-brand-hover"
           >
             <Plus aria-hidden className="size-5" />
             {t.nav.logGame}
           </Link>
 
-          <div ref={sideNav} className="relative isolate">
-            <span
-              ref={sidePill}
-              aria-hidden
-              className="pointer-events-none absolute top-0 left-0 -z-10 rounded-control bg-accent-soft opacity-0 transition-[transform,opacity] duration-(--dur-base) ease-standard"
-            />
-            <nav aria-label={t.nav.main} className="mt-6 flex flex-col gap-0.5">
-              {primaryNav.map((item) => (
-                <SideLink key={item.to} {...item} badgeLabel={t.nav.waitingForYou} />
-              ))}
-            </nav>
-            <nav aria-label={t.nav.account} className="mt-6 flex flex-col gap-0.5 border-t border-line pt-6">
-              {secondaryNav.map((item) => (
-                <SideLink key={item.to} {...item} badgeLabel={t.nav.waitingForYou} />
-              ))}
-            </nav>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-3 [scrollbar-width:thin]">
+            <div ref={sideNav} className="relative isolate">
+              <span
+                ref={sidePill}
+                aria-hidden
+                className="pointer-events-none absolute top-0 left-0 -z-10 rounded-control bg-accent-soft opacity-0 transition-[transform,opacity] duration-(--dur-base) ease-standard"
+              />
+              <nav aria-label={t.nav.main} className="flex flex-col gap-0.5">
+                {primaryNav.map((item) => (
+                  <SideLink key={item.to} {...item} badgeLabel={t.nav.waitingForYou} />
+                ))}
+              </nav>
+              <nav aria-label={t.nav.account} className="mt-3 flex flex-col gap-0.5 border-t border-line pt-3">
+                {secondaryNav.map((item) => (
+                  <SideLink key={item.to} {...item} badgeLabel={t.nav.waitingForYou} />
+                ))}
+              </nav>
+            </div>
           </div>
 
-          <div className="mt-auto flex flex-col gap-3">
+          <div className="flex shrink-0 flex-col gap-2 border-t border-line px-4 pt-3">
             <LanguageSwitch className="self-start" />
             <div className="flex items-center gap-3 rounded-control px-1 py-1">
               <Avatar name={me.realName} seed={me.username} />
@@ -215,7 +217,7 @@ function SideLink({ to, label, icon: Icon, end, badge = 0, urgent = false, badge
       className={({ isActive }) =>
         // The active item's background is the sliding pill behind the list (see AppShell)
         cn(
-          'tap flex items-center gap-3 rounded-control px-3 py-2 text-[0.9375rem] [--press-scale:var(--press-scale-card)]',
+          'tap flex items-center gap-3 rounded-control px-3 py-2 text-[0.9375rem] [@media(max-height:58rem)]:py-1.5 [--press-scale:var(--press-scale-card)]',
           isActive ? 'font-medium text-accent' : 'text-muted hover:bg-raised hover:text-ink',
         )
       }

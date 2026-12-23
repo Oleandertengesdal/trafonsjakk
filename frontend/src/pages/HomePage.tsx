@@ -62,19 +62,19 @@ export function HomePage() {
             <h1 className="font-display text-[1.625rem] leading-tight font-semibold tracking-[-0.02em] text-balance sm:text-[1.875rem]">
               {t.home.greeting[partOfDay(now)](firstName)}
             </h1>
-            <p className="mt-4 text-[0.875rem] text-on-accent/75">{t.home.yourRating}</p>
+            <p className="mt-4 text-[0.875rem] text-on-accent/95">{t.home.yourRating}</p>
             {s ? (
               <p className="rise font-display text-[4.25rem] leading-none font-bold tracking-[-0.04em] tabular-nums sm:text-[5.5rem]">
                 {s.player.rating}
-                {s.player.provisional && <span className="text-on-accent/60">?</span>}
-                <span className="ml-2 align-top text-xl font-medium tracking-normal text-on-accent/60 sm:text-2xl">±{s.player.rd}</span>
+                {s.player.provisional && <span className="text-on-accent/80">?</span>}
+                <span className="ml-2 align-top text-xl font-medium tracking-normal text-on-accent/95 sm:text-2xl">±{s.player.rd}</span>
               </p>
             ) : stats.isError ? (
               <p className="font-display text-[4.25rem] leading-none font-bold">{me!.rating}</p>
             ) : (
               <Skeleton className="mt-1 h-20 w-56 opacity-30" />
             )}
-            {s && <p className="mt-3 text-[0.9375rem] text-on-accent/85">{s.player.rank ? t.home.ranked(s.player.rank) : t.home.provisional(RANKED_MIN_GAMES)}</p>}
+            {s && <p className="mt-3 text-[0.9375rem] text-on-accent/95">{s.player.rank ? t.home.ranked(s.player.rank) : t.home.provisional(RANKED_MIN_GAMES)}</p>}
           </div>
 
           {s && s.totals.games > 0 && (
@@ -278,7 +278,7 @@ function ActiveTournaments() {
 function HeroTile({ label, value, small }: { label: string; value: ReactNode; small?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col justify-between gap-1 rounded-control bg-black/12 px-3.5 py-2.5 ring-1 sm:py-3 ring-on-accent/15 ring-inset">
-      <dt className="text-[0.8125rem] text-on-accent/75">{label}</dt>
+      <dt className="text-[0.8125rem] text-on-accent/90">{label}</dt>
       <dd className={cn('font-display leading-tight font-semibold tabular-nums', small ? 'text-base text-balance sm:text-[1.0625rem]' : 'text-[1.375rem] sm:text-[1.625rem]')}>{value}</dd>
     </div>
   )

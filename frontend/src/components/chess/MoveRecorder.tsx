@@ -5,13 +5,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
 import { FlipVertical2, RotateCcw, Trash2 } from 'lucide-react'
 import type { GameResult } from '../../api/types'
-import { finalState, formatMoves, parseMoves } from '../../chess/moves'
+import { finalState, formatMoves, kingInCheck, parseMoves } from '../../chess/moves'
 import { useI18n } from '../../i18n/I18nProvider'
 import { Button } from '../ui/Button'
 import { Segmented } from '../ui/Segmented'
+import { BoardGrid } from './BoardGrid'
+import { LAST_MOVE, PICKED, withCheck } from './boardStyle'
 import { usePieceMotion } from './pieceMotion'
 import { PromotionPicker, type Promotion } from './PromotionPicker'
-
+import { TargetMark } from './TargetMark'
 
 export interface MoveRecorderProps {
   /** Moves as stored ("1. e4 e5 …"), or null. Free text that isn't moves opens in the text box. */
@@ -39,7 +41,16 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
   const [unreadable] = useState(!initial.ok)
   const [selected, setSelected] = useState<Square | null>(null)
   const [pendingPromotion, setPendingPromotion] = useState<{ from: Square; to: Square } | null>(null)
-  const cancelPromotion = useCallback(() => setPendingPromotion(null), [])
+  // Choosing the piece takes the focus from the board: with the keyboard it goes back there afterwards
+  const board = useRef<HTMLDivElement>(null)
+  const byKeyboard = useRef(false)
+  const backToBoard = useCallback(() => {
+    if (byKeyboard.current) board.current?.querySelector<HTMLElement>('[data-cell][tabindex="0"]')?.focus()
+  }, [])
+  const cancelPromotion = useCallback(() => {
+    setPendingPromotion(null)
+    backToBoard()
+  }, [backToBoard])
   const [flipped, setFlipped] = useState(false)
   const listRef = useRef<HTMLOListElement>(null)
 
@@ -49,6 +60,8 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
     if (list) list.scrollTop = list.scrollHeight
   }, [sans.length, mode])
 
+  // Emptied by "Clear": undo brings it all back, in case it was pressed by mistake in the middle of a game
+  const [cleared, setCleared] = useState<string[] | null>(null)
   const chess = useMemo(() => replay(sans), [sans])
   const state = useMemo(() => finalState(sans), [sans])
   const targets = useMemo(
@@ -56,8 +69,9 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
     [chess, selected],
   )
 
-  function commit(next: string[]) {
+  function commit(next: string[], emptied: string[] | null = null) {
     setSans(next)
+    setCleared(emptied)
     setSelected(null)
     setPendingPromotion(null)
     const pgn = formatMoves(next)
@@ -102,9 +116,20 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
     }
   }
 
+  const last = useMemo(() => {
+    const mv = chess.history({ verbose: true }).at(-1)
+    return mv ? mv.from + mv.to : null
+  }, [chess])
   const whiteBottom = (orientation === 'white') !== flipped
   const fen = chess.fen()
   const motion = usePieceMotion(fen, whiteBottom ? 'white' : 'black')
+  const squareStyles = withCheck(
+    {
+      ...(last ? { [last.slice(0, 2)]: LAST_MOVE, [last.slice(2, 4)]: LAST_MOVE } : {}),
+      ...(selected ? { [selected]: PICKED } : {}),
+    },
+    kingInCheck(chess),
+  )
   const status =
     state.kind === 'ongoing'
       ? state.turn === 'w'
@@ -138,8 +163,8 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
 
       {mode === 'board' ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-          <div className="relative">
-            <div className="overflow-hidden rounded-control border border-line">
+          <div ref={board} className="relative">
+            <div aria-hidden className="overflow-hidden rounded-control border border-line">
               <Chessboard
                 options={{
                   id: 'move-recorder',
@@ -150,27 +175,44 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
                   lightSquareStyle: { backgroundColor: '#f3e6d0' },
                   darkSquareStyle: { backgroundColor: '#b86a58' },
                   canDragPiece: ({ piece }) => piece.pieceType[0] === chess.turn(),
-                  onSquareClick: ({ square }) => onSquareClick(square as Square),
+                  onSquareClick: ({ square }) => {
+                    byKeyboard.current = false
+                    onSquareClick(square as Square)
+                  },
                   onPieceDrop: ({ sourceSquare, targetSquare }) => {
                     if (!targetSquare || !tryMove(sourceSquare as Square, targetSquare as Square)) return false
                     motion.dropped(sourceSquare, targetSquare)
                     return true
                   },
-                  // With a squareRenderer the board ignores squareStyles, so the outline goes on here
+                  // With a squareRenderer the board ignores squareStyles, so the marks go on here
                   squareRenderer: ({ square, children }) => (
                     <div
-                      className="relative size-full"
-                      style={square === selected ? { boxShadow: 'inset 0 0 0 3px rgb(31 41 51 / 0.55)' } : undefined}
+                      className="board-square relative size-full"
+                      style={squareStyles[square]}
+                      data-last-move={last?.includes(square) || undefined}
                       data-selected={square === selected || undefined}
                       data-legal-target={targets.has(square) || undefined}
                     >
                       {children}
-                      {targets.has(square) && (
-                        <span aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 size-[28%] -translate-1/2 rounded-full bg-[rgb(31_41_51/0.35)]" />
-                      )}
+                      {targets.has(square) && <TargetMark taken={chess.get(square as Square) !== undefined} />}
                     </div>
                   ),
                 }}
+              />
+            </div>
+            <div className="pointer-events-none absolute inset-px">
+              <BoardGrid
+                fen={fen}
+                orientation={whiteBottom ? 'white' : 'black'}
+                lastMove={last}
+                interactive={state.kind === 'ongoing'}
+                selected={selected}
+                targets={targets}
+                onSquare={(square) => {
+                  byKeyboard.current = true
+                  onSquareClick(square as Square)
+                }}
+                onEscape={selected ? () => setSelected(null) : null}
               />
             </div>
             {pendingPromotion && (
@@ -178,14 +220,17 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
                 square={pendingPromotion.to}
                 colour={chess.turn()}
                 orientation={whiteBottom ? 'white' : 'black'}
-                onPick={(p) => tryMove(pendingPromotion.from, pendingPromotion.to, p)}
+                onPick={(p) => {
+                  tryMove(pendingPromotion.from, pendingPromotion.to, p)
+                  backToBoard()
+                }}
                 onCancel={cancelPromotion}
               />
             )}
           </div>
 
           <div className="flex min-w-0 flex-col gap-3">
-            <p className="text-sm font-medium" aria-live="polite">
+            <p className="text-sm font-medium max-sm:-order-2" aria-live="polite">
               {status}
             </p>
             {sans.length === 0 ? (
@@ -201,8 +246,9 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
                 ))}
               </ol>
             )}
-            <div className="mt-auto flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" onClick={() => commit(sans.slice(0, -1))} disabled={sans.length === 0}>
+            {/* On a phone right under the board: the list of moves grows, and undo must stay where it is */}
+            <div className="mt-auto flex flex-wrap gap-2 max-sm:-order-1 max-sm:mt-0">
+              <Button variant="secondary" size="sm" onClick={() => commit(sans.length === 0 && cleared ? cleared : sans.slice(0, -1))} disabled={sans.length === 0 && !cleared}>
                 <RotateCcw aria-hidden className="size-4" />
                 {m.undo}
               </Button>
@@ -210,7 +256,7 @@ export default function MoveRecorder({ value, onChange, orientation, result }: M
                 <FlipVertical2 aria-hidden className="size-4" />
                 {m.flip}
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => commit([])} disabled={sans.length === 0}>
+              <Button variant="ghost" size="sm" onClick={() => commit([], sans)} disabled={sans.length === 0}>
                 <Trash2 aria-hidden className="size-4" />
                 {m.clear}
               </Button>

@@ -16,7 +16,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class AuthService {
@@ -30,11 +31,14 @@ public class AuthService {
     private final InviteService invites;
     private final LoginAttemptService attempts;
     private final AppProperties props;
+    private final TransactionTemplate tx;
     /** Used to spend the same BCrypt time when the user doesn't exist (no username enumeration). */
     private final String dummyHash;
 
     public AuthService(UserRepository users, PasswordEncoder passwordEncoder, TokenService tokens,
-                       InviteService invites, LoginAttemptService attempts, AppProperties props) {
+                       InviteService invites, LoginAttemptService attempts, AppProperties props,
+                       PlatformTransactionManager txManager) {
+        this.tx = new TransactionTemplate(txManager);
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.tokens = tokens;
@@ -65,17 +69,31 @@ public class AuthService {
         return tokens.issue(user);
     }
 
-    @Transactional
+    /**
+     * Not transactional as a whole, for the same reason as {@link #login}: with the hashing inside, everyone in a
+     * group signing up with one code would queue behind the code's row lock, each holding a database connection.
+     * So: check the code and the name, hash the password without any connection, then check again and store it
+     * all in one short transaction. The second check is the one that counts; the first only spares strangers'
+     * guesses the expensive hash and gives everyone else their answer sooner.
+     */
     public TokenService.IssuedTokens register(AuthDtos.RegisterRequest req, ClientAddress ip) {
         attempts.assertRegistrationAllowed(ip);
         assertPasswordFitsBcrypt(req.password());
+        tx.executeWithoutResult(s -> {
+            if (!isBootstrap(req)) {
+                invites.check(req.inviteCode());
+            }
+            assertUsernameFree(req.username().trim());
+        });
+        String passwordHash = passwordEncoder.encode(req.password());
+        return tx.execute(s -> createAccount(req, passwordHash));
+    }
 
+    private TokenService.IssuedTokens createAccount(AuthDtos.RegisterRequest req, String passwordHash) {
         String username = req.username().trim();
         Role role = Role.USER;
         InviteCode invite = null;
-        String bootstrap = props.bootstrapInviteCode();
-        if (users.count() == 0 && bootstrap != null && !bootstrap.isBlank()
-                && Tokens.constantTimeEquals(bootstrap.trim(), req.inviteCode().trim())) {
+        if (isBootstrap(req)) {
             role = Role.ADMIN;
             log.info("Bootstrap admin '{}' created. Remove BOOTSTRAP_INVITE_CODE now.", username);
         } else {
@@ -83,15 +101,11 @@ public class AuthService {
         }
         // Only after the invite is known to be valid, so strangers can't probe which usernames exist.
         // (Nothing is consumed if this throws: the transaction rolls back.)
-        // deleted_<id> is what a deleted account is renamed to (AccountService), so it's never free to take
-        if (users.existsByUsernameIgnoreCase(username)
-                || username.toLowerCase(Locale.ROOT).startsWith(AccountService.DELETED_PREFIX)) {
-            throw ApiException.conflict("auth.username_taken", "That username is taken");
-        }
+        assertUsernameFree(username);
 
         User user;
         try {
-            user = users.saveAndFlush(new User(username, req.realName().trim(), passwordEncoder.encode(req.password()), role));
+            user = users.saveAndFlush(new User(username, req.realName().trim(), passwordHash, role));
         } catch (DataIntegrityViolationException e) {
             // Someone took the same name a moment ago (the unique index caught it)
             throw ApiException.conflict("auth.username_taken", "That username is taken");
@@ -100,6 +114,21 @@ public class AuthService {
             invites.recordUse(invite, user);
         }
         return tokens.issue(user);
+    }
+
+    /** The very first account, made with the code from the environment, becomes admin. */
+    private boolean isBootstrap(AuthDtos.RegisterRequest req) {
+        String bootstrap = props.bootstrapInviteCode();
+        return bootstrap != null && !bootstrap.isBlank() && users.count() == 0
+                && Tokens.constantTimeEquals(bootstrap.trim(), req.inviteCode().trim());
+    }
+
+    private void assertUsernameFree(String username) {
+        // deleted_<id> is what a deleted account is renamed to (AccountService), so it's never free to take
+        if (users.existsByUsernameIgnoreCase(username)
+                || username.toLowerCase(Locale.ROOT).startsWith(AccountService.DELETED_PREFIX)) {
+            throw ApiException.conflict("auth.username_taken", "That username is taken");
+        }
     }
 
     static void assertPasswordFitsBcrypt(String password) {

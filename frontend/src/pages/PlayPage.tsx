@@ -83,7 +83,7 @@ function LobbyView({ lobby }: { lobby: Lobby }) {
               <span className="relative inline-flex size-2.5 rounded-full bg-on-accent" />
             </span>
             {p.waitingForYouTitle}
-            <span className="basis-full pl-5 text-[0.9375rem] font-normal text-on-accent/85 sm:ml-auto sm:basis-auto sm:pl-0">{p.waitingSummary(lobby.myTurn.length, lobby.challengesToMe.length)}</span>
+            <span className="basis-full pl-5 text-[0.9375rem] font-normal text-on-accent/95 sm:ml-auto sm:basis-auto sm:pl-0">{p.waitingSummary(lobby.myTurn.length, lobby.challengesToMe.length)}</span>
           </h2>
           <ul className="divide-y divide-line">
             {lobby.myTurn.map((g) => (
@@ -96,28 +96,22 @@ function LobbyView({ lobby }: { lobby: Lobby }) {
         </section>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
-        <Panel title={p.myGames}>
-          {notMyTurn.length === 0 ? (
-            <p className="flex items-start gap-3 px-5 pt-1 pb-5 text-[0.9375rem] text-muted">
-              <Swords aria-hidden className="mt-0.5 size-5 shrink-0 text-faint" />
-              {p.noGames}
-            </p>
-          ) : (
-            <ul className="divide-y divide-line">
-              {notMyTurn.map((g) => (
-                <GameRowItem key={g.id} game={g} />
-              ))}
-            </ul>
+      {/* The form on the right on a wide screen, with the games in a column beside it; on a phone it comes after your
+          own games and challenges */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr]">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-start-1">
+          {(notMyTurn.length > 0 || lobby.myTurn.length === 0) && (
+            <Panel title={notMyTurn.length > 0 && lobby.myTurn.length > 0 ? p.theirTurnTitle : p.myGames}>
+              {notMyTurn.length === 0 ? (
+                <p className="flex items-start gap-3 px-5 pt-1 pb-5 text-[0.9375rem] text-muted">
+                  <Swords aria-hidden className="mt-0.5 size-5 shrink-0 text-faint" />
+                  {p.noGames}
+                </p>
+              ) : (
+                <GameList games={notMyTurn} />
+              )}
+            </Panel>
           )}
-        </Panel>
-        <Panel title={p.challengeTitle}>
-          <ChallengeForm />
-        </Panel>
-      </div>
-
-      {(lobby.myChallenges.length > 0 || lobby.openChallenges.length > 0) && (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {lobby.myChallenges.length > 0 && (
             <Panel title={p.myChallenges}>
               <ul className="divide-y divide-line">
@@ -137,42 +131,43 @@ function LobbyView({ lobby }: { lobby: Lobby }) {
             </Panel>
           )}
         </div>
-      )}
-
-      <Panel
-        title={p.playing}
-        action={
-          <Link to="/watch" className="text-sm font-medium text-accent hover:underline">
-            {t.watch.title}
-          </Link>
-        }
-      >
-        {others.length === 0 ? (
-          <p className="px-5 pt-1 pb-5 text-[0.9375rem] text-muted">{p.nobodyPlaying}</p>
-        ) : (
-          <ul className="divide-y divide-line">
-            {others.map((g) => (
-              <GameRowItem key={g.id} game={g} />
-            ))}
-          </ul>
-        )}
-      </Panel>
-
-      {lobby.recent.length > 0 && (
-        <Panel title={p.recent}>
-          <ul className="divide-y divide-line">
-            {lobby.recent.map((g) => (
-              <GameRowItem key={g.id} game={g} />
-            ))}
-          </ul>
+        <Panel title={p.challengeTitle} className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <ChallengeForm />
         </Panel>
-      )}
+        <div className="flex min-w-0 flex-col gap-6 lg:col-start-1">
+          <Panel
+            title={p.playing}
+            action={
+              <Link to="/watch" className="text-sm font-medium text-accent hover:underline">
+                {t.watch.title}
+              </Link>
+            }
+          >
+            {others.length === 0 ? <p className="px-5 pt-1 pb-5 text-[0.9375rem] text-muted">{p.nobodyPlaying}</p> : <GameList games={others} />}
+          </Panel>
+          {lobby.recent.length > 0 && (
+            <Panel title={p.recent}>
+              <GameList games={lobby.recent} />
+            </Panel>
+          )}
+        </div>
+      </div>
     </>
   )
 }
 
 function summary(p: ReturnType<typeof useI18n>['t']['play'], tc: { kind: ClockKind; label: string; daysPerMove: number }, rated: boolean) {
   return tc.kind === 'DAILY' ? p.dailySummary(tc.daysPerMove, rated) : p.challengeSummary(tc.label, rated)
+}
+
+function GameList({ games }: { games: OnlineGame[] }) {
+  return (
+    <ul className="divide-y divide-line">
+      {games.map((g) => (
+        <GameRowItem key={g.id} game={g} />
+      ))}
+    </ul>
+  )
 }
 
 function GameRowItem({ game: g }: { game: OnlineGame }) {

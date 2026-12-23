@@ -21,7 +21,7 @@ export function GameChat({ messages, me, opponent, onSend }: GameChatProps) {
   const p = useI18n().t.play
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
-  const log = useRef<HTMLOListElement>(null)
+  const log = useRef<HTMLDivElement>(null)
 
   // Keep the newest message in view
   const last = messages.at(-1)?.id
@@ -51,31 +51,35 @@ export function GameChat({ messages, me, opponent, onSend }: GameChatProps) {
 
   return (
     <div className="flex flex-col">
-      <ol
+      {/* The scrolling box is the log, focusable so the keyboard can scroll it; the list in it stays a list */}
+      <div
         ref={log}
         role="log"
+        tabIndex={0}
         aria-label={p.chat}
         aria-live="polite"
-        className="flex max-h-64 min-h-24 flex-col gap-1.5 overflow-y-auto px-5 pt-1 pb-3 text-[0.9375rem]"
+        className="focus-inset max-h-64 min-h-24 overflow-y-auto px-5 pt-1 pb-3 text-[0.9375rem]"
       >
-        {messages.length === 0 && <li className="text-sm text-muted">{p.chatEmpty}</li>}
-        {messages.map((m) => {
-          const mine = m.authorId === me.id
-          return (
-            <li key={m.id} className={cn('flex max-w-[85%] flex-col', mine ? 'items-end self-end' : 'items-start self-start')}>
-              <span className="sr-only">{mine ? p.chatYou : opponent.realName}: </span>
-              <span
-                className={cn(
-                  'max-w-full rounded-[14px] px-3 py-1.5 whitespace-pre-wrap [overflow-wrap:anywhere]',
-                  mine ? 'rounded-br-[4px] bg-ink text-page' : 'rounded-bl-[4px] bg-raised',
-                )}
-              >
-                {m.text}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
+        {messages.length === 0 && <p className="text-sm text-muted">{p.chatEmpty}</p>}
+        <ol className="flex flex-col gap-1.5">
+          {messages.map((m) => {
+            const mine = m.authorId === me.id
+            return (
+              <li key={m.id} className={cn('flex max-w-[85%] flex-col', mine ? 'items-end self-end' : 'items-start self-start')}>
+                <span className="sr-only">{mine ? p.chatYou : opponent.realName}: </span>
+                <span
+                  className={cn(
+                    'max-w-full rounded-[14px] px-3 py-1.5 whitespace-pre-wrap [overflow-wrap:anywhere]',
+                    mine ? 'rounded-br-[4px] bg-ink text-page' : 'rounded-bl-[4px] bg-raised',
+                  )}
+                >
+                  {m.text}
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+      </div>
       <div className="flex flex-wrap gap-1.5 px-5 pb-2">
         {p.quickReplies.map((reply) => (
           <button

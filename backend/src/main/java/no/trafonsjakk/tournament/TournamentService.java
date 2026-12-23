@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 import no.trafonsjakk.chess.Color;
 import no.trafonsjakk.common.ApiException;
@@ -262,13 +263,20 @@ public class TournamentService {
     private void startNow(Tournament t) {
         long id = t.getId();
         List<TournamentParticipant> ps = new ArrayList<>(participants.findByTournamentId(id));
+        // Someone whose account was disabled or deleted after they joined can't play: they're left out
+        List<TournamentParticipant> inactive = ps.stream().filter(p -> !p.getUser().isEnabled()).toList();
+        ps.removeAll(inactive);
         int n = ps.size();
         int min = minPlayers(t.getFormat());
         if (n < min) {
             throw ApiException.conflict("tournament.min_players", "Need at least " + min + " players to start").with("min", min);
         }
+        participants.deleteAll(inactive);
+        participants.flush();
 
-        ps.sort(Comparator.comparingDouble((TournamentParticipant p) -> -p.getUser().getRating())
+        // By the rating the games are played for: online or over the board
+        ToDoubleFunction<User> rating = t.online() ? TournamentService::onlineSeedRating : User::getRating;
+        ps.sort(Comparator.comparingDouble((TournamentParticipant p) -> -rating.applyAsDouble(p.getUser()))
                 .thenComparing(p -> p.getUser().getUsername().toLowerCase(Locale.ROOT)));
         Map<Long, User> byId = new HashMap<>();
         List<Long> seeded = new ArrayList<>(n);
@@ -297,6 +305,11 @@ public class TournamentService {
             matches.flush();
             beginRound(t, 1, now);
         }
+    }
+
+    /** The online rating, or before a first online game what it will start from: the over-the-board one (RatingService). */
+    private static double onlineSeedRating(User u) {
+        return u.getOnlineRatedGames() > 0 ? u.getOnlineRating() : u.getRating();
     }
 
     private void generateBracket(Tournament t, List<Long> seeded, Map<Long, User> byId) {
@@ -890,7 +903,7 @@ public class TournamentService {
                 log.info("Online tournament {}: start time passed without starting; left to the organiser", id);
                 return true;
             }
-            if (participants.findByTournamentId(id).size() < minPlayers(t.getFormat())) {
+            if (participants.findByTournamentId(id).stream().filter(p -> p.getUser().isEnabled()).count() < minPlayers(t.getFormat())) {
                 return false;
             }
             startNow(t);

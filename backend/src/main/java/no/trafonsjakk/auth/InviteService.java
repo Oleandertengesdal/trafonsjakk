@@ -6,6 +6,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import no.trafonsjakk.common.ApiException;
 import no.trafonsjakk.common.CurrentUser;
@@ -116,15 +118,19 @@ public class InviteService {
      */
     @Transactional
     public InviteCode redeem(String rawCode) {
+        return usable(rawCode, invites::findByCodeHashForUpdate);
+    }
+
+    /** Whether the code works right now, without locking or using it: {@link #redeem} has the last word. */
+    @Transactional(readOnly = true)
+    public void check(String rawCode) {
+        usable(rawCode, invites::findByCodeHash);
+    }
+
+    private static InviteCode usable(String rawCode, Function<String, Optional<InviteCode>> find) {
         String normalized = Tokens.normalizeInviteCode(rawCode);
-        if (normalized.isEmpty()) {
-            throw ApiException.badRequest("invite.invalid", "Invalid or expired invite code");
-        }
-        InviteCode invite = invites.findByCodeHashForUpdate(Tokens.sha256(normalized))
+        return (normalized.isEmpty() ? Optional.<InviteCode>empty() : find.apply(Tokens.sha256(normalized)))
+                .filter(i -> i.status(Instant.now()) == InviteCode.Status.ACTIVE)
                 .orElseThrow(() -> ApiException.badRequest("invite.invalid", "Invalid or expired invite code"));
-        if (invite.status(Instant.now()) != InviteCode.Status.ACTIVE) {
-            throw ApiException.badRequest("invite.invalid", "Invalid or expired invite code");
-        }
-        return invite;
     }
 }

@@ -10,12 +10,15 @@ import no.trafonsjakk.auth.TokenService;
 import no.trafonsjakk.common.ApiException;
 import no.trafonsjakk.common.ClientAddress;
 import no.trafonsjakk.common.CurrentUser;
+import no.trafonsjakk.online.OnlineGameService;
 import no.trafonsjakk.user.UserDtos.AdminUpdateUserRequest;
 import no.trafonsjakk.user.UserDtos.AdminUser;
 import no.trafonsjakk.user.UserDtos.Me;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class UserService {
@@ -26,10 +29,15 @@ public class UserService {
     private final InviteCodeRepository invites;
     private final PasswordResetTokenRepository resets;
     private final LoginAttemptService attempts;
+    private final OnlineGameService online;
+    private final TransactionTemplate tx;
 
     public UserService(UserRepository users, PasswordEncoder passwordEncoder, TokenService tokens,
                        InviteCodeRepository invites, PasswordResetTokenRepository resets,
-                       LoginAttemptService attempts) {
+                       LoginAttemptService attempts, OnlineGameService online,
+                       PlatformTransactionManager txManager) {
+        this.online = online;
+        this.tx = new TransactionTemplate(txManager);
         this.resets = resets;
         this.attempts = attempts;
         this.users = users;
@@ -73,8 +81,16 @@ public class UserService {
         return users.findAllByOrderByUsernameAsc().stream().map(AdminUser::of).toList();
     }
 
-    @Transactional
+    /** Disabling someone also withdraws them from online tournaments being played, so nobody waits for their moves. */
     public AdminUser adminUpdate(long id, AdminUpdateUserRequest req, CurrentUser actor) {
+        AdminUser updated = tx.execute(s -> applyAdminUpdate(id, req, actor));
+        if (Boolean.FALSE.equals(req.enabled())) {
+            online.withdrawInactive(id);
+        }
+        return updated;
+    }
+
+    private AdminUser applyAdminUpdate(long id, AdminUpdateUserRequest req, CurrentUser actor) {
         if (id == actor.id()) {
             throw ApiException.badRequest("admin.cannot_change_self", "You can't change your own role or status");
         }

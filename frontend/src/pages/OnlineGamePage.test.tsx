@@ -12,7 +12,7 @@ import { ToastProvider } from '../components/ui/Toast'
 import { en } from '../i18n/en'
 import { I18nProvider } from '../i18n/I18nProvider'
 import { kari, ola, pendingGame } from '../test/fixtures'
-import { playLowTime, playMove, setSoundOn, soundOn } from '../lib/sounds'
+import { playCapture, playEnd, playLowTime, playMove, setSoundOn, soundOn } from '../lib/sounds'
 import { OnlineGamePage } from './OnlineGamePage'
 
 vi.mock('../api/endpoints', () => ({
@@ -52,6 +52,9 @@ vi.mock('react-chessboard', async (importOriginal) => {
 })
 vi.mock('../lib/sounds', () => ({
   playMove: vi.fn(),
+  playCapture: vi.fn(),
+  playCheck: vi.fn(),
+  playEnd: vi.fn(),
   playLowTime: vi.fn(),
   unlockSound: vi.fn(),
   soundOn: vi.fn(() => true),
@@ -233,7 +236,7 @@ describe('OnlineGamePage', () => {
   it('resigns after asking', async () => {
     vi.mocked(onlineApi.get).mockResolvedValue(game({ plies: 2, canAbort: false, clock: { ...game().clock, firstMoveBy: null, whiteMs: 15_000 } }))
     vi.mocked(onlineApi.resign).mockResolvedValue(
-      game({ status: 'FINISHED', result: 'BLACK_WIN', endReason: 'RESIGNATION', gameId: 77, clock: { ...game().clock, running: false } }),
+      game({ status: 'FINISHED', result: 'BLACK_WIN', endReason: 'RESIGNATION', gameId: 77, ratingChange: { white: { before: 1520, after: 1508 }, black: { before: 1500, after: 1512 } }, clock: { ...game().clock, running: false } }),
     )
     renderPage()
     await userEvent.click(await screen.findByRole('button', { name: p.resign }))
@@ -242,7 +245,17 @@ describe('OnlineGamePage', () => {
     expect(onlineApi.resign).toHaveBeenCalledWith(9)
     expect(await screen.findByText(p.outcome.BLACK_WIN(ola.realName))).toBeInTheDocument()
     expect(screen.getByText(p.endReasons.RESIGNATION)).toBeInTheDocument()
+    // The board stays, with the result coming up over it: your new rating, and what's next
+    const end = await screen.findByRole('dialog', { name: p.youLost })
+    expect(within(end).getAllByText('1508').length).toBeGreaterThan(0)
+    expect(within(end).getByRole('button', { name: p.rematch })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: p.openGame })).not.toBeInTheDocument()
+    // Going on leads to the review, from its top
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    await userEvent.click(within(end).getByRole('button', { name: p.seeReview }))
     expect(screen.getByRole('link', { name: p.openGame })).toHaveAttribute('href', '/games/77')
+    expect(screen.queryByRole('dialog', { name: p.youLost })).not.toBeInTheDocument()
+    expect(scrollTo).toHaveBeenCalledWith(0, 0)
   })
 
   it('answers a draw offer', async () => {
@@ -252,6 +265,7 @@ describe('OnlineGamePage', () => {
     )
     renderPage()
     expect(await screen.findByText(p.drawOfferedToYou(ola.realName))).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: p.offerDraw })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: p.acceptDraw }))
     expect(await screen.findByText(p.endReasons.AGREEMENT)).toBeInTheDocument()
   })
@@ -521,6 +535,66 @@ describe('OnlineGamePage while playing a clock game', () => {
     await opponentMoves(answered({ status: 'FINISHED', result: 'DRAW', endReason: 'AGREEMENT', version: 3, clock: { ...game().clock, running: false } }))
     await screen.findByText(p.endReasons.AGREEMENT)
     expect(document.title).toBe(`${kari.realName} vs ${ola.realName} · Trafonsjakk`)
+  })
+
+  it('sounds a capture differently, your own moves too, and the end of the game', async () => {
+    const d5 = 'rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2'
+    vi.mocked(onlineApi.get).mockResolvedValue(answered({ fen: d5, moves: '1. e4 d5', lastMove: 'd7d5' }))
+    vi.mocked(onlineApi.move).mockReturnValue(new Promise(() => {}))
+    const r = renderPage()
+    await screen.findByText(p.yourMove)
+    await waitFor(() => r.square('e4'))
+    r.tap('e4', 'd5')
+    expect(playCapture).toHaveBeenCalledTimes(1)
+    expect(playMove).not.toHaveBeenCalled()
+    await opponentMoves(answered({ status: 'FINISHED', result: 'WHITE_WIN', endReason: 'TIMEOUT', plies: 3, version: 3, clock: { ...game().clock, running: false } }))
+    expect(await screen.findByRole('dialog', { name: p.youWon })).toBeInTheDocument()
+    expect(playEnd).toHaveBeenCalledWith('won')
+    expect(playCapture).toHaveBeenCalledTimes(1)
+  })
+
+  it('looks back at earlier positions, and comes back to the game when somebody moves', async () => {
+    vi.mocked(onlineApi.get).mockResolvedValue(answered())
+    const r = renderPage()
+    await screen.findByText(p.yourMove)
+    await waitFor(() => r.square('e4'))
+    const cell = (sq: string) => screen.getByRole('gridcell', { name: new RegExp(`^${sq},`) })
+    expect(cell('e5')).toHaveAccessibleName(/pawn/)
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(cell('e5')).toHaveAccessibleName('e5, empty')
+    expect(screen.getByText(p.lookingBack)).toBeInTheDocument()
+    // Only to look at: no moves from an old position
+    r.tap('g1', 'f3')
+    expect(onlineApi.move).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: en.viewer.start }))
+    expect(cell('e4')).toHaveAccessibleName('e4, empty')
+    await userEvent.click(screen.getByRole('button', { name: p.toNow }))
+    expect(cell('e5')).toHaveAccessibleName(/pawn/)
+
+    fireEvent.keyDown(window, { key: 'Home' })
+    expect(cell('e4')).toHaveAccessibleName('e4, empty')
+    await opponentMoves(answered({ plies: 3, moves: '1. e4 e5 2. Nf3', lastMove: 'g1f3', turn: 'BLACK', version: 3, fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2' }))
+    await waitFor(() => expect(cell('f3')).toHaveAccessibleName(/knight/))
+  })
+
+  it('shows what each player has taken, and who leads', async () => {
+    vi.mocked(onlineApi.get).mockResolvedValue(answered({ fen: 'rnb1kbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PP1/RNBQKBNR w KQkq - 0 5' }))
+    renderPage()
+    expect(await screen.findByText(p.captured(1, 8))).toBeInTheDocument()
+    expect(screen.getByText(p.captured(1, 0))).toBeInTheDocument()
+  })
+
+  it('keeps the picked-up piece when the opponent moves', async () => {
+    vi.mocked(onlineApi.get).mockResolvedValue(waiting())
+    vi.mocked(onlineApi.move).mockReturnValue(new Promise(() => {}))
+    const r = renderPage()
+    await screen.findByText(p.waitingForMove(ola.realName))
+    await waitFor(() => r.square('g1'))
+    r.tap('g1')
+    await opponentMoves(answered())
+    await screen.findByText(p.yourMove)
+    r.tap('f3')
+    expect(onlineApi.move).toHaveBeenCalledWith(9, 'g1f3', 2, expect.any(Number))
   })
 
   it('warns once when your clock drops under ten seconds', async () => {

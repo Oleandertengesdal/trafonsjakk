@@ -50,17 +50,26 @@ export function LiveGamePage() {
   const state = queryFallback(q, { skeleton: <BoardSkeleton />, notFound: <NotFoundPage what="live" /> })
   if (state) return state
   const g = q.data!
+  const title = (
+    <>
+      <PlayerName name={g.white.realName} nickname="hide" /> <span className="font-normal text-muted">{t.live.vs}</span> <PlayerName name={g.black.realName} nickname="hide" />
+    </>
+  )
   return (
     <div className="flex flex-col gap-6">
-      <BackLink to="/live" className="-mb-3">{t.nav.live}</BackLink>
-      <PageHeader
-        title={
-          <>
-            <PlayerName name={g.white.realName} nickname="hide" /> <span className="font-normal text-muted">{t.live.vs}</span> <PlayerName name={g.black.realName} nickname="hide" />
-          </>
-        }
-        action={g.status === 'LIVE' ? <LiveDot label={t.live.liveBadge} /> : undefined}
-      />
+      {g.status === 'LIVE' ? (
+        // The board comes first: just a line above it, as for online games
+        <div className="-mt-2 -mb-3 flex items-center gap-1 lg:gap-3">
+          <BackLink to="/live" compact>{t.nav.live}</BackLink>
+          <h1 className="min-w-0 flex-1 font-display text-[1.0625rem] leading-snug font-semibold text-balance lg:text-2xl">{title}</h1>
+          <LiveDot label={t.live.liveBadge} />
+        </div>
+      ) : (
+        <>
+          <BackLink to="/live" className="-mb-3">{t.nav.live}</BackLink>
+          <PageHeader title={title} />
+        </>
+      )}
       {g.status !== 'LIVE' ? <Ended game={g} /> : g.canRecord ? <Recorder game={g} /> : (
         <Suspense fallback={boardFallback}>
           <LiveSpectator game={g} />
@@ -219,7 +228,6 @@ function Recorder({ game }: { game: LiveGame }) {
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
       <Panel>
         <div className="flex flex-col gap-3 p-4 sm:p-5">
-          <p className="text-[0.9375rem] text-muted">{l.youRecord}</p>
           <Suspense fallback={boardFallback}>
             <MoveRecorder
               key={shown.key}
@@ -232,7 +240,7 @@ function Recorder({ game }: { game: LiveGame }) {
             />
           </Suspense>
           <p aria-live="polite" className="flex min-h-5 items-center gap-1.5 text-sm text-muted">
-            {status}
+            {status ?? l.youRecord}
           </p>
         </div>
       </Panel>

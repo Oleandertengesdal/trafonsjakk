@@ -1,5 +1,6 @@
+import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
-import { finalState, formatMoves, moveSquares, moveStats, parseMoves, positionAfter, splitMovetext } from './moves'
+import { finalState, formatMoves, moveSquares, moveStats, parseMoves, positionAfter, splitMovetext, kingInCheck, legalMoveCount } from './moves'
 
 describe('parseMoves', () => {
   it('reads plain moves', () => {
@@ -142,5 +143,16 @@ describe('moveSquares', () => {
       { from: 'e7', to: 'e5' },
       { from: 'g1', to: 'f3' },
     ])
+  })
+})
+
+describe('kingInCheck and legalMoveCount', () => {
+  it('finds the king in check, and how many ways out there are', () => {
+    // 14. Qxf7+: only the king can take
+    const fen = '1r2k1nr/pp3Qpp/2p1p3/2q5/2B5/7P/P1P2PP1/R2R2K1 b k - 0 14'
+    expect(kingInCheck(new Chess(fen))).toBe('e8')
+    expect(legalMoveCount(fen)).toBe(1)
+    expect(kingInCheck(new Chess())).toBeNull()
+    expect(legalMoveCount('nonsense')).toBe(Infinity)
   })
 })

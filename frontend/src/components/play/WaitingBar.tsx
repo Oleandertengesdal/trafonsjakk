@@ -41,7 +41,7 @@ export function WaitingBar({ waiting: w }: { waiting: Waiting | null }) {
       <Swords aria-hidden className="hidden size-4.5 shrink-0 sm:block" />
       <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug">
         <span className="line-clamp-2 font-semibold [overflow-wrap:anywhere] sm:inline" title={text}>{text}</span>
-        {when && <span className={cn('block text-[0.8125rem] sm:ml-2 sm:inline', w.urgent ? 'text-on-accent/85' : 'text-muted')}>{when}</span>}
+        {when && <span className={cn('block text-[0.8125rem] sm:ml-2 sm:inline', w.urgent ? 'text-on-accent/95' : 'text-muted')}>{when}</span>}
       </span>
       <Link
         to={w.to}

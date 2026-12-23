@@ -13,10 +13,13 @@ import no.trafonsjakk.common.ApiException;
 import no.trafonsjakk.common.ClientAddress;
 import no.trafonsjakk.common.CurrentUser;
 import no.trafonsjakk.live.LiveGameRepository;
+import no.trafonsjakk.online.OnlineGameService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A person's own data: download all of it, or delete the account.
@@ -40,9 +43,14 @@ public class AccountService {
     private final LoginAttemptService attempts;
     private final TokenService tokens;
     private final LiveGameRepository live;
+    private final OnlineGameService online;
+    private final TransactionTemplate tx;
 
     public AccountService(UserRepository users, JdbcTemplate jdbc, PasswordEncoder passwordEncoder,
-                          LoginAttemptService attempts, TokenService tokens, LiveGameRepository live) {
+                          LoginAttemptService attempts, TokenService tokens, LiveGameRepository live,
+                          OnlineGameService online, PlatformTransactionManager txManager) {
+        this.online = online;
+        this.tx = new TransactionTemplate(txManager);
         this.users = users;
         this.jdbc = jdbc;
         this.passwordEncoder = passwordEncoder;
@@ -119,9 +127,16 @@ public class AccountService {
         return out;
     }
 
-    /** Needs the current password, guarded by the same lockout as logging in. */
-    @Transactional
+    /**
+     * Needs the current password, guarded by the same lockout as logging in. Once the account is gone, the person is
+     * withdrawn from online tournaments being played, so nobody waits for their moves.
+     */
     public void delete(CurrentUser actor, String password, ClientAddress from) {
+        tx.executeWithoutResult(s -> remove(actor, password, from));
+        online.withdrawInactive(actor.id());
+    }
+
+    private void remove(CurrentUser actor, String password, ClientAddress from) {
         User u = users.findById(actor.id()).orElseThrow(() -> ApiException.unauthorized("auth.not_logged_in", "Not logged in"));
         attempts.assertPasswordCheckAllowed(u.getId());
         if (password == null || !passwordEncoder.matches(password, u.getPasswordHash())) {
@@ -156,10 +171,18 @@ public class AccountService {
         jdbc.update("delete from push_subscriptions where user_id = ?", id);
         jdbc.update("update invite_codes set revoked_at = ? where created_by = ? and revoked_at is null", Timestamp.from(now), id);
         live.abandonAllFor(id, now);
-        // Online games they're in stop without a result, and their challenges are withdrawn
+        // Out of tournaments that haven't started. Each is locked first, as for every change to its players: one that
+        // is being started right now is waited for, and then no longer matches.
+        List<Long> joined = jdbc.queryForList("""
+                select t.id from tournaments t where t.status = 'REGISTRATION'
+                  and exists (select 1 from tournament_participants p where p.tournament_id = t.id and p.user_id = ?)
+                order by t.id for update of t""", Long.class, id);
+        joined.forEach(t -> jdbc.update("delete from tournament_participants where tournament_id = ? and user_id = ?", t, id));
+        // Online games they're in stop without a result (a tournament's are lost instead: see withdrawInactive), and
+        // their challenges are withdrawn
         jdbc.update("""
                 update online_games set status = 'ABORTED', ended_at = ?, draw_offer_by = null, version = version + 1
-                where status = 'ACTIVE' and (white_id = ? or black_id = ?)""", Timestamp.from(now), id, id);
+                where status = 'ACTIVE' and tournament_match_id is null and (white_id = ? or black_id = ?)""", Timestamp.from(now), id, id);
         jdbc.update("update online_challenges set status = 'CANCELLED' where status = 'OPEN' and (created_by = ? or opponent_id = ?)", id, id);
         tokens.revokeAllForUser(id);
 

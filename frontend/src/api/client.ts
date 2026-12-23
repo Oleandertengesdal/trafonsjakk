@@ -77,26 +77,43 @@ async function errorCode(res: Response): Promise<string | null> {
   }
 }
 
-let refreshPromise: Promise<boolean> | null = null
-async function refreshSession(): Promise<boolean> {
+/**
+ * What came of refreshing the session: it's `ok`, or it's `over` (the server said so with a 401), or the server
+ * couldn't say: it was asleep, broken or out of reach. Then nobody is signed out; the request fails with `error`,
+ * which is worth another try, and the session is refreshed at the next one.
+ */
+type Refreshed = { kind: 'ok' } | { kind: 'over' } | { kind: 'unknown'; error: ApiError }
+
+function postRefresh(): Promise<Response> {
+  return fetch('/api/auth/refresh', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'X-XSRF-TOKEN': readCookie(CSRF_COOKIE) ?? '' },
+  })
+}
+
+let refreshPromise: Promise<Refreshed> | null = null
+async function refreshSession(): Promise<Refreshed> {
   refreshPromise ??= (async () => {
     try {
       await ensureCsrf()
-      const res = await fetch('/api/auth/refresh', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'X-XSRF-TOKEN': readCookie(CSRF_COOKIE) ?? '' },
-      })
-      if (res.ok) return true
+      let res = await postRefresh()
+      if (res.status === 403) {
+        // Refused for the CSRF token, not the session: once more with a new one
+        await ensureCsrf(true)
+        res = await postRefresh()
+      }
+      if (res.ok) return { kind: 'ok' }
       // Lost a race with another tab: its new cookies are in this browser too (or about to be), so the
       // session is fine. Give them a moment to land and let the caller retry instead of signing out.
-      if (res.status === 401 && (await errorCode(res)) === REFRESH_RACED) {
+      if (res.status === 401) {
+        if ((await errorCode(res)) !== REFRESH_RACED) return { kind: 'over' }
         await new Promise((resolve) => setTimeout(resolve, 300))
-        return true
+        return { kind: 'ok' }
       }
-      return false
+      return { kind: 'unknown', error: await toError(res) }
     } catch {
-      return false
+      return { kind: 'unknown', error: new ApiError(0, 'Network error') }
     } finally {
       setTimeout(() => (refreshPromise = null), 0)
     }
@@ -104,7 +121,7 @@ async function refreshSession(): Promise<boolean> {
   return refreshPromise
 }
 
-/** Called when the session can't be refreshed; the auth provider subscribes to it. */
+/** Called when the session is over (not when the server just couldn't be reached); the auth provider subscribes to it. */
 let onSessionExpired: () => void = () => {}
 export function setSessionExpiredHandler(fn: () => void) {
   onSessionExpired = fn
@@ -165,10 +182,16 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   if (res.status === 401 && !NO_REFRESH.some((p) => path.startsWith(p))) {
-    if (await refreshSession()) {
-      res = await send(path, init)
-    } else {
+    const refreshed = await refreshSession()
+    if (refreshed.kind === 'unknown') throw refreshed.error
+    if (refreshed.kind === 'over') {
       onSessionExpired()
+    } else {
+      try {
+        res = await send(path, init)
+      } catch {
+        throw new ApiError(0, 'Network error')
+      }
     }
   }
   if (res.status === 403 && UNSAFE.has((init.method ?? 'GET').toUpperCase())) {

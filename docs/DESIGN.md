@@ -71,6 +71,8 @@ Each sets its whole transition list, so use it *instead of* `transition-colors` 
   fade (`.board-square`, `chess/boardStyle.ts`). With an engine on, the evaluation bar stays beside the board
   while the engine starts over on a new position (it keeps the last evaluation), so the board never changes width.
 
+**Boards** (`boardStyle.ts`, `TargetMark`) all mark things the same way: gold for the last move's squares (fading, `--dur-base`), a dark outline for the picked-up piece, a dot where it can go and a ring around a piece it would take, blue for premoves, and a red glow behind a king in check. While a game is played or recorded the board comes first: one line above it, and on a wide screen it shrinks with the window's height so both clocks fit.
+
 ## Pages and navigation
 
 - **Page transitions** (`components/layout/RouteTransition`, wrapped around every route in `App.tsx`):

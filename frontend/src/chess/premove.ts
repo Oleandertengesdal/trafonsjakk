@@ -13,6 +13,8 @@ function flipped(fen: string): string {
 /**
  * Squares the piece on {@code square} could go to on our next move, judged from the position now (the
  * opponent's reply is unknown). A pawn may also aim diagonally forward: something could be there to take.
+ * A square with one of our own pieces counts too, when this piece guards it: if the opponent takes there,
+ * we take back at once. (If they don't, the premove isn't legal and is dropped.)
  */
 export function premoveTargets(fen: string, square: Square): Set<string> {
   const targets = new Set<string>()
@@ -29,6 +31,15 @@ export function premoveTargets(fen: string, square: Square): Set<string> {
           if (f >= 97 && f <= 104) targets.add(`${String.fromCharCode(f)}${rank}`)
         }
       }
+    }
+    // Taking back: try an enemy pawn in the place of each of our own pieces
+    for (const own of chess.board().flat()) {
+      if (!own || own.color !== piece.color || own.type === 'k' || own.square === square || targets.has(own.square)) continue
+      chess.remove(own.square)
+      chess.put({ type: own.square[1] === '1' || own.square[1] === '8' ? 'n' : 'p', color: own.color === 'w' ? 'b' : 'w' }, own.square)
+      if (chess.moves({ square, verbose: true }).some((m) => m.to === own.square)) targets.add(own.square)
+      chess.remove(own.square)
+      chess.put({ type: own.type, color: own.color }, own.square)
     }
   } catch {
     // An odd position chess.js won't read: no premove then

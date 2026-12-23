@@ -12,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface InviteCodeRepository extends JpaRepository<InviteCode, Long> {
 
+    Optional<InviteCode> findByCodeHash(String codeHash);
+
     /** Row-locked so two people can't redeem the same code concurrently. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from InviteCode i where i.codeHash = :hash")

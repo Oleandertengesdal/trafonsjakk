@@ -944,4 +944,147 @@ class OnlineTournamentApiTest extends IntegrationTest {
         assertThat(white(g).api().post("/api/online/games/" + gameId + "/offer-draw").status()).isEqualTo(200);
         assertThat(black(g).api().post("/api/online/games/" + gameId + "/accept-draw").json().path("result").asString()).isEqualTo("DRAW");
     }
+
+    // ---- players whose account is disabled or deleted ------------------------------------------------------
+
+    JsonNode participant(JsonNode detail, Player p) {
+        for (JsonNode x : detail.path("participants")) {
+            if (x.path("player").path("id").asLong() == p.id()) {
+                return x;
+            }
+        }
+        return null;
+    }
+
+    static JsonNode pairingOf(JsonNode detail, int round, Player p) {
+        return round(detail, round).stream()
+                .filter(m -> m.path("white").path("id").asLong() == p.id() || m.path("black").path("id").asLong() == p.id())
+                .findFirst().orElseThrow();
+    }
+
+    void assertLostByLeaving(JsonNode match, Player gone) {
+        boolean white = match.path("white").path("id").asLong() == gone.id();
+        assertThat(match.path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(match.path("result").asString()).isEqualTo(white ? "BLACK_WIN" : "WHITE_WIN");
+    }
+
+    @Test
+    void someoneWhoDeletesTheirAccountIsWithdrawnAndTheOpponentWinsAtOnce() {
+        long id = create(alice, "SWISS", dailySettings(3), alice, bob, carol, dave);
+        JsonNode started = start(alice, id);
+        long theirGame = gameOf(pairingOf(started, 1, bob));
+
+        assertThat(bob.api().post("/api/users/me/delete", Map.of("password", PASSWORD)).status()).isEqualTo(204);
+
+        JsonNode after = detail(alice, id);
+        assertThat(participant(after, bob).path("withdrawn").asBoolean()).isTrue();
+        assertLostByLeaving(pairingOf(after, 1, bob), bob);
+        assertThat(game(admin, theirGame).path("endReason").asString()).isEqualTo("WITHDREW");
+        // The sweep doesn't start another game against someone who's gone
+        assertThat(activeGames(id)).isEqualTo(1);
+        online.scheduledSweep();
+        assertThat(activeGames(id)).isEqualTo(1);
+
+        // Nor does the next round: three are left, so one of them has a bye
+        decide(gameOf(round(after, 1).stream().filter(m -> !m.path("id").equals(pairingOf(after, 1, bob).path("id")))
+                .findFirst().orElseThrow()), "WHITE");
+        JsonNode second = detail(alice, id);
+        assertThat(second.path("summary").path("onlineRound").asInt()).isEqualTo(2);
+        assertThat(round(second, 2)).hasSize(1).allSatisfy(m -> assertThat(List.of(m.path("white").path("id").asLong(),
+                m.path("black").path("id").asLong())).doesNotContain(bob.id()));
+    }
+
+    @Test
+    void someoneAnAdminDisablesIsWithdrawnFromEveryRunningOnlineTournament() {
+        long robin = create(alice, "ROUND_ROBIN", dailySettings(3), alice, bob, carol, dave);
+        long cup = create(alice, "SINGLE_ELIMINATION", dailySettings(3), alice, bob, carol, dave);
+        start(alice, robin);
+        long cupGame = gameOf(pairingOf(start(alice, cup), 1, bob));
+        openGame(cupGame);
+
+        assertThat(admin.api().patch("/api/admin/users/" + bob.id(), Map.of("enabled", false)).status()).isEqualTo(200);
+
+        JsonNode r = detail(alice, robin);
+        assertThat(participant(r, bob).path("withdrawn").asBoolean()).isTrue();
+        for (int round = 1; round <= 3; round++) {
+            assertLostByLeaving(pairingOf(r, round, bob), bob);
+        }
+        assertThat(activeGames(robin)).isEqualTo(1);
+        JsonNode c = detail(alice, cup);
+        assertLostByLeaving(pairingOf(c, 1, bob), bob);
+        // Both had moved, so the cup game counts like any resigned game
+        assertThat(game(admin, cupGame).path("gameId").isNull()).isFalse();
+    }
+
+    @Test
+    void theSweepWithdrawsSomeoneWhoseWithdrawalNeverHappened() {
+        // As if the server stopped between disabling the account and withdrawing them (or it was disabled before this existed)
+        long id = create(alice, "ROUND_ROBIN", dailySettings(3), alice, bob, carol, dave);
+        start(alice, id);
+        jdbc.update("update users set enabled = false where id = ?", bob.id());
+        online.scheduledSweep();
+        JsonNode after = detail(alice, id);
+        assertThat(participant(after, bob).path("withdrawn").asBoolean()).isTrue();
+        assertLostByLeaving(pairingOf(after, 1, bob), bob);
+    }
+
+    @Test
+    void disabledAndDeletedPlayersAreLeftOutWhenATournamentStarts() {
+        for (Map<String, Object> settings : List.of(dailySettings(3), Map.<String, Object>of())) {
+            Player gone = registerMember(admin, "gone");
+            Player off = registerMember(admin, "off");
+            long id = create(alice, "ROUND_ROBIN", settings, alice, bob, carol, dave, gone, off);
+            assertThat(gone.api().post("/api/users/me/delete", Map.of("password", PASSWORD)).status()).isEqualTo(204);
+            assertThat(participant(detail(alice, id), gone)).as("a deleted account leaves at once").isNull();
+            admin.api().patch("/api/admin/users/" + off.id(), Map.of("enabled", false));
+
+            JsonNode started = start(alice, id);
+            assertThat(participant(started, off)).isNull();
+            assertThat(started.path("participants")).hasSize(4);
+            assertThat(allMatches(started)).hasSize(6).allSatisfy(m -> assertThat(List.of(m.path("white").path("id").asLong(),
+                    m.path("black").path("id").asLong())).doesNotContain(gone.id(), off.id()));
+        }
+    }
+
+    @Test
+    void disabledPlayersDontCountTowardsTheMinimum() {
+        Map<String, Object> settings = liveSettings(300, 3);
+        settings.put("startsAt", Instant.now().plus(1, ChronoUnit.HOURS).toString());
+        settings.put("autoStart", true);
+        long id = create(alice, "ROUND_ROBIN", settings, alice, bob, carol);
+        admin.api().patch("/api/admin/users/" + bob.id(), Map.of("enabled", false));
+        Response r = alice.api().post("/api/tournaments/" + id + "/start");
+        assertThat(r.status()).isEqualTo(409);
+        assertThat(r.code()).isEqualTo("tournament.min_players");
+        assertThat(participant(detail(alice, id), bob)).as("nothing changed").isNotNull();
+        jdbc.update("update tournaments set starts_at = now() - interval '1 minute' where id = ?", id);
+        assertThat(tournamentService.sweepOnline(Instant.now())).isZero();
+        assertThat(detail(alice, id).path("summary").path("status").asString()).isEqualTo("REGISTRATION");
+    }
+
+    // ---- seeding --------------------------------------------------------------------------------------------
+
+    @Test
+    void onlineTournamentsAreSeededByOnlineRatingAndOthersByTheRatingOverTheBoard() {
+        rate(alice, 1800, 1200, 20);
+        rate(bob, 1200, 1900, 20);
+        rate(carol, 1600, 1500, 0); // hasn't played online: starts from the rating over the board
+        rate(dave, 1400, 1500, 20);
+        assertThat(seeds(create(alice, "SINGLE_ELIMINATION", dailySettings(3), alice, bob, carol, dave)))
+                .containsExactly(bob.id(), carol.id(), dave.id(), alice.id());
+        assertThat(seeds(create(alice, "SINGLE_ELIMINATION", Map.of(), alice, bob, carol, dave)))
+                .containsExactly(alice.id(), carol.id(), dave.id(), bob.id());
+    }
+
+    void rate(Player p, int board, int online, int onlineGames) {
+        jdbc.update("update users set rating = ?, online_rating = ?, online_rated_games = ? where id = ?", board, online,
+                onlineGames, p.id());
+    }
+
+    /** Starts it; the players' ids in seed order. */
+    List<Long> seeds(long id) {
+        List<Long> out = new ArrayList<>();
+        start(alice, id).path("participants").forEach(p -> out.add(p.path("player").path("id").asLong()));
+        return out;
+    }
 }

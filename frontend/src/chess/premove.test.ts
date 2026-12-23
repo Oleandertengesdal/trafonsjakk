@@ -6,12 +6,26 @@ const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1'
 describe('premoveTargets', () => {
   it('shows where a piece could go next move, while it is the opponent’s turn', () => {
     expect([...premoveTargets(AFTER_E4, 'g1')].sort()).toEqual(['e2', 'f3', 'h3'])
-    expect([...premoveTargets(AFTER_E4, 'f1')].sort()).toEqual(['a6', 'b5', 'c4', 'd3', 'e2'])
+    expect([...premoveTargets(AFTER_E4, 'f1')].sort()).toEqual(['a6', 'b5', 'c4', 'd3', 'e2', 'g2'])
   })
 
   it('lets a pawn aim diagonally, in case something arrives there to take', () => {
     expect([...premoveTargets(AFTER_E4, 'e4')].sort()).toEqual(['d5', 'e5', 'f5'])
     expect([...premoveTargets(AFTER_E4, 'a2')].sort()).toEqual(['a3', 'a4', 'b3'])
+  })
+
+  it('lets a piece guard our own: ready to take back there', () => {
+    // 1. e4 c5 2. Nf3 d6 3. d4: Black may take on d4
+    const d4 = 'rnbqkbnr/pp2pppp/3p4/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq d3 0 3'
+    expect(premoveTargets(d4, 'f3').has('d4')).toBe(true)
+    expect(premoveTargets(d4, 'd1').has('d4')).toBe(true)
+    expect(premoveTargets(d4, 'b1').has('d4')).toBe(false)
+    // Not over our own piece, and never onto our king
+    expect(premoveTargets(d4, 'c1').has('a3')).toBe(false)
+    expect(premoveTargets(d4, 'd1').has('e1')).toBe(false)
+    // They took: we take back. They didn't: nothing is played
+    expect(legalPremove('rnbqkbnr/pp2pppp/3p4/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4', 'f3', 'd4')?.uci).toBe('f3d4')
+    expect(legalPremove('rnbqkbnr/pp3ppp/3pp3/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4', 'f3', 'd4')).toBeNull()
   })
 
   it('works for black too, and gives nothing for an empty square', () => {

@@ -121,6 +121,73 @@ describe('api client', () => {
     expect(expired).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    ['the database is waking up', () => json(503, { code: 'server.unavailable' }), 503],
+    ['the proxy gets no answer from a sleeping server', () => new Response('<html>Bad gateway</html>', { status: 502 }), 502],
+    ['the server crashes', () => json(500, { code: 'server_error', ref: 'K7Q2MX' }), 500],
+    [
+      'the connection drops',
+      () => {
+        throw new TypeError('Failed to fetch')
+      },
+      0,
+    ],
+  ])('stays signed in when the session cannot be refreshed because %s', async (_, refresh: () => Response, status) => {
+    const expired = vi.fn()
+    let broken = true
+    let refreshed = false
+    const { api, setSessionExpiredHandler } = await load((url) => {
+      if (url === '/api/auth/refresh') {
+        if (broken) return refresh()
+        refreshed = true
+        return empty(204)
+      }
+      return refreshed ? json(200, { ok: true }) : json(401, { code: 'auth.not_logged_in' })
+    })
+    setSessionExpiredHandler(expired)
+    await expect(api('/api/games')).rejects.toMatchObject({ status })
+    expect(expired).not.toHaveBeenCalled()
+    // The next request (the page retries by itself) refreshes the session and goes through
+    broken = false
+    await new Promise((r) => setTimeout(r, 1))
+    await expect(api('/api/games')).resolves.toEqual({ ok: true })
+    expect(expired).not.toHaveBeenCalled()
+  })
+
+  it('refreshes with a new CSRF token when the old one is refused', async () => {
+    const expired = vi.fn()
+    let refreshed = false
+    const { api, setSessionExpiredHandler } = await load((url, init) => {
+      if (url === '/api/auth/csrf') {
+        setCsrf('fresh')
+        return empty(204)
+      }
+      if (url === '/api/auth/refresh') {
+        if (new Headers(init.headers).get('X-XSRF-TOKEN') !== 'fresh') return json(403, { code: 'csrf' })
+        refreshed = true
+        return empty(204)
+      }
+      return refreshed ? json(200, { ok: true }) : empty(401)
+    })
+    setSessionExpiredHandler(expired)
+    await expect(api('/api/games')).resolves.toEqual({ ok: true })
+    expect(callsTo('/api/auth/refresh')).toHaveLength(2)
+    expect(expired).not.toHaveBeenCalled()
+  })
+
+  it('reports a connection lost right after the refresh as a network failure', async () => {
+    let refreshed = false
+    const { api } = await load((url) => {
+      if (url === '/api/auth/refresh') {
+        refreshed = true
+        return empty(204)
+      }
+      if (refreshed) throw new TypeError('Failed to fetch')
+      return empty(401)
+    })
+    await expect(api('/api/games')).rejects.toMatchObject({ status: 0 })
+  })
+
   it('stays signed in when another tab won the refresh race, and retries the request', async () => {
     const expired = vi.fn()
     let refreshed = false

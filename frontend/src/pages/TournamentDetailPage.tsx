@@ -93,7 +93,7 @@ export function TournamentDetailPage() {
         <div className="brick flex items-center gap-4 rounded-t-[2rem] rounded-b-panel px-6 py-5 text-on-accent">
           <Crown aria-hidden className="size-8 shrink-0" />
           <div className="min-w-0">
-            <p className="text-[0.8125rem] text-on-accent/80">{td.champion}</p>
+            <p className="text-[0.8125rem] text-on-accent/95">{td.champion}</p>
             <Link to={`/players/${s.winner.username}`} className="block font-display text-2xl font-bold hover:underline">
               <PlayerName name={s.winner.realName} />
             </Link>

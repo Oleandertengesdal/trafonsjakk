@@ -4,11 +4,15 @@
 // every move again; this only stops obvious mistakes.
 // Loaded lazily: it pulls in chess.js and the board, which most pages don't need.
 import { Chess, type Square } from 'chess.js'
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { Chessboard } from 'react-chessboard'
 import type { Colour } from '../../api/types'
 import { premoveTargets, type Premove } from '../../chess/premove'
+import { kingInCheck } from '../../chess/moves'
+import { BoardGrid, MoveAnnouncer } from './BoardGrid'
+import { LAST_MOVE, PICKED, withCheck } from './boardStyle'
 import { usePieceMotion } from './pieceMotion'
+import { TargetMark } from './TargetMark'
 import { PromotionPicker, type Promotion } from './PromotionPicker'
 
 export interface PlayBoardProps {
@@ -41,9 +45,12 @@ const NO_MARKS: Readonly<Record<string, Mark>> = {}
 
 const NO_PREMOVES: readonly Premove[] = []
 
-const highlight = { backgroundColor: 'rgb(226 177 74 / 0.5)' }
-const selectedStyle = { boxShadow: 'inset 0 0 0 3px rgb(31 41 51 / 0.55)' }
 const premoveStyle = { backgroundColor: 'rgb(64 110 170 / 0.5)' }
+
+const pieceAt = (chess: Chess, square: Square) => {
+  const piece = chess.get(square)
+  return piece ? piece.color + piece.type : ''
+}
 
 function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = null, premoves = NO_PREMOVES, onPremove, onCancelPremove, marks = NO_MARKS }: PlayBoardProps) {
   const chess = useMemo(() => new Chess(fen), [fen])
@@ -52,12 +59,22 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
   // The opponent is thinking: our pieces can line up a premove
   const premoving = !canMove && premovable !== null && premovable !== turn && !chess.isGameOver()
   const myColour = premovable === 'WHITE' ? 'w' : 'b'
-  const [selected, setSelected] = useState<{ fen: string; square: Square } | null>(null)
+  const [selected, setSelected] = useState<{ square: Square; piece: string } | null>(null)
   const [promotion, setPromotion] = useState<{ fen: string; from: Square; to: Square } | null>(null)
-  // A selection belongs to the position it was made in
-  const sel = selected?.fen === fen ? selected.square : null
+  // A piece picked up while the opponent thinks stays picked up when they move, as long as it still stands there
+  const sel = selected && (canMove || premoving) && pieceAt(chess, selected.square) === selected.piece ? selected.square : null
+  const select = (square: Square) => setSelected({ square, piece: pieceAt(chess, square) })
   const pendingPromotion = promotion?.fen === fen ? promotion : null
-  const cancelPromotion = useCallback(() => setPromotion(null), [])
+  // Choosing the piece takes the focus from the board: with the keyboard it goes back there afterwards
+  const wrapper = useRef<HTMLDivElement>(null)
+  const byKeyboard = useRef(false)
+  const backToBoard = useCallback(() => {
+    if (byKeyboard.current) wrapper.current?.querySelector<HTMLElement>('[data-cell][tabindex="0"]')?.focus()
+  }, [])
+  const cancelPromotion = useCallback(() => {
+    setPromotion(null)
+    backToBoard()
+  }, [backToBoard])
   const premoveSquares = useMemo(() => new Set(premoves.flatMap((p) => [p.from, p.to])), [premoves])
   const boardOrientation = orientation === 'WHITE' ? 'white' : 'black'
   const motion = usePieceMotion(fen, boardOrientation)
@@ -102,7 +119,7 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
       }
       const piece = chess.get(square)
       if (piece && piece.color === myColour && square !== sel) {
-        setSelected({ fen, square })
+        select(square)
       } else {
         setSelected(null)
         if (premoves.length > 0) onCancelPremove?.()
@@ -116,21 +133,27 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
       return
     }
     const piece = chess.get(square)
-    setSelected(piece && piece.color === chess.turn() && square !== sel ? { fen, square } : null)
+    if (piece && piece.color === chess.turn() && square !== sel) select(square)
+    else setSelected(null)
   }
 
-  const squareStyles: Record<string, React.CSSProperties> = {}
+  const escape = sel ? () => setSelected(null) : premoving && premoves.length > 0 ? () => onCancelPremove?.() : null
+
+  let squareStyles: Record<string, React.CSSProperties> = {}
   if (lastMove) {
-    squareStyles[lastMove.slice(0, 2)] = highlight
-    squareStyles[lastMove.slice(2, 4)] = highlight
+    squareStyles[lastMove.slice(0, 2)] = LAST_MOVE
+    squareStyles[lastMove.slice(2, 4)] = LAST_MOVE
   }
   for (const sq of premoveSquares) squareStyles[sq] = premoveStyle
   for (const [sq, mark] of Object.entries(marks)) squareStyles[sq] = markStyle[mark]
-  if (sel) squareStyles[sel] = { ...squareStyles[sel], ...selectedStyle }
+  if (sel) squareStyles[sel] = { ...squareStyles[sel], ...PICKED }
+
+  // Lined-up premoves are on the board but not played: no check to show then
+  if (premoves.length === 0) squareStyles = withCheck(squareStyles, kingInCheck(chess))
 
   return (
-    <div className="relative">
-      <div className="overflow-hidden rounded-control border border-line">
+    <div ref={wrapper} className="relative">
+      <div aria-hidden className="overflow-hidden rounded-control border border-line">
         <Chessboard
           options={{
             id: 'play-board',
@@ -142,7 +165,10 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
             lightSquareStyle: { backgroundColor: '#f3e6d0' },
             darkSquareStyle: { backgroundColor: '#b86a58' },
             canDragPiece: ({ piece }) => (canMove && piece.pieceType[0] === chess.turn()) || (premoving && piece.pieceType[0] === myColour),
-            onSquareClick: ({ square }) => onSquareClick(square as Square),
+            onSquareClick: ({ square }) => {
+              byKeyboard.current = false
+              onSquareClick(square as Square)
+            },
             onPieceDrop: ({ sourceSquare, targetSquare }) => {
               if (!targetSquare) return false
               const taken = premoving ? setPremove(sourceSquare as Square, targetSquare as Square) : tryMove(sourceSquare as Square, targetSquare as Square)
@@ -161,20 +187,39 @@ function PlayBoard({ fen, orientation, movable, lastMove, onMove, premovable = n
                 data-legal-target={targets.has(square) || undefined}
               >
                 {children}
-                {targets.has(square) && (
-                  <span aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 size-[28%] -translate-1/2 rounded-full bg-[rgb(31_41_51/0.35)]" />
-                )}
+                {targets.has(square) && <TargetMark taken={chess.get(square as Square) !== undefined} />}
               </div>
             ),
           }}
         />
       </div>
+      {/* Inside the board's 1 px border */}
+      <div className="pointer-events-none absolute inset-px">
+        <BoardGrid
+          fen={fen}
+          orientation={boardOrientation}
+          lastMove={lastMove}
+          interactive={canMove || premoving}
+          selected={sel}
+          targets={targets}
+          onSquare={(square) => {
+            byKeyboard.current = true
+            onSquareClick(square as Square)
+          }}
+          onEscape={escape}
+        />
+      </div>
+      {/* Not while premoves are lined up: they're on the board already, but haven't been played */}
+      {premoves.length === 0 && <MoveAnnouncer fen={fen} lastMove={lastMove} />}
       {pendingPromotion && (
         <PromotionPicker
           square={pendingPromotion.to}
           colour={chess.turn()}
           orientation={orientation === 'WHITE' ? 'white' : 'black'}
-          onPick={(piece) => tryMove(pendingPromotion.from, pendingPromotion.to, piece)}
+          onPick={(piece) => {
+            tryMove(pendingPromotion.from, pendingPromotion.to, piece)
+            backToBoard()
+          }}
           onCancel={cancelPromotion}
         />
       )}

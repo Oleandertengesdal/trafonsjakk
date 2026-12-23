@@ -30,6 +30,11 @@ export function MovingPiece({ motion, type, square, svgStyle }: { motion: PieceM
     slide.onfinish = done
     slide.oncancel = done
   })
+  // The board makes every piece a nameless button and a Tab stop of its own. The keyboard and screen readers have
+  // BoardGrid instead, so here it's only for the mouse and touch.
+  useLayoutEffect(() => {
+    ref.current?.closest('[aria-roledescription]')?.setAttribute('tabindex', '-1')
+  })
   const Svg = defaultPieces[type]
   return (
     <div ref={ref} data-moving-piece={type} style={PIECE}>

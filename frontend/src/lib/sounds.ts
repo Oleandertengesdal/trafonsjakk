@@ -69,7 +69,7 @@ function play(notes: [frequency: number, startIn: number, seconds: number, volum
   for (const [f, s, d, v] of notes) tone(a, f, s, d, v)
 }
 
-/** The opponent moved: a short wooden "tock". */
+/** A piece was moved: a short wooden "tock". */
 export function playMove() {
   play([
     [520, 0, 0.09, 0.25],
@@ -84,4 +84,27 @@ export function playLowTime() {
     [1040, 0.14, 0.08, 0.2],
     [1040, 0.28, 0.08, 0.2],
   ])
+}
+
+/** A piece was taken: the same "tock", heavier, with a click before it. */
+export function playCapture() {
+  play([
+    [1150, 0, 0.03, 0.12],
+    [390, 0.02, 0.12, 0.3],
+    [620, 0.02, 0.06, 0.1],
+  ])
+}
+
+/** Check: the "tock" and a short rising ping. */
+export function playCheck() {
+  play([
+    [520, 0, 0.08, 0.22],
+    [880, 0.05, 0.12, 0.14],
+  ])
+}
+
+/** The game is over: up for a win, level for a draw, down for a loss. */
+export function playEnd(how: 'won' | 'drawn' | 'lost') {
+  const notes = { won: [523, 659, 784], drawn: [523, 523], lost: [523, 440, 349] }[how]
+  play(notes.map((f, i) => [f, i * 0.13, i === notes.length - 1 ? 0.35 : 0.14, 0.16]))
 }

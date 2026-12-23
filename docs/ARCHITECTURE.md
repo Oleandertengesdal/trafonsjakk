@@ -510,7 +510,7 @@ For a friend group (hundreds to a few thousand games) this takes milliseconds. I
 
 ### 3.5 Tournament engine
 
-**Creating:** any member creates a tournament, picks a format and adds participants (2–32). Members can join or leave while it's in `REGISTRATION`. The creator or an admin starts it; starting freezes the player list, assigns seeds by current rating and generates every fixture at once (Swiss: one round at a time).
+**Creating:** any member creates a tournament, picks a format and adds participants (2–32). Members can join or leave while it's in `REGISTRATION`. The creator or an admin starts it; starting leaves out anyone whose account has been disabled or deleted since they joined, freezes the player list, assigns seeds by current rating and generates every fixture at once (Swiss: one round at a time).
 
 **Round-robin (Berger / circle method)**
 
@@ -543,7 +543,7 @@ For a friend group (hundreds to a few thousand games) this takes milliseconds. I
 
 ### 3.5a Online tournaments
 
-A tournament has a **play mode** (`tournaments.play_mode`, V15): `OTB` (everything above, unchanged) or `ONLINE`. An online tournament uses the same formats, seeding, fixtures, pairings, standings and tie-breaks, but its games are online games (§3.9a) that the server starts round by round and whose results it records itself.
+A tournament has a **play mode** (`tournaments.play_mode`, V15): `OTB` (everything above, unchanged) or `ONLINE`. An online tournament uses the same formats, fixtures, pairings, standings and tie-breaks, but its games are online games (§3.9a) that the server starts round by round and whose results it records itself. Seeds go by the online rating, or for someone who hasn't played online by the over-the-board one it will start from (§3.4).
 
 **Settings** (chosen when creating it): the clock of every game, as a challenge has it (`LIVE` initial + increment, or `DAILY` days per move, the same allowed values and the same picker in the form); `rated` (the online pool; casual games count only in the tournament); `auto_advance` (on by default: the next round starts the moment the last game of a round ends; off: the organiser presses "Start runde N"); and for clock tournaments an optional `starts_at`, shown prominently on the page, with `auto_start` to begin by itself then. Sign-up, the minimum number of players and who may start or cancel are as over the board.
 
@@ -555,7 +555,7 @@ A tournament has a **play mode** (`tournaments.play_mode`, V15): `OTB` (everythi
 
 **Forfeits** (`tournament_matches.forfeit`, `EndReason.FORFEIT`). Outside tournaments a game whose first moves don't come is called off; a tournament game can't be: the first-move window is 3 minutes for clock games (`Clock.TOURNAMENT_FIRST_MOVE_LIMIT`; the server started the game, the player may not be looking yet) and the move deadline for daily games. Black not answering White's first move loses by forfeit. White not moving loses by forfeit **if Black showed up** (opened the game before White's window ran out: `online_games.black_present`, set once by a conditional UPDATE when a player first loads the game; opening it later doesn't count); with neither there it's a **double forfeit**: the game ends `ABORTED` with reason `FORFEIT`, the pairing is `COMPLETED` with no result and counts 0–0, a loss for both (`StandingsCalculator.Result.doubleForfeit`). In a knockout nobody advances: the opponent in the next round gets a walkover (a `BYE`), and a final nobody reached has no winner. Forfeits aren't rated, and neither is any tournament game with fewer than two moves played (resigning before moving loses the game; aborting is refused with `online.tournament_game`, and so is a draw before both have moved, `online.draw_too_early`). A knockout pairing's game number counts only games with a result, so a game called off without one is replayed as the same number. Clock, increments, premoves, chat, draws (agreement, repetition, stalemate…), resignation, timeouts and the explore board work as in any online game.
 
-**Withdrawing** (`POST /tournaments/{id}/withdraw`; the organiser or an admin may name a player): the game being played is lost (`EndReason.WITHDREW`; rated once both had moved, a forfeit of the pairing before that), every later pairing is lost by forfeit (round-robin: at once; knockout: when its round starts), Swiss stops pairing the player, and their points stay in the table, marked "trakk seg". Before the start, players simply leave as before.
+**Withdrawing** (`POST /tournaments/{id}/withdraw`; the organiser or an admin may name a player): the game being played is lost (`EndReason.WITHDREW`; rated once both had moved, a forfeit of the pairing before that), every later pairing is lost by forfeit (round-robin: at once; knockout: when its round starts), Swiss stops pairing the player, and their points stay in the table, marked "trakk seg". Before the start, players simply leave as before. Someone whose account is **disabled or deleted** is withdrawn the same way (`OnlineGameService.withdrawInactive`, right after the account change is committed; the minute sweep catches one that was missed), so nobody waits for the moves of someone who can't make any.
 
 **Cancelling** an online tournament calls off its games being played (`ABORTED`, no result).
 
@@ -615,8 +615,12 @@ Games played on the site (`online` package), refereed by the server. **Rules:** 
 
 **On the board** (`PlayBoard`, shared with puzzles and "Improve your game"): tap or drag, legal squares shown. A pawn reaching the last rank opens `PromotionPicker`, the four pieces in a column over the promotion square as on chess sites. The move shows at once while it's on its way. In clock games:
 
-- **Premoves** (`chess/premove.ts`): while the opponent thinks (or your own move is still on its way) you can line up to 10 moves, shown in blue and on the board as if played (your pieces only; the opponent's replies are unknown). The first is played the moment it's your turn, if it's legal then; one that isn't clears the rest. Tapping elsewhere on the board clears them, and a premoved pawn on the last rank becomes a queen.
-- **Sounds** (`lib/sounds.ts`, made with Web Audio, no sound files): the opponent's move, and a warning once when your clock drops under 10 s. Can be switched off; browsers only allow sound after a tap, so every tap re-enables it.
+- **Premoves** (`chess/premove.ts`): while the opponent thinks (or your own move is still on its way) you can line up to 10 moves, shown in blue and on the board as if played (your pieces only; the opponent's replies are unknown). The first is played the moment it's your turn, if it's legal then; one that isn't clears the rest. A piece can also be premoved onto one of your own that it guards: if the opponent takes there, you take back at once. A piece you have picked up stays picked up when the opponent moves. Tapping an empty square clears the premoves, and a premoved pawn on the last rank becomes a queen.
+- **Sounds** (`lib/sounds.ts`, made with Web Audio, no sound files): every move, yours and the opponent's (a capture and a check sound different, `chess/material.ts`), the end of the game, and a warning once when your clock drops under 10 s. Can be switched off; browsers only allow sound after a tap, so every tap re-enables it.
+- **Looking back**: the buttons under the board, the arrow keys and the move list show earlier positions while the game goes on (read-only). The next move brings the board back to the game.
+- **Material** (`chess/material.ts`, `CapturedPieces`): what each player has taken and who leads, read from the position.
+- **The end** (`GameEndDialog`): when a game you are playing ends, the board stays and the result comes up over it (who won and how, your new rating, rematch). Going on leads to the review; a finished game opened later is the review straight away.
+- **The waiting bar** stays away from a running clock game (and for two minutes after it) and from a live board, unless another clock of yours is running: it would push the board down.
 - The screen stays on (`useWakeLock`). (In every game, "your move" also shows in the tab title.)
 
 **After the game** the page becomes its review: the result and the rating change, the moves in `GameViewer` (step through them, and switch on Stockfish: the engine is only offered once the game is over; for a rated game the saved review is shared as on the game page), rematch, the chat, and for a rated game the comments and kudos of the game it became.
@@ -631,7 +635,7 @@ With `GOOGLE_CHAT_WEBHOOK_URL` set, the API posts to a Google Chat space through
 
 ### 3.9c Push notifications (optional)
 
-With a VAPID key pair in the environment, members can turn on notifications per browser (Settings → Notifications). `lib/push.ts` checks what's possible (no push in this browser; iPhone/iPad needs the home-screen app; push off on the server; blocked), asks for permission, subscribes with the server's public key and posts the subscription. `GameService.create` publishes `ConfirmationNeeded` for a pending game with the players who have to confirm it, and `OnlineGameService` publishes `ChallengeReceived` (a challenge to a member) and `YourMove` (after each move in a daily game) (`PushEvents`, texts in `PushMessages`); `PushNotifications` handles them after commit and `PushService` sends from one background thread. `WebPush` does the cryptography with the JDK only: the message is encrypted for the browser (RFC 8291, `aes128gcm`: ECDH with a fresh key, HKDF, AES-128-GCM) and the request carries a VAPID JWT signed with ES256 (RFC 8292). A 404/410 from the push service deletes the subscription. Only the big push services' hosts are accepted as endpoints (no SSRF). The service worker (`public/sw.js`) shows the notification and opens the game when it's tapped (only same-origin URLs). Tests decrypt what the server sends with a pretend browser's keys and verify the VAPID signature.
+With a VAPID key pair in the environment, members can turn on notifications per browser (Settings → Notifications). `lib/push.ts` checks what's possible (no push in this browser; iPhone/iPad needs the home-screen app; push off on the server; blocked), asks for permission, subscribes with the server's public key and posts the subscription. `GameService.create` publishes `ConfirmationNeeded` for a pending game with the players who have to confirm it, and `OnlineGameService` publishes `ChallengeReceived` (a challenge to a member) and `YourMove` (after each move in a daily game) (`PushEvents`, texts in `PushMessages`); `PushNotifications` handles them after commit and `PushService` sends from one background thread. `WebPush` does the cryptography with the JDK only: the message is encrypted for the browser (RFC 8291, `aes128gcm`: ECDH with a fresh key, HKDF, AES-128-GCM) and the request carries a VAPID JWT signed with ES256 (RFC 8292). Logging out ends the subscription in that browser, both there and on the server (`stopForLogout`, at most 2 s, so a slow network never holds up the logout); when the same person logs in there again it is turned back on (`resumeAfterLogin`). A 404/410 from the push service deletes the subscription. Only the big push services' hosts are accepted as endpoints (no SSRF). The service worker (`public/sw.js`) shows the notification and opens the game when it's tapped (only same-origin URLs). Tests decrypt what the server sends with a pretend browser's keys and verify the VAPID signature.
 
 ### 3.9d Puzzles
 
@@ -728,7 +732,7 @@ On the frontend:
 ```
 src/
 ├── main.tsx, App.tsx            router + providers
-├── api/                         client.ts (fetch wrapper: CSRF header, 401→refresh→retry),
+├── api/                         client.ts (fetch wrapper: CSRF header, 401→refresh→retry; only a 401 on the refresh signs out),
 │                                endpoint modules, types.ts (DTOs), optimistic.ts (optimistic update + rollback)
 ├── auth/                        AuthProvider, RequireAuth, RequireAdmin
 ├── components/
@@ -750,7 +754,8 @@ src/
 │   │                            Live/LiveBoard/LiveSpectator (live games), RivalryChart,
 │   │                            PlayBoard (the interactive board of online games, puzzles and exercises:
 │   │                            tap or drag, legal squares, premoves, marks), PromotionPicker,
-│   │                            pieceMotion/MovingPiece (how pieces slide on every board)
+│   │                            pieceMotion/MovingPiece (how pieces slide on every board),
+│   │                            BoardGrid (every board for the keyboard and screen readers)
 │   ├── play/                    GameChat (online games), ExploreBoard (daily games' sandbox)
 │   ├── puzzle/                  PuzzleTrainer, PuzzleSolver, PuzzleBoard, DailyPuzzle (+Card on the home page),
 │   │                            PuzzleRush (RushPicker, RushRunView, RushSummary), PuzzleLeaderboard,
@@ -851,7 +856,7 @@ The look is drawn from the Trafon building (a red-painted two-storey facade with
 
 The year-in-review story cards use the facade's colours as **fixed** values (brick, slate roof, window-trim cream, brass, the green door) rather than theme tokens, so a card looks the same in light and dark mode and in the shared image. Each card is shaped like the building's arched windows, and its big number is sized in container units so it scales with the card.
 
-`brand` and `accent` are split so red text stays readable on dark backgrounds while red buttons keep enough contrast for cream labels. Every text/background pair was measured to be at least 4.5:1.
+`brand` and `accent` are split so red text stays readable on dark backgrounds while red buttons keep enough contrast for cream labels. Every text/background pair was measured to be at least 4.5:1 (large text 3:1). Cream text on `brand` has 5:1 to give away, so secondary text there is at most a shade lighter (`on-accent/95`), never `/80`.
 
 - **One bold element:** the home rating card is a red "facade" with painted brick courses and a line drawing of the building. The champion banner reuses it. Everything else is quiet cream panels.
 - **Arched windows** recur as a motif: avatars (initials in an arched window), the logo (a pawn in an arch), the tops of the hero and game cards.
@@ -869,6 +874,7 @@ The same things work the same way on every page, so people learn them once:
 - **Back links** (`components/feedback/BackLink`): every detail page (game, tournament, new tournament, online and live game, rivalry) has "‹ List" at the top left, to the list it belongs to. On a phone the online game shows only the chevron so the board stays first.
 - **Mutations:** the button that was pressed shows its spinner (`Button loading`); success is a toast (or the page changing, like the board opening); failure is a toast with the translated reason, or, for a field, an inline message. Where the result is predictable (a challenge declined or withdrawn, an invite code revoked) the change shows at once with `api/optimistic` and is rolled back on error. Irreversible actions (resign, delete account, cancel a tournament) are confirmed in a `Dialog`; Esc closes it and focus returns to the button that opened it.
 - **Forms:** every field has a label through `Field` (which wires `aria-invalid` and `aria-describedby`). Checks run on submit for all fields, on leaving a field for that field, and while typing only to remove a message once it's fixed. After a failed submit `lib/useFocusInvalid` focuses the first invalid field (opening a collapsed `<details>`) and scrolls it into view. Server errors about a field (a wrong current password) are shown at that field, not in a toast. Buttons stay enabled and explain, rather than being greyed out without a reason; the exception is "Save" when nothing has changed. Inputs say what they are (`type`, `autocomplete`, `inputmode`); password forms include a hidden username so password managers update the right entry. Everything typed is kept when sending fails.
+- **Boards:** every board has a `BoardGrid` over it, for the keyboard and screen readers: one Tab stop, the arrow keys go from square to square, Enter or Space chooses a piece and then its square, Esc takes the choice back, and each square says what stands on it ("e4, hvit bonde, siste trekk"). The drawn board underneath is `aria-hidden` and its pieces are out of the Tab order. On the boards you play on, each move is read out (`MoveAnnouncer`).
 - **Words:** one term per concept (nb: *parti*, *utfordring*, *nettparti*, *nettrating*, *på nett*, *registrere* a result, *bekrefte*/*bestride*), sentence case, buttons are verbs, and a toast uses the button's verb ("Trekk tilbake" → "Utfordringen er trukket tilbake.").
 
 ### 4.6 Languages (i18n)

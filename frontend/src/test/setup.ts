@@ -24,6 +24,10 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
   } as unknown as typeof ResizeObserver
 }
 
+// jsdom has had matchMedia since 31.1, and says "no preference" to reduced motion. Without it (as before, and in old
+// browsers) nothing moves, so tests see each state at once. A test of motion puts its own in place.
+Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: undefined })
+
 export function clearCookies() {
   for (const c of document.cookie.split('; ')) {
     const name = c.split('=')[0]

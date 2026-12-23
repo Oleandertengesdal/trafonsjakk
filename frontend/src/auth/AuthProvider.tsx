@@ -3,6 +3,7 @@ import { ApiError, setSessionExpiredHandler } from '../api/client'
 import { authApi } from '../api/endpoints'
 import { queryClient } from '../api/queryClient'
 import type { Me } from '../api/types'
+import { resumeAfterLogin, stopForLogout } from '../lib/push'
 
 type Status = 'loading' | 'authenticated' | 'anonymous'
 
@@ -85,10 +86,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       me,
       setMe,
       reload,
-      login: async (username, password) => setMe(await authApi.login(username, password)),
+      login: async (username, password) => {
+        const user = await authApi.login(username, password)
+        setMe(user)
+        void resumeAfterLogin(user.id)
+      },
       register: async (body) => setMe(await authApi.register(body)),
       // Signing out locally always works; if the server can't be reached the session simply expires there.
       logout: async () => {
+        // First, while the session still works: this browser's notifications are for the person logging out
+        if (me) await stopForLogout(me.id)
         try {
           await authApi.logout()
         } catch {

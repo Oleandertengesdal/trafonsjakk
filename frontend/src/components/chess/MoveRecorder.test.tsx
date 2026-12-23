@@ -101,7 +101,9 @@ describe('MoveRecorder', () => {
     expect(r.value()).toBe('1. d4')
     await userEvent.click(screen.getByRole('button', { name: m.clear }))
     expect(r.value()).toBe('')
-    expect(screen.getByRole('button', { name: m.undo })).toBeDisabled()
+// Cleared by mistake: undo brings the moves back
+    await userEvent.click(screen.getByRole('button', { name: m.undo }))
+    expect(r.value()).toBe('1. d4')
   })
 
   it('asks which piece a pawn becomes', async () => {

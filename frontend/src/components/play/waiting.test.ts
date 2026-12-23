@@ -105,6 +105,15 @@ describe('waitingFor', () => {
     expect(waitingFor(l, '/', NOW)).toBeNull() // the home page has its own card
     expect(waitingFor(l, '/play', NOW)).toBeNull()
     expect(waitingFor(l, '/play/7', NOW)).toBeNull() // that game is open
+    // During a clock game of your own nothing but another running clock interrupts
+    const playing = lobby({ myTurn: [game(7)], myGames: [live(9, { turn: 'BLACK' })], challengesToMe: [challenge(4)] })
+    expect(waitingFor(playing, '/play/9', NOW)).toBeNull()
+    expect(waitingFor(playing, '/games', NOW)).not.toBeNull()
+    expect(waitingFor({ ...playing, myTurn: [live(10)] }, '/play/9', NOW)?.clockRunning).toBe(true)
+    const ended = (minutes: number) => ({ ...playing, myGames: [], recent: [live(9, { status: 'FINISHED', endedAt: new Date(NOW - minutes * 60_000).toISOString() })] })
+    expect(waitingFor(ended(1), '/play/9', NOW)).toBeNull()
+    expect(waitingFor(playing, '/live/3', NOW)).toBeNull()
+    expect(waitingFor(ended(5), '/play/9', NOW)).not.toBeNull()
     // On another game's page it is shown
     expect(waitingFor(l, '/play/8', NOW)?.to).toBe('/play/7')
     // A second game still waits while you look at the first
